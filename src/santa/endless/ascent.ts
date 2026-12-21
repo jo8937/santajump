@@ -197,12 +197,10 @@ export class Run {
   public rescue: Rescue | undefined;
   private stock = 0;
   private lifeThreshold = 10;
-  private waitingForRescueJump = false;
-  private rescueInputReleased = false;
+  public rescueLanding: {frame:number;platformId:number} | undefined;
   private flight: Flight | undefined;
   public get extraLives() {return this.stock;}
   public get nextLifeAt() {return this.lifeThreshold;}
-  public get awaitingRescueInput() {return this.waitingForRescueJump;}
   public get rescueFlight():RescueFlight|undefined {
     const f=this.flight;
     if(f) return {phase:f.tick<RESCUE_RISE?'rise':'descent',targetId:f.target.platform.id,
@@ -370,23 +368,16 @@ export class Run {
       this.player={...f.target.pose};
       this.floor=Math.max(this.floor,f.target.platform.id);
       this.flight=undefined;
-      // Stop on the exact verified launch point until the next fresh
-      // press, rather than running off-screen during the recovery cue.
-      this.waitingForRescueJump=true;
-      this.rescueInputReleased=!held;
+      this.rescueLanding={frame:this.frames,platformId:f.target.platform.id};
     }
   }
 
   tick(held: boolean) {
     this.giftPickups.length = 0;
     this.rescue=undefined;
+    this.rescueLanding=undefined;
     if (this.over) return;
     if(this.flight){this.flyRescue(held);return;}
-    if(this.waitingForRescueJump){
-      if(!held) this.rescueInputReleased=true;
-      if(!held||!this.rescueInputReleased) return;
-      this.waitingForRescueJump=false;
-    }
     this.frames++;
     // Cull before collision as well as after the camera rises. The renderer
     // shares this boundary, so no invisible platform can support Santa.

@@ -24,7 +24,7 @@ test('arcade HUD is laid out across the top and the large game-over art stays be
       buttonLeft:audio.left-box.left, buttonTop:audio.top-box.top, cleared:audio.right<statLeft,
       width:s.widthPx, scoreX:s.label.x, statsX:s.stats.x, faceX:s.portrait.x,
       faceSize:s.portrait.displayWidth, hatY:s.lifeHat.y, faceBottom:s.portrait.getBottomCenter().y,
-      life:s.lifeCount.text, overSize:s.resultSanta.displayHeight, view:s.heightPx,
+      giftX:s.progressGift.x,giftY:s.progressGift.y,life:s.lifeCount.text, overSize:s.resultSanta.displayHeight, view:s.heightPx,
       art:s.resultSanta.visible, depth:s.resultSanta.depth, hudDepth:s.portrait.depth,
       blur:getComputedStyle(info).backdropFilter, glass:getComputedStyle(info).backgroundColor,
     };
@@ -37,8 +37,10 @@ test('arcade HUD is laid out across the top and the large game-over art stays be
   expect(before.statsX).toBe(before.scoreX);
   expect(before.faceX).toBeGreaterThan(before.width*.85);
   expect(before.faceSize).toBeGreaterThan(65);
-  expect(before.hatY).toBeGreaterThan(before.faceBottom);
-  expect(before.life).toBe('1');
+  expect(before.giftY).toBeGreaterThan(before.faceBottom);
+  expect(before.hatY-before.giftY).toBeLessThan(28);
+  expect(before.faceX-before.giftX).toBeLessThan(38);
+  expect(before.life).toBe('0');
   await page.evaluate(()=>{
     const s=window.hudGame.scene.getScene('EndlessScene');
     s.run.over=true;
@@ -56,6 +58,6 @@ test('arcade HUD is laid out across the top and the large game-over art stays be
   const retry=page.getByRole('link',{name:'Retry same map'});
   await (isMobile?retry.tap():retry.click());
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
-  expect((await state()).life).toBe('1');
+  expect((await state()).life).toBe('0');
   expect(errors).toEqual([]);
 });

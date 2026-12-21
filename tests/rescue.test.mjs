@@ -31,7 +31,7 @@ function finishFlight(run,pressAlternate=false) {
     }
   }
   assert.equal(run.rescueFlight,undefined);
-  assert.equal(run.awaitingRescueInput,true);
+  assert.ok(run.rescueLanding);
   if(pressAlternate) assert.equal(switched,true);
   return crest;
 }
@@ -77,9 +77,6 @@ test('rescue starts visibly at the bottom, reaches near the top, and lands on a 
   assert.deepEqual(run.player,target.id?canonicalNext(seed,target.id).landed:startingMotion());
   assert.equal(run.player.y,target.y);
   assert.ok(screenY(run.player.y,run.heightCamera,640)<640);
-  const heldBefore=run.player;
-  for(let i=0;i<60;i++) run.tick(false);
-  assert.deepEqual(run.player,heldBefore);
   const next=canonicalNext(seed,target.id+1);
   for(let i=0;i<115&&run.floor<next.platform.id;i++) run.tick(i<next.releaseAfter);
   assert.equal(run.floor,next.platform.id);
@@ -133,8 +130,10 @@ test('the last stored life is spent once, and a later unprotected fall is actual
   award(saved,10);
   fall(saved);
   finishFlight(saved);
-  saved.tick(true);
-  assert.equal(saved.awaitingRescueInput,false);
+  const frame = saved.frames;
+  saved.tick(false);
+  assert.equal(saved.frames,frame+1);
+  assert.equal(saved.rescueLanding,undefined);
   assert.equal(fall(saved),undefined);
   assert.equal(saved.over,true);
   assert.equal(saved.gifts,10);
