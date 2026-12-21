@@ -1,5 +1,6 @@
 import {descentHeight, easeScenery, giftTrailCount, HOME_STAR_METERS, reachedHomeStar, stageAt} from '../endless/skyBands';
 import {EndlessScenery} from './endlessScenery';
+import {StageStamp} from './stageStamp';
 import {Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, saveBest, Score} from '../endless/records';
@@ -38,10 +39,10 @@ export class EndlessScene extends Phaser.Scene {
   private scenery: EndlessScenery;
   private sceneryHeight=0;
   private sceneryCamera=0;
+  private stageStamp: StageStamp;
   private stageBanner: Phaser.GameObjects.Text;
   private meteorGraphic: Phaser.GameObjects.Graphics;
   private stageId = '';
-  private bannerUntil = 0;
   private giftTrail: Phaser.GameObjects.Image[] = [];
   private endingAt: number | undefined;
   private endingDone = false;
@@ -150,10 +151,8 @@ export class EndlessScene extends Phaser.Scene {
       fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: '#e5f3ff',
       padding: {x: 6, y: 4}, backgroundColor: '#081052'
     }).setOrigin(.5,0).setDepth(8);
-    this.stageBanner = this.add.text(this.widthPx/2, 118, '', {
-      fontFamily: 'system-ui, sans-serif', fontSize: '16px', color: '#f5fbff',
-      backgroundColor: '#101d3b', padding: {x: 13, y: 7},
-    }).setOrigin(.5).setDepth(5);
+    this.stageStamp = new StageStamp(this,this.widthPx,this.reduceMotion);
+    this.stageBanner = this.stageStamp.title;
     this.paint();
   }
 
@@ -422,15 +421,17 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private paintBanner() {
+    if (this.run.rescueFlight || this.run.awaitingRescueInput) {
+      this.stageStamp.hide();
+      return;
+    }
     const zone=stageAt(this.sceneryHeight/10);
     const now=this.time.now;
     if(zone.id!==this.stageId) {
       this.stageId=zone.id;
-      this.bannerUntil=now+2200;
-      this.stageBanner.setText(zone.at+' m  ·  '+zone.title);
+      this.stageStamp.show(zone,now);
     }
-    const remaining=this.bannerUntil-now;
-    this.stageBanner.setVisible(remaining>0).setAlpha(this.reduceMotion?1:Math.max(0,Math.min(1,remaining/460)));
+    this.stageStamp.paint(now);
   }
 
   private startHomeStar(time: number) {
@@ -444,7 +445,7 @@ export class EndlessScene extends Phaser.Scene {
     this.audioButton.hidden=true;
     this.portrait.setVisible(false);
     this.paintLife(true,false);
-    this.stageBanner.setVisible(false);
+    this.stageStamp.hide();
     this.rescueHint.setVisible(false);
     this.rescueTarget.clear();
     this.meteorGraphic.clear();
@@ -487,7 +488,7 @@ export class EndlessScene extends Phaser.Scene {
     this.soundJump.stop();
     this.resultAt = this.time.now;
     this.pendingJump = false;
-    this.stageBanner.setVisible(false);
+    this.stageStamp.hide();
     const panel = document.getElementById('run-result')!;
     const report = document.getElementById('run-height')!;
     const score = {height: Math.floor(this.run.highest), gifts: this.run.gifts};
