@@ -50,15 +50,15 @@ test('10, 20, 40, 80 cumulative gifts add one stored life each and never spend s
   const run=new Run(42);
   for(const [count,stock,goal] of [[9,0,10],[1,1,20],[9,1,20],[1,2,40],[19,2,40],[1,3,80],[39,3,80],[1,4,160]]){
     award(run,count);
-    assert.equal(run.extraLives,stock+1);
+    assert.equal(run.extraLives,stock+3);
     assert.equal(run.nextLifeAt,goal);
   }
   const event=fall(run);
-  assert.equal(event.remainingLives,4);
+  assert.equal(event.remainingLives,6);
   assert.equal(run.gifts,80);
   assert.equal(run.nextLifeAt,160);
   finishFlight(run);
-  assert.equal(run.extraLives,4);
+  assert.equal(run.extraLives,6);
 });
 
 test('rescue starts visibly at the bottom, reaches near the top, and lands on a canonical required platform',()=>{
@@ -68,7 +68,7 @@ test('rescue starts visibly at the bottom, reaches near the top, and lands on a 
   assert.ok(event);
   assert.ok(screenY(event.y,run.heightCamera,640)>610);
   assert.equal(run.rescueFlight?.phase,'rise');
-  assert.equal(run.extraLives,1);
+  assert.equal(run.extraLives,3);
   const target=run.platforms.find(p=>p.id===event.platformId);
   const heightBefore=run.highest;
   assert.ok(target&&target.id>=0&&!target.kind);
@@ -87,14 +87,14 @@ test('one fresh descent press chooses another real platform without consuming an
   const run=new Run(14);
   award(run,20);
   const event=fall(run,true);
-  assert.equal(run.extraLives,2);
+  assert.equal(run.extraLives,4);
   const alternate=run.rescueFlight?.alternateId;
   assert.ok(alternate&&alternate!==event.platformId);
   finishFlight(run,true);
   const platform=run.platforms.find(p=>p.id===alternate);
   assert.equal(run.player.y,platform.y);
   assert.deepEqual(run.player,canonicalNext(14,alternate).landed);
-  assert.equal(run.extraLives,2);
+  assert.equal(run.extraLives,4);
   assert.equal(run.gifts,20);
   assert.equal(run.rescue,undefined);
 });
@@ -118,7 +118,7 @@ test('an offscreen checkpoint is skipped instead of dragging the camera back',()
   assert.deepEqual(run.player,canonicalNext(seed,local.id).landed);
   assert.equal(run.highest,score);
   assert.equal(run.gifts,10);
-  assert.equal(run.extraLives,1);
+  assert.equal(run.extraLives,3);
   assert.equal(run.nextLifeAt,20);
 });
 
@@ -176,24 +176,21 @@ test('a high on-screen landing eases back into normal camera following without a
   assert.ok(advanced);
 });
 
-test('the last stored life is spent once, and a later unprotected fall is actual game over',()=>{
+test('the three starting lives are spent once each, and the next fall is actual game over',()=>{
   const run=new Run(7);
-  assert.equal(run.extraLives,1);
-  assert.equal(fall(run).remainingLives,0);
-  finishFlight(run);
-  assert.equal(run.gifts,0);
+  assert.equal(run.extraLives,3);
+  for(const remaining of [2,1,0]){
+    assert.equal(fall(run).remainingLives,remaining);
+    finishFlight(run);
+    assert.equal(run.extraLives,remaining);
+    assert.equal(run.gifts,0);
+  }
+  const frame=run.frames;
+  run.tick(false);
+  assert.equal(run.frames,frame+1);
+  assert.equal(run.rescueLanding,undefined);
   assert.equal(fall(run),undefined);
   assert.equal(run.over,true);
-  const saved=new Run(7);
-  fall(saved);
-  finishFlight(saved);
-  const frame = saved.frames;
-  saved.tick(false);
-  assert.equal(saved.frames,frame+1);
-  assert.equal(saved.rescueLanding,undefined);
-  assert.equal(fall(saved),undefined);
-  assert.equal(saved.over,true);
-  assert.equal(saved.gifts,0);
 });
 
 test('a late fall at meteor altitude still restores a real seeded continuation',()=>{
@@ -225,7 +222,7 @@ test('the initial rescue works across seeds and short or tall viewports without 
   for(const view of [360, 640, 800]) for(let seed=0;seed<24;seed++){
     const run=new Run(seed,view);
     const event=fall(run);
-    assert.equal(event?.remainingLives,0);
+    assert.equal(event?.remainingLives,2);
     assert.equal(run.over,false);
     finishFlight(run);
     assert.equal(run.player.y,run.platforms.find(p=>p.id===event.platformId)?.y);
@@ -261,7 +258,7 @@ test('if the viewport contains only melting footing, rescue eases to the nearest
   assert.ok(highestCamera>run.heightCamera,'the camera eases back to the landing frame');
   assert.equal(run.rescueLanding?.platformId,above.id);
   assert.equal(run.player.y,above.y);
-  assert.equal(run.extraLives,0);
+  assert.equal(run.extraLives,2);
   assert.equal(run.highest,1590);
   assert.ok(!run.platforms.includes(vanished));
   assert.equal(softened.meltBreakAt,undefined);

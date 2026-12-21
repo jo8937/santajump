@@ -24,7 +24,7 @@ test('the public home omits the hidden practice link and ignores a crafted pract
   await expect.poll(()=>page.evaluate(()=>{
     const scene=window.practiceGame?.scene.getScene('EndlessScene');
     return scene?.run&&[scene.run.isPractice,scene.run.extraLives];
-  })).toEqual([false,1]);
+  })).toEqual([false,3]);
 });
 
 test('private practice starts at 99, shows gains and spending, and never saves My Star',async({page,isMobile},info)=>{

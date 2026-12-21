@@ -31,6 +31,7 @@ test('120 seeds traverse 100 successive platforms in the real model', () => {
 
 test('falling below the camera ends the run and stops simulation', () => {
   const run = new Run(0);
+  run.stock=0;
   for (let i = 0; i < 300 && !run.over; i++) run.tick(false);
   assert.equal(run.over, true);
   const previous = run.player;

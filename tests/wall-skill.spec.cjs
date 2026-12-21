@@ -80,7 +80,7 @@ test('Saturn fall recovery has a gold cue and leaves life stock untouched',async
   expect(result.cue).toBeGreaterThan(0);
   expect(result.leap.side).toBe('left');
   expect(result.leap.recovery).toBe(true);
-  expect(result.stock).toBe(1);
+  expect(result.stock).toBe(3);
   expect(result.vy).toBeGreaterThan(1130);
   expect(result.sparks).toBeGreaterThan(result.cue);
   expect(result.rescue).toBeUndefined();

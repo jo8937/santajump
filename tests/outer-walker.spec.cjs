@@ -44,7 +44,7 @@ test('Uranus walker shows the real animated sprite, then its body triggers Class
   expect(hit.fallFrame).toBe(3);
   expect(hit.deathFrame).toBe(4);
   expect(hit.stun.cause).toBe('walker');
-  expect(hit.rescue).toMatchObject({cause:'walker',x:hit.stun.x,y:hit.stun.y,remainingLives:0});
-  expect(hit.stock).toBe(0);
+  expect(hit.rescue).toMatchObject({cause:'walker',x:hit.stun.x,y:hit.stun.y,remainingLives:2});
+  expect(hit.stock).toBe(2);
   expect(errors).toEqual([]);
 });
