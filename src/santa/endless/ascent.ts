@@ -3,6 +3,7 @@ import {FallingGift} from './fallingGift.ts';
 import {DEEP_SPACE_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.ts';
 import {WALL_BOOST_METERS, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
 import {LongJump,LONG_JUMP_HOLD_FRAMES,LONG_JUMP_METERS,LONG_JUMP_SPEED} from './longJump.ts';
+import {GiftFever,MAX_RUN_GIFTS,MAX_LIFE_GIFT_TARGET,touchesGift} from './giftFever.ts';
 
 export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
@@ -655,8 +656,11 @@ export class Run {
   private lifeThreshold = 10;
   public rescueLanding: {frame:number;platformId:number} | undefined;
   private flight: Flight | undefined;
-  public get extraLives() {return this.stock;}
-  public get nextLifeAt() {return this.lifeThreshold;}
+  public get extraLives() {return this.infiniteRescues?Infinity:this.stock;}
+  public get isPractice() {return this.infiniteRescues;}
+  private readonly infiniteRescues:boolean;
+  public get nextLifeAt() {return this.lifeThreshold<=MAX_LIFE_GIFT_TARGET?this.lifeThreshold:undefined;}
+  public get giftCapReached(){return this.gifts>=MAX_RUN_GIFTS;}
   public get rescueFlight():RescueFlight|undefined {
     const f=this.flight;
     if(f) return {phase:f.tick<RESCUE_RISE?'rise':'descent',targetId:f.target.platform.id,
@@ -684,12 +688,15 @@ export class Run {
   private random: () => number;
   private giftRandom: () => number;
   public readonly fallingGift: FallingGift;
+  public readonly giftFever:GiftFever;
   private view: number;
 
-  constructor(seed: number, viewport = 600) {
+  constructor(seed: number, viewport = 600, infiniteRescues=false) {
+    this.infiniteRescues=infiniteRescues;
     this.random = seedRandom(seed);
     this.giftRandom = seedRandom(seed ^ 0x2c9277b5);
     this.fallingGift = new FallingGift(seedRandom(seed ^ 0x8cc72949));
+    this.giftFever=new GiftFever(seedRandom(seed ^ 0x3b85f1ca));
     this.meteorRandom = seedRandom(seed ^ 0xa96f4261);
     this.view = viewport;
     this.extend();
@@ -712,7 +719,7 @@ export class Run {
         this.specials.push(recipe.platform);
         this.recentLongShortcut=recipe;
         const {id,x,y,width}=recipe.platform;
-        this.giftItems.push({id,x:x+width/2,y:y+34});
+        this.addGift({id,x:x+width/2,y:y+34});
         return;
       }
     }
@@ -748,7 +755,7 @@ export class Run {
             (routeMotif(next.platform.id)==='blink-timing'&&alternative.kind==='blink')) {
           const {id,x,y,width} = alternative;
           // Separate bonus collectible; original gifts and route RNG are unchanged.
-          this.giftItems.push({id,x:x+width/2,y:y+34});
+          this.addGift({id,x:x+width/2,y:y+34});
         }
       }
       this.previous = next.platform;
@@ -762,7 +769,7 @@ export class Run {
       this.anchors.set(next.platform.id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames});
       if (next.platform.id > 1 && this.giftRandom() < .50) {
         const {id, x, y, width} = next.platform;
-        this.giftItems.push({id, x: x + width * (.2 + this.giftRandom() * .6), y: y + 34});
+        this.addGift({id, x: x + width * (.2 + this.giftRandom() * .6), y: y + 34});
       }
     }
     // Wait for enough real forward geometry to verify the advertised skip.
@@ -791,7 +798,7 @@ export class Run {
         this.specials.push(recipe.platform);
         this.recentWallShortcut=recipe;
         const {id,x,y,width}=recipe.platform;
-        this.giftItems.push({id,x:x+width/2,y:y+34});
+        this.addGift({id,x:x+width/2,y:y+34});
         break;
       }
       return false;
@@ -808,7 +815,7 @@ export class Run {
         this.specials.push(recipe.platform);
         this.recentAirShortcut=recipe;
         const {id,x,y,width}=recipe.platform;
-        this.giftItems.push({id,x:x+width/2,y:y+34});
+        this.addGift({id,x:x+width/2,y:y+34});
         break;
       }
       return false;
@@ -859,7 +866,7 @@ export class Run {
   }
 
   private recover(held:boolean,impact?:Point):boolean {
-    if(!this.stock) return false;
+    if(!this.infiniteRescues&&!this.stock) return false;
     const hasNext=(p:Platform)=>this.platforms.some(next=>next.id===p.id+1&&this.anchors.get(next.id)?.platform===next);
     let anchor:Anchor | undefined;
     for(const p of this.platforms){
@@ -904,8 +911,8 @@ export class Run {
     this.player={...this.player,...start,vy:0,ticks:0,cut:true,landed:false};
     this.flight={start,crest,target:anchor,alternate:candidates[0],tick:0,
       descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held};
-    this.stock--;
-    this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.stock};
+    if(!this.infiniteRescues)this.stock--;
+    this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.extraLives};
     if(impact)this.rescue.cause='spike';
     this.sustainedJump.reset();
     this.wallBoost.reset(held);
@@ -948,9 +955,12 @@ export class Run {
     }
   }
 
+  private addGift(g:Gift) {if(!this.giftCapReached)this.giftItems.push(g);}
+
   private pickUpGift(g:Gift) {
+    if(this.giftCapReached||this.giftPickups.some(p=>p.id===g.id))return;
     this.gifts++;
-    if(this.gifts===this.lifeThreshold){
+    if(this.gifts===this.nextLifeAt){
       this.stock++;
       this.lifeThreshold*=2;
     }
@@ -1047,7 +1057,7 @@ export class Run {
     }
     this.giftItems = this.giftItems.filter(g => {
       if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
-      if (Math.abs(this.player.x - g.x) <= 25 && Math.abs(this.player.y + 28 - g.y) <= 22) {
+      if (touchesGift(g,this.player)) {
         this.pickUpGift(g);
         return false;
       }
@@ -1056,8 +1066,17 @@ export class Run {
     this.highest = Math.max(this.highest, this.player.y);
     this.heightCamera = Math.max(this.heightCamera, this.player.y - this.view * .36);
     const top=screenY(0,this.heightCamera,this.view);
-    const falling=this.fallingGift.tick({frame:this.frames,highest:this.highest,top,bottom:top-this.view,player:this.player});
-    if(falling) this.pickUpGift(falling);
+    if(!this.giftCapReached){
+      const giftFrame={frame:this.frames,highest:this.highest,top,bottom:top-this.view,player:this.player};
+      const falling=this.fallingGift.tick(giftFrame);
+      if(falling)this.pickUpGift(falling);
+      if(!this.giftCapReached)for(const gift of this.giftFever.tick(giftFrame))this.pickUpGift(gift);
+    }
+    if(this.giftCapReached){
+      this.giftItems.length=0;
+      this.fallingGift.clear();
+      this.giftFever.finish();
+    }
     this.pruneBelowView();
     if (this.player.landed) {
       const p = this.platforms.find(p => p.y === this.player.y && overlaps(this.player.x, p));

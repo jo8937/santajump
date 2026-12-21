@@ -1,4 +1,5 @@
 import {ZONE_SPAN_METERS} from './altitude.ts';
+import {touchesGift} from './giftFever.ts';
 
 export const FALLING_GIFT_METERS = 2 * ZONE_SPAN_METERS;
 const WARNING_FRAMES = 39;
@@ -15,14 +16,14 @@ export class FallingGift {
   private sequence=0;
   private readonly random:()=>number;
   constructor(random:()=>number) {this.random=random;}
+  clear(){this.warning=undefined;this.parcel=undefined;}
   tick(input:GiftFrame):FallingParcel|undefined {
     if(input.highest<FALLING_GIFT_METERS*10) return;
     if(this.parcel){
       this.parcel.y-=DROP_SPEED;
       const p=this.parcel;
       if(p.y+PARCEL_RADIUS<input.bottom) this.parcel=undefined;
-      else if(p.y-PARCEL_RADIUS<=input.top&&Math.abs(p.x-input.player.x)<=25&&
-              Math.abs(p.y-input.player.y-28)<=22){
+      else if(p.y-PARCEL_RADIUS<=input.top&&touchesGift(p,input.player)){
         this.parcel=undefined;
         return p;
       }

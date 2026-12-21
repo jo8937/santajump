@@ -7,9 +7,11 @@ import {BoostPresentation} from './boostPresentation';
 import {AIR_JUMP_METERS} from '../endless/airJump';
 import {WALL_BOOST_METERS} from '../endless/wallBoost';
 import {LONG_JUMP_METERS} from '../endless/longJump';
+import {GIFT_FEVER_FRAMES} from '../endless/giftFever';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
-import {readBest, saveBest, Score} from '../endless/records';
+import {readBest, Score} from '../endless/records';
+import {isPracticeMode, practiceRunHref, saveScoredBest} from '../endless/practiceMode';
 
 export class EndlessScene extends Phaser.Scene {
   public run: Run;
@@ -52,6 +54,8 @@ export class EndlessScene extends Phaser.Scene {
   private gimmickGraphic: Phaser.GameObjects.Graphics;
   private spikeTiles: Phaser.GameObjects.Image[] = [];
   private parcelMarker: Phaser.GameObjects.Graphics;
+  private feverGlow: Phaser.GameObjects.Graphics;
+  private feverBanner: Phaser.GameObjects.Text;
   private wasSpikeStunned=false;
   private boostPresentation: BoostPresentation;
   private lifeAward: LifeAwardPresentation;
@@ -76,13 +80,18 @@ export class EndlessScene extends Phaser.Scene {
     const raw = query.get('seed');
     this.seed = raw !== null && /^\d{1,10}$/.test(raw) && Number(raw) <= 0xffffffff
       ? Number(raw) : (Math.random() * 0x100000000) >>> 0;
-    this.run = new Run(this.seed, this.heightPx);
+    this.run = new Run(this.seed, this.heightPx,isPracticeMode(document,location));
     this.best = readBest(() => window.localStorage);
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.scenery = new EndlessScenery(this, this.widthPx, this.heightPx, this.reduceMotion);
     this.meteorGraphic=this.add.graphics().setDepth(1.7);
     this.gimmickGraphic=this.add.graphics().setDepth(.6);
     this.parcelMarker=this.add.graphics().setDepth(1.4);
+    this.feverGlow=this.add.graphics().setDepth(1.1);
+    this.feverBanner=this.add.text(this.widthPx/2,145,'',{
+      fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#24183e',
+      backgroundColor:'#ffe2a2',padding:{x:11,y:5}
+    }).setOrigin(.5,0).setDepth(6).setVisible(false);
     this.boostPresentation=new BoostPresentation(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
 
@@ -204,6 +213,14 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private paintLife(alive: boolean, visible: boolean) {
+    if(this.run.isPractice){
+      this.lifeHats.forEach((hat,i)=>hat.setVisible(visible&&i===0).setAlpha(1).setX(this.portrait.x-15));
+      this.lifeCount.setVisible(visible).setText('∞');
+      this.progressGift.setVisible(false);
+      this.nextLifeText.setVisible(false);
+      this.nextLifeBar.clear().setVisible(false);
+      return;
+    }
     const stock = alive ? this.run.extraLives : 0;
     const overflow = stock >= this.lifeHats.length + 1;
     this.lifeHats.forEach((hat, i) => hat.setVisible(visible && (!overflow || i===0))
@@ -212,8 +229,8 @@ export class EndlessScene extends Phaser.Scene {
     this.lifeCount.setVisible(visible && overflow).setText(overflow ? '+'+stock : '');
     this.progressGift.setVisible(visible);
     const goal=this.run.nextLifeAt;
-    const active=Number.isFinite(goal)&&goal>0;
-    this.nextLifeText.setVisible(visible).setText(active ? this.run.gifts + '/' + goal + '  →  +1' : 'All bonuses earned');
+    const active=typeof goal==='number'&&Number.isFinite(goal)&&goal>0;
+    this.nextLifeText.setVisible(visible).setText(active ? this.run.gifts + '/' + goal + '  →  +1' : '160 · MAX');
     const bars=this.nextLifeBar.clear().setVisible(visible);
     if (visible) {
       const x=this.widthPx-86,y=127,width=76;
@@ -406,7 +423,7 @@ export class EndlessScene extends Phaser.Scene {
       if (this.run.rescue) {
         this.boostPresentation.reset();
         const run=this.run, {x,y,remainingLives,cause}=run.rescue!;
-        this.lifeAward.spend(this.lifeEffectX(remainingLives+1),89);
+        if(!run.isPractice)this.lifeAward.spend(this.lifeEffectX(remainingLives+1),89);
         // Let the HUD register the spent charge first. The simulation never waits.
         const cueDelay=cause==='spike'?65:(this.reduceMotion?65:115);
         this.time.delayedCall(cueDelay,()=>{
@@ -421,6 +438,7 @@ export class EndlessScene extends Phaser.Scene {
       for (const gift of this.run.giftPickups) this.showGiftPickup(gift,!award);
       if (reachedHomeStar(this.run.highest)) { this.startHomeStar(_time); return; }
       if (this.run.over) {
+        if(this.run.isPractice){this.resetRun(this.seed);return;}
         this.paint(delta);
         this.showResult();
         return;
@@ -505,14 +523,17 @@ export class EndlessScene extends Phaser.Scene {
     this.marks.slice(visible.length).forEach(mark=>mark.setVisible(false));
     this.spikeTiles.slice(usedSpikes).forEach(spike=>spike.setVisible(false));
     const parcel=this.run.fallingGift.parcel;
-    const gifts = (parcel?[...this.run.giftItems,parcel]:this.run.giftItems).filter(g => this.screenY(g.y) > -24 && this.screenY(g.y) < this.heightPx + 24);
-    gifts.forEach((g, i) => {
+    const gifts = [...this.run.giftItems,...this.run.giftFever.drops];
+    if(parcel) gifts.push(parcel);
+    const visibleGifts=gifts.filter(g=>this.screenY(g.y)>-24&&this.screenY(g.y)<this.heightPx+24);
+    visibleGifts.forEach((g, i) => {
       const img = this.giftPool[i] || (this.giftPool[i] = this.add.image(0, 0, 'hukuro').setDisplaySize(25, 25).setDepth(1));
-      img.setPosition(g.x, this.screenY(g.y)).setVisible(true);
+      img.setPosition(g.x,this.screenY(g.y)).setDisplaySize(g.id<=-200000000?27:25,g.id<=-200000000?27:25).setVisible(true);
     });
-    this.giftPool.slice(gifts.length).forEach(img => img.setVisible(false));
+    this.giftPool.slice(visibleGifts.length).forEach(img => img.setVisible(false));
     this.paintMeteor();
     this.paintParcelCue();
+    this.paintFever();
     this.paintRescue();
     this.paintScore();
     this.paintLife(!this.run.over,true);
@@ -520,7 +541,23 @@ export class EndlessScene extends Phaser.Scene {
 
   private paintScore() {
     this.label.setText(Math.floor(this.run.highest / 10) + ' m');
-    this.stats.setText('Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
+    this.stats.setText(this.run.isPractice ? 'Practice  ·  Gifts ' + this.run.gifts
+      : 'Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
+  }
+
+  private paintFever() {
+    const fever=this.run.giftFever, glow=this.feverGlow.clear();
+    const show=fever.phase==='active'&&!this.run.over&&this.endingAt===undefined;
+    this.feverBanner.setVisible(show&&!this.run.rescueFlight&&this.time.now>=this.rescueNoticeUntil);
+    if(!show)return;
+    const frames=Math.max(0,GIFT_FEVER_FRAMES-(this.run.frames-(fever.startedAt??this.run.frames)));
+    this.feverBanner.setText('★  GIFT FEVER  ·  '+Math.ceil(frames/60)+'s');
+    if(this.reduceMotion)return;
+    for(let side=0;side<2;side++)for(let i=0;i<5;i++){
+      const y=32+(i*59+this.run.frames*3)%260;
+      const x=side?this.widthPx-9-i*5:9+i*5;
+      glow.fillStyle(0xffd685,.27-(i%2)*.09).fillCircle(x,y,1.3+i%3*.45);
+    }
   }
 
   private paintParcelCue() {
@@ -639,13 +676,16 @@ export class EndlessScene extends Phaser.Scene {
     this.boostPresentation.reset();
     this.gimmickGraphic.clear();
     this.parcelMarker.clear();
+    this.feverGlow.clear();
+    this.feverBanner.setVisible(false);
     this.spikeTiles.forEach(spike=>spike.setVisible(false));
     this.pendingJump=false;
     this.soundBgm.stop();
     this.soundJump.stop();
     if(VOLUME[this.audioMode].gift) this.soundGift.play({volume:VOLUME[this.audioMode].gift});
     // Commit the record before the animation or a potential tab close.
-    this.best=saveBest(()=>window.localStorage,{height:Math.floor(this.run.highest),gifts:this.run.gifts}).best;
+    this.best=saveScoredBest(this.run.isPractice,()=>window.localStorage,
+      {height:Math.floor(this.run.highest),gifts:this.run.gifts},this.best).best;
     this.audioButton.hidden=true;
     this.pauseMenu.setAvailable(false);
     this.portrait.setVisible(false);
@@ -694,24 +734,27 @@ export class EndlessScene extends Phaser.Scene {
     this.boostPresentation.reset();
     this.lifeAward.reset();
     this.resultAt = this.time.now;
+    this.feverGlow.clear();
+    this.feverBanner.setVisible(false);
     this.pendingJump = false;
     this.stageStamp.hide();
     const panel = document.getElementById('run-result')!;
     const report = document.getElementById('run-height')!;
     const score = {height: Math.floor(this.run.highest), gifts: this.run.gifts};
     const saved = clear ? {best:this.best,improved:false,persisted:false}
-      : saveBest(() => window.localStorage, score);
+      : saveScoredBest(this.run.isPractice,() => window.localStorage,score,this.best);
     document.getElementById('run-title')!.textContent = clear ? 'My Star reached' : 'Run over';
     this.best = saved.best;
     this.paintScore();
     this.audioButton.inert = true;
     this.pauseMenu.setAvailable(false);
     report.textContent = Math.floor(score.height / 10) + ' m · Gifts ' + score.gifts;
-    document.getElementById('run-record')!.textContent =
+    document.getElementById('run-record')!.textContent = this.run.isPractice ? 'Practice · Score not saved' :
       (saved.improved && saved.persisted ? 'New best: ' : 'Best: ')
       + Math.floor(this.best.height / 10) + ' m · Gifts ' + this.best.gifts
       + (saved.improved && !saved.persisted ? ' (not saved)' : '');
-    document.getElementById('retry-run')!.setAttribute('href', '?mode=endless&seed=' + this.seed);
+    document.getElementById('retry-run')!.setAttribute('href',practiceRunHref(this.run.isPractice,this.seed));
+    document.getElementById('new-run')!.setAttribute('href',practiceRunHref(this.run.isPractice));
     panel.toggleAttribute('data-clear', clear);
     panel.hidden = false;
     if (!clear) {
@@ -797,7 +840,7 @@ export class EndlessScene extends Phaser.Scene {
     const url = new URL(location.href);
     url.searchParams.set('seed', String(seed));
     history.replaceState(history.state, '', url);
-    this.run = new Run(seed, this.heightPx);
+    this.run = new Run(seed, this.heightPx,this.run.isPractice);
     this.wasSpikeStunned=false;
     this.lifeAward.reset();
     this.boostPresentation.reset();

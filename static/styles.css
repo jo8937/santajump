@@ -100,3 +100,23 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
   .pause-dialog h1 { margin:5px 0 12px; font-size:28px; }
   .pause-options { gap:6px; }
 }
+
+
+/* Present only in the authenticated private-preview HTML. */
+.practice-option {
+  align-self:center;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  min-height:44px;
+  padding:5px 11px;
+  margin-top:8px;
+  border:1px solid #ffffff42;
+  border-radius:6px;
+  background:#07102e44;
+  color:#f4f7ff;
+  font:600 12px system-ui,sans-serif;
+  text-decoration:none;
+}
+.practice-option:hover { background:#07102e88; }
+.practice-option:focus-visible { outline:2px solid #f7df8d; outline-offset:3px; }

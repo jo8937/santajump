@@ -218,21 +218,24 @@ test('accelerated browser ascent keeps the live scene display list bounded', asy
     const scene = window.classicTestGame.scene.getScene('EndlessScene');
     window.classicTestGame.scene.pause('EndlessScene');
     scene.run = new scene.run.constructor(seed,scene.heightPx);
-    let maxScene = 0, maxWorld = 0, maxSpikes = 0;
+    let maxScene = 0, maxWorld = 0, maxSpikes = 0, maxFever = 0;
     for (let n = 0; n < holds.length; n++) {
       for (let i = 0; i < 115 && scene.run.floor <= n; i++) scene.run.tick(i < holds[n]);
       if (scene.run.floor !== n+1) throw Error('route diverged at floor ' + n);
       scene.paint();
       maxScene = Math.max(maxScene, scene.children.list.length);
       maxSpikes = Math.max(maxSpikes, scene.spikeTiles.length);
+      maxFever = Math.max(maxFever,scene.run.giftFever.drops.length);
       maxWorld = Math.max(maxWorld, scene.run.platforms.length + scene.run.specials.length + scene.run.giftItems.length);
       if (n % 50 === 0) await new Promise(requestAnimationFrame);
     }
-    return {maxScene,maxWorld,maxSpikes,steps:scene.run.frames};
+    return {maxScene,maxWorld,maxSpikes,maxFever,steps:scene.run.frames};
   }, {holds, seed});
   expect(result.steps).toBeGreaterThan(60 * 60 * 20);
-  // Includes the fixed effect layers and reused spike tiles.
-  expect(result.maxScene).toBeLessThan(80);
+  // Two fixed fever layers and pooled parcels are new and have a separate hard cap.
+  expect(result.maxScene).toBeLessThan(90);
+  expect(result.maxFever).toBeGreaterThan(4);
+  expect(result.maxFever).toBeLessThanOrEqual(20);
   expect(result.maxSpikes).toBeLessThan(19);
   expect(result.maxWorld).toBeLessThan(65);
   expect(errors).toEqual([]);
