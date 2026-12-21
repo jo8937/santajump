@@ -13,9 +13,9 @@ test('holding one button in the early ascent earns the long jump cue on desktop 
   await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
   await page.evaluate(()=>{
     const s=window.holdSkillGame.scene.getScene('EndlessScene'),r=s.run;
-    r.highest=3010;r.heightCamera=2895;r.giftItems=[];r.specials=[];
-    r.player={x:165,y:3000,direction:1,vy:0,ticks:0,cut:false,landed:true};
-    r.platforms=[{id:701,x:106,y:3000,width:215},{id:702,x:240,y:3360,width:80,kind:'long-shelf'}];
+    r.highest=12010;r.heightCamera=11895;r.giftItems=[];r.specials=[];
+    r.player={x:165,y:12000,direction:1,vy:0,ticks:0,cut:false,landed:true};
+    r.platforms=[{id:701,x:106,y:12000,width:215},{id:702,x:240,y:12360,width:80,kind:'long-shelf'}];
     const tick=r.tick.bind(r);
     r.tick=h=>{
       tick(h);

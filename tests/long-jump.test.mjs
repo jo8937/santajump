@@ -7,7 +7,7 @@ const threshold=LONG_JUMP_METERS*10;
 const charge=(p,overrides={})=>p.update({peak:threshold,held:true,airborne:true,fromGround:false,
   ordinary:true,upwardVelocity:290,...overrides});
 
-test('continuous ground hold triggers once on tick 28 at 400m; the canonical input window does not',()=>{
+test('continuous ground hold triggers once on tick 28 at 1200m; the canonical input window does not',()=>{
   const p=new LongJump;
   assert.equal(LONG_JUMP_HOLD_FRAMES,28);
   assert.equal(charge(p,{fromGround:true}),false);
@@ -54,7 +54,7 @@ test('seeded long shelves are reachable by the live held jump and lead back to t
   for(const [seed,view] of [[1,600],[5,640],[42,800],[77,640],[120,640],[2026,600]]){
     const run=new Run(seed,view),rng=seedRandom(seed);
     let base=startingPlatform,pose=startingMotion(),verified=false;
-    for(let id=1;id<=110;id++){
+    for(let id=1;id<=260;id++){
       const recipe=run.recentLongShortcut;
       if(recipe?.fromId===id-1){
         const shelf=recipe.platform,stock=run.extraLives;

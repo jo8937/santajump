@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {Run,planNext,seedRandom,startingMotion,startingPlatform,step,BOOST_SPEED} from '../src/santa/endless/ascent.ts';
 import {WALL_BOOST_METERS,WALL_BOOST_SPEED,wallBoostVelocity} from '../src/santa/endless/wallBoost.ts';
 
-test('the midgame wall kick rises about twice a regular full hold from its contact',()=>{
-  assert.equal(WALL_BOOST_METERS,1600);
+test('the early wall kick rises about twice a regular full hold from its contact',()=>{
+  assert.equal(WALL_BOOST_METERS,600);
   const rise=(p)=>{
     let apex=p.y;
     for(let t=0;t<90;t++){

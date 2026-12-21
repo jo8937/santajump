@@ -12,6 +12,7 @@ export class SkillJumpPresentation {
   private readonly trail?:Phaser.GameObjects.Graphics;
   private spin?:{at:number;direction:1|-1;color:number};
   private points:Point[]=[];
+  private divePose?:{at:number;angle:number};
 
   constructor(scene:Phaser.Scene,reduced:boolean){
     if(!reduced){
@@ -22,8 +23,20 @@ export class SkillJumpPresentation {
 
   start(now:number,direction:1|-1,kind:RollKind,x:number,y:number){
     if(!this.trail)return;
+    this.divePose=undefined;
     this.spin={at:now,direction,color:TINT[kind]};
     this.points=[{x,y,at:now}];
+  }
+
+  dive(now:number,x:number,y:number){
+    if(!this.trail)return;
+    const spin=this.spin;
+    const progress=spin?Math.max(0,Math.min(1,(now-spin.at)/SKILL_ROLL_MS)):1;
+    const angle=(spin?.direction??1)*360*progress*progress*(3-2*progress);
+    this.divePose={at:now,angle:(angle+540)%360-180};
+    this.spin={at:now,direction:1,color:0xffbc73};
+    this.points.push({x,y,at:now});
+    if(this.points.length>MAX_POINTS)this.points.shift();
   }
 
   paint(now:number,x:number,y:number,toScreenY:(y:number)=>number){
@@ -52,6 +65,10 @@ export class SkillJumpPresentation {
       if(!this.points.length)this.spin=undefined;
       return 0;
     }
+    if(this.divePose){
+      const settle=Math.min(1,elapsed/145);
+      return this.divePose.angle*(1-settle)**2;
+    }
     // Slight ease, exactly one revolution, positive screen rotation to the right.
     const p=elapsed/SKILL_ROLL_MS;
     const eased=p*p*(3-2*p);
@@ -60,6 +77,7 @@ export class SkillJumpPresentation {
 
   reset(){
     this.spin=undefined;
+    this.divePose=undefined;
     this.points=[];
     this.trail?.clear();
   }

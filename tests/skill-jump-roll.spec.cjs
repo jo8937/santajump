@@ -14,12 +14,11 @@ async function launch(page,kind){
     game.scene.pause('EndlessScene');s.started=true;
     const base=s.time.now;
     window.rollClock=base;
-    const peak=kind==='air'?28100:kind==='wall'?16000:32000;
+    const peak=kind==='air'?20100:kind==='wall'?6000:6100;
     r.highest=peak;r.heightCamera=peak-150;
     r.extend=()=>{};
     r.platforms=[];r.specials=[];
-    if(kind==='recovery')r.wallBoost.spend();
-    r.player={x:kind==='air'?200:375,y:peak-8,direction:1,vy:-95,ticks:18,cut:true,landed:false};
+    r.player={x:kind==='air'?200:375,y:peak-8,direction:1,vy:kind==='wall'?95:-95,ticks:18,cut:true,landed:false};
     const advance=(offset,input)=>{
       s.time.now=base+offset;s.accumulator=0;s.pendingJump=input;s.update(s.time.now,17);
     };

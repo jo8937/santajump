@@ -7,7 +7,8 @@ import {BoostPresentation} from './boostPresentation';
 import {SkillJumpPresentation} from './skillJumpPresentation';
 import {SkillUnlockPresentation} from './skillUnlockPresentation';
 import {AIR_JUMP_METERS} from '../endless/airJump';
-import {WALL_BOOST_METERS,WALL_RECOVERY_METERS} from '../endless/wallBoost';
+import {WALL_BOOST_METERS} from '../endless/wallBoost';
+import {REVERSE_DIVE_METERS} from '../endless/reverseDive';
 import {LONG_JUMP_METERS} from '../endless/longJump';
 import {GIFT_FEVER_FRAMES} from '../endless/giftFever';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
@@ -141,8 +142,8 @@ export class EndlessScene extends Phaser.Scene {
     this.speedButton=document.getElementById('santa-speed') as HTMLButtonElement;
     this.speedButton.hidden=false;
     this.skillHud=document.getElementById('unlocked-skills')!;
-    this.skills=([['hold',LONG_JUMP_METERS,0xffd581],['wall',WALL_BOOST_METERS,0x8ee8ff],
-      ['air',AIR_JUMP_METERS,0xe4ccff],['recovery',WALL_RECOVERY_METERS,0xffbc73]] as const).map(([key,meters,hue])=>({
+    this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff],['hold',LONG_JUMP_METERS,0xffd581],
+      ['air',AIR_JUMP_METERS,0xe4ccff],['dive',REVERSE_DIVE_METERS,0xffbc73]] as const).map(([key,meters,hue])=>({
         icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue
       }));
     this.paintSantaSpeed();
@@ -472,6 +473,13 @@ export class EndlessScene extends Phaser.Scene {
       if(this.run.spikeHit||this.run.walkerHit)this.skillJumpPresentation.reset();
       if (this.run.spikeHit) this.flashSpike(this.run.spikeHit.x,this.run.spikeHit.y);
       if (this.run.walkerHit) this.flashSpike(this.run.walkerHit.x,this.run.walkerHit.y,0xcc9cff);
+      if(this.run.reverseDive){
+        const {x,y}=this.run.reverseDive;
+        this.skillJumpPresentation.dive(this.time.now,x,y+this.santa.displayHeight*.42);
+        this.flashAirJump(x,y,true,'hold');
+        const volume=VOLUME[this.audioMode].jump;
+        if(volume)this.soundJump.play({volume:volume*.7,rate:.82});
+      }
       const wallJump=this.run.wallJump, wallCue=this.run.wallContact;
       if(wallJump){
         this.skillJumpPresentation.start(this.time.now,this.run.player.direction,wallJump.recovery?'recovery':'wall',

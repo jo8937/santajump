@@ -1,4 +1,6 @@
-export const LONG_JUMP_METERS=300;
+import {ZONE_SPAN_METERS} from './altitude.ts';
+
+export const LONG_JUMP_METERS=3*ZONE_SPAN_METERS;
 export const LONG_JUMP_HOLD_FRAMES=28; // longest authored primary input is 23 frames
 export const LONG_JUMP_SPEED=710;
 
