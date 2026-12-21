@@ -12,7 +12,7 @@ test('audio cycles normal → quiet → muted and remembers the preference', () 
   assert.equal(readAudioMode(store), 'quiet');
   assert.equal(mute, 'muted');
   assert.equal(nextAudioMode(mute), 'on');
-  assert.deepEqual(VOLUME.muted, {bgm:0,jump:0,gift:0,rescue:0});
+  assert.deepEqual(VOLUME.muted, {bgm:0,jump:0,gift:0,rescue:0,unlock:0});
   assert.equal(VOLUME.quiet.bgm, 0);
   assert.ok(VOLUME.quiet.jump > 0 && VOLUME.quiet.jump < VOLUME.on.jump / 8);
   assert.ok(VOLUME.quiet.gift > 0 && VOLUME.quiet.gift < VOLUME.on.gift / 8);

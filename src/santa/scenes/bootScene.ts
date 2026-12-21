@@ -51,6 +51,7 @@ export class BootScene extends Phaser.Scene {
     if (new URLSearchParams(location.search).get('mode') === 'endless') {
       this.load.audio('gift-chime', ['./assets/gift-chime.wav']);
       this.load.audio('star-rescue', ['./assets/star-rescue.wav']);
+      this.load.audio('skill-unlock', ['./assets/skill-unlock.wav']);
       this.load.image('santa-dizzy', './assets/characters/santa-dizzy-grimace.webp');
       this.load.spritesheet('outer-walker','./assets/characters/outer-walker.webp',{frameWidth:96,frameHeight:96});
       this.load.image('gift-spark', './assets/external/star.png');

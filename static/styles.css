@@ -45,6 +45,15 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 .skill-wall { --skill-tone:#a0effe; }
 .skill-air { --skill-tone:#dfc4ff; }
 .skill-recovery { --skill-tone:#ffbc73; }
+.skill-chip.skill-unlocking { animation:skill-unlock-badge 510ms ease-out both; }
+@keyframes skill-unlock-badge {
+  0% { background:var(--skill-tone); color:#10152c; box-shadow:0 0 8px var(--skill-tone); }
+  42% { color:var(--skill-tone); box-shadow:0 0 10px var(--skill-tone); }
+  100% { box-shadow:none; }
+}
+@media (prefers-reduced-motion:reduce){
+  .skill-chip.skill-unlocking { animation:none; outline:1px solid var(--skill-tone); }
+}
 @media (max-width:360px) {
   #unlocked-skills { left:61px; grid-template-columns:repeat(2,18px); gap:2px; }
   .skill-chip { width:18px; height:18px; }
