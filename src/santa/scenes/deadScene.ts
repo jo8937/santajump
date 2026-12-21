@@ -7,7 +7,6 @@
 export class DeadScene extends Phaser.Scene {
   private infoText: Phaser.GameObjects.Text[];
   private scg: Phaser.GameObjects.Sprite;
-  private scg_timeline: Phaser.Tweens.Timeline;
 
   constructor() {
     super({
@@ -50,41 +49,17 @@ export class DeadScene extends Phaser.Scene {
     );
     this.setFailFace();
     this.setText();
-    this.setScgTimeline();
-
+    this.events.once('shutdown', () => this.jumpSound.destroy());
     this.input.once("pointerdown", () => {
-      //let deadFrameIdx = 2 + Math.floor(Math.random() * 4);
-      // warai
       this.setWarai();
-      this.scg_timeline.play();
-    });
-  }
-
-  private setScgTimeline() {
-    this.scg_timeline = this.tweens.createTimeline({});
-    this.scg_timeline.add({
-      targets: this.scg,
-      //x: 400,               // '+=100'
-      y: this.scg.y + 50,
-      ease: "Cubic", // 'Cubic', 'Elastic', 'Bounce', 'Back'
-      duration: 600,
-      repeat: 0, // -1: infinity
-      yoyo: false,
-      // offset: '-=500',   // starts 500ms before previous tween ends
-      onComplete: ((deadScene) => () => deadScene.setRebirthFace())(this)
-    });
-    this.scg_timeline.add({
-      targets: this.scg,
-      //x: 400,               // '+=100'
-      y: -800,
-      scaleX: 0.5,
-      scaleY: 0.5,
-      ease: "Bounce", // 'Cubic', 'Elastic', 'Bounce', 'Back'
-      duration: 1200,
-      repeat: 0, // -1: infinity
-      yoyo: false,
-      // offset: '-=500',   // starts 500ms before previous tween ends
-      onComplete: ((deadScene) => () => deadScene.backToGame())(this)
+      this.tweens.chain({
+        tweens: [
+          { targets: this.scg, y: this.scg.y + 50, ease: "Cubic", duration: 600,
+            onComplete: () => this.setRebirthFace() },
+          { targets: this.scg, y: -800, scaleX: .5, scaleY: .5, ease: "Bounce", duration: 1200 }
+        ],
+        onComplete: () => this.backToGame()
+      });
     });
   }
 
