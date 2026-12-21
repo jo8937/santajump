@@ -1,6 +1,6 @@
-import {ZONE_SPAN_METERS} from './altitude.ts';
+import {SKILL_UNLOCK_METERS} from './altitude.ts';
 
-export const WALL_BOOST_METERS=1.5*ZONE_SPAN_METERS;
+export const WALL_BOOST_METERS=SKILL_UNLOCK_METERS.wall;
 export const WALL_BOOST_SPEED=1250;
 export const WALL_BOOST_FRAMES=9; // 150 ms: contact frame and the next eight fixed steps
 export type WallSide='left'|'right';

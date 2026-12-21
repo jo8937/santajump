@@ -1,6 +1,6 @@
-import {ZONE_SPAN_METERS} from './altitude.ts';
+import {SKILL_UNLOCK_METERS} from './altitude.ts';
 
-export const AIR_JUMP_METERS=5*ZONE_SPAN_METERS;
+export const AIR_JUMP_METERS=SKILL_UNLOCK_METERS.air;
 export const AIR_JUMP_SPEED=858;
 
 /** One airborne press per landing. A wall kick wins its press, not this charge. */
