@@ -1,3 +1,4 @@
+import {lowestLookbackY,trimLookback,LOOKBACK_REQUIRED_LIMIT,LOOKBACK_OPTIONAL_LIMIT} from './lookback.ts';
 import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
 import {FallingGift} from './fallingGift.ts';
 import {DEEP_SPACE_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.ts';
@@ -651,10 +652,11 @@ export class Run {
   public get airJumpReady(){return !this.flight&&this.deepSpaceJump.available(this.highest);}
   private wallBoost=new WallBoost();
   public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
-  private lastFootingY=0;
-  // These immutable required platforms are inert while below the screen.
-  // Optional, breaking platforms are never restored by the camera.
+  private lookbackPeak=0;
+  private lookbackWide=false;
+  private springOrigin:number|undefined;
   private parkedAnchors:Anchor[]=[];
+  private parkedSpecials:Platform[]=[];
   private boostCameraLead=false;
   public spikeStun: SpikeStun|undefined;
   public walkerHit: {frame:number;platformId:number;x:number;y:number}|undefined;
@@ -832,22 +834,54 @@ export class Run {
     });
   }
 
-  private pruneBelowView() {
-    const onOrAboveBottom = (p: Platform) => screenY(p.y, this.heightCamera, this.view) < this.view;
-    this.platforms = this.platforms.filter(p=>{
-      if(onOrAboveBottom(p)) return true;
-      const anchor=this.anchors.get(p.id);
-      if(anchor?.platform===p&&p.y<=this.highest&&(!this.lastRetiredAnchor||p.y>this.lastRetiredAnchor.platform.y)){
-        this.lastRetiredAnchor=anchor;
+  private parkFloor(){
+    this.lookbackPeak=Math.max(this.lookbackPeak,this.heightCamera);
+    return lowestLookbackY(this.lookbackPeak,this.view,1-CAMERA_START,this.lookbackWide,this.springOrigin);
+  }
+
+  private refreshLookback(){
+    const floor=this.parkFloor();
+    const visible=(p:Platform)=>screenY(p.y,this.heightCamera,this.view)<this.view;
+    const count=this.platforms.length;
+    if(this.parkedAnchors.length)this.parkedAnchors=trimLookback(this.parkedAnchors,a=>a.platform.y,floor,LOOKBACK_REQUIRED_LIMIT).filter(a=>{
+      if(!visible(a.platform))return true;
+      if(!this.anchors.has(a.platform.id)){
+        this.platforms.push(a.platform);
+        this.anchors.set(a.platform.id,a);
       }
-      if(anchor?.platform===p&&p.y>=this.lastFootingY-this.view*.12&&p.y<=this.lastFootingY+this.view*.72){
-        if(!this.parkedAnchors.includes(anchor))this.parkedAnchors.push(anchor);
-        if(this.parkedAnchors.length>12)this.parkedAnchors.shift();
+      return false;
+    });
+    if(this.platforms.length!==count)this.platforms.sort((a,b)=>a.id-b.id);
+    if(this.parkedSpecials.length)this.parkedSpecials=trimLookback(this.parkedSpecials.filter(p=>p.breakAt===undefined||p.breakAt>this.frames),
+      p=>p.y,floor,LOOKBACK_OPTIONAL_LIMIT).filter(p=>{
+      if(!visible(p))return true;
+      if(moves(p))p.x=moveX(p,this.frames);
+      this.specials.push(p);
+      return false;
+    });
+  }
+
+  private pruneBelowView() {
+    const floor=this.parkFloor();
+    const visible=(p:Platform)=>screenY(p.y,this.heightCamera,this.view)<this.view;
+    this.platforms=this.platforms.filter(p=>{
+      if(visible(p))return true;
+      const anchor=this.anchors.get(p.id);
+      if(anchor?.platform===p){
+        if(p.y<=this.highest&&(!this.lastRetiredAnchor||p.y>this.lastRetiredAnchor.platform.y))this.lastRetiredAnchor=anchor;
+        if(p.y>=floor)this.parkedAnchors.push(anchor);
       }
       this.anchors.delete(p.id);
       return false;
     });
-    this.specials = this.specials.filter(onOrAboveBottom);
+    this.specials=this.specials.filter(p=>{
+      if(visible(p))return true;
+      if(p.y>=floor&&(p.breakAt===undefined||p.breakAt>this.frames))this.parkedSpecials.push(p);
+      return false;
+    });
+    // The lookback never retains consumed, missed, or destroyed gifts.
+    this.giftItems=this.giftItems.filter(g=>screenY(g.y,this.heightCamera,this.view)-12.5<this.view);
+    this.refreshLookback();
   }
 
   private updateMeteor() {
@@ -932,6 +966,7 @@ export class Run {
     this.sustainedJump.reset();
     this.wallBoost.reset(held);
     this.deepSpaceJump.reset(held);
+    this.resetLookback();
     this.pruneBelowView();
     return true;
   }
@@ -983,8 +1018,10 @@ export class Run {
   }
 
   private walkerPath(top:number,bottom:number){
-    const active=this.platforms.map(p=>this.anchors.get(p.id)).filter((p):p is Anchor=>Boolean(p));
-    if(this.lastRetiredAnchor&&!active.includes(this.lastRetiredAnchor))active.unshift(this.lastRetiredAnchor);
+    const active=[...this.parkedAnchors,...this.platforms.map(p=>this.anchors.get(p.id)).filter((p):p is Anchor=>Boolean(p))];
+    if(this.lastRetiredAnchor&&!active.includes(this.lastRetiredAnchor))active.push(this.lastRetiredAnchor);
+    active.sort((a,b)=>a.platform.id-b.platform.id);
+    const shadowPlatforms=active.map(a=>a.platform);
     const path:Point[]=[];
     for(let i=1;i<active.length;i++){
       const from=active[i-1],to=active[i];
@@ -992,7 +1029,7 @@ export class Run {
       let pose=from.pose;
       path.push(pose);
       for(let f=0;f<(to.flightFrames??100);f++){
-        pose=step(pose,f<to.releaseAfter,this.platforms);
+        pose=step(pose,f<to.releaseAfter,shadowPlatforms);
         path.push(pose);
       }
     }
@@ -1034,34 +1071,28 @@ export class Run {
     return true;
   }
 
-  private rememberFooting(y:number){
-    if(y===this.lastFootingY)return;
-    this.lastFootingY=y;
-    this.parkedAnchors=this.parkedAnchors.filter(a=>a.platform.y>=y-this.view*.12);
+  private resetLookback(){
+    this.lookbackPeak=this.heightCamera;
+    this.lookbackWide=false;
+    this.springOrigin=undefined;
   }
 
   private followDescent(){
-    const p=this.player,base=this.lastFootingY;
-    if(p.landed||p.vy>=0||p.y<base-this.view*.23)return;
-    const goal=Math.max(0,base+this.view*.1,p.y+this.view*.08);
+    const p=this.player;
+    if(p.landed||p.vy>=0)return;
+    const floor=this.parkFloor();
+    const goal=Math.max(0,floor+this.view*(1-CAMERA_START)-2,p.y-this.view*.02);
     if(goal>=this.heightCamera)return;
-    this.heightCamera=Math.max(goal,this.heightCamera-Math.max(24,this.view*.045));
-    const count=this.platforms.length;
-    this.parkedAnchors=this.parkedAnchors.filter(a=>{
-      const platform=a.platform;
-      if(screenY(platform.y,this.heightCamera,this.view)>=this.view)return true;
-      if(!this.anchors.has(platform.id)){
-        this.platforms.push(platform);
-        this.anchors.set(platform.id,a);
-      }
-      return false;
-    });
-    if(this.platforms.length!==count)this.platforms.sort((a,b)=>a.id-b.id);
+    // Preserve the previous shared maximum pan speed. Geometry gets its
+    // collision back only when this same camera puts its top on screen.
+    const gap=this.heightCamera-goal;
+    const pan=gap<=.25?gap:Math.min(Math.max(24,this.view*.045),gap*.5);
+    this.heightCamera-=pan;
+    this.refreshLookback();
   }
 
   // Keep scenery/hazards at 60 Hz; only repeat the player's collision-sized step.
   private moveSanta(held:boolean,wasOnGround:boolean,advanceWorld:boolean){
-    this.followDescent();
     const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
     const launching=this.player.landed&&active.find(p=>boosts(p)&&p.y===this.player.y&&overlaps(this.player.x,p));
     const lift=this.player;
@@ -1069,6 +1100,8 @@ export class Run {
     if(launching&&this.player.vy>0&&!this.player.landed){
       this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
       this.boostCameraLead=launching.kind==='boost';
+      this.lookbackWide=true;
+      this.springOrigin=lift.y;
     }
     if(this.sustainedJump.update({
       peak:Math.max(this.highest,this.player.y),held,airborne:!this.player.landed,
@@ -1076,6 +1109,7 @@ export class Run {
     })){
       this.player={...this.player,vy:Math.max(this.player.vy,LONG_JUMP_SPEED),cut:true};
       this.longJump={frame:this.frames,x:this.player.x,y:this.player.y};
+      this.lookbackWide=true;
     }
     const bounced=!lift.landed&&!this.player.landed&&lift.direction!==this.player.direction;
     const wall=this.wallBoost.update({
@@ -1091,6 +1125,7 @@ export class Run {
     if(wall.launch){
       this.player={...this.player,vy:wallBoostVelocity(this.player.vy),cut:true};
       this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch,recovery:wall.recovery};
+      if(!wall.recovery)this.lookbackWide=true;
     }
     if(this.deepSpaceJump.update({
       peak:Math.max(this.highest,this.player.y),held,wallLaunch:Boolean(wall.launch),
@@ -1100,9 +1135,9 @@ export class Run {
       this.wallBoost.spend();
       this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
       this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
+      this.lookbackWide=true;
     }
     if(this.player.landed){
-      this.rememberFooting(this.player.y);
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
         this.highest=Math.max(this.highest,this.player.y);
@@ -1130,6 +1165,8 @@ export class Run {
     });
     this.highest = Math.max(this.highest, this.player.y);
     this.heightCamera = nextCamera;
+    if(this.player.landed)this.resetLookback();
+    else this.followDescent();
     return true;
   }
 
@@ -1158,7 +1195,6 @@ export class Run {
     // shares this boundary, so no invisible platform can support Santa.
     this.pruneBelowView();
     const prior = this.player;
-    if(prior.landed)this.rememberFooting(prior.y);
     const standing = prior.landed && this.specials.find(p => p.y === prior.y && overlaps(prior.x, p));
     this.specials = this.specials.filter(p => p.breakAt === undefined || p.breakAt > this.frames);
     for (const p of this.specials) {
