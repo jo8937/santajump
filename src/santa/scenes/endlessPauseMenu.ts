@@ -5,6 +5,7 @@ type PauseActions = {
   onContinue: () => void;
   onRestart: () => void;
   onSound: () => void;
+  focusGame: () => void;
 };
 
 /** A DOM-only controller; the scene owns game time, audio and restart state. */
@@ -13,7 +14,7 @@ export class EndlessPauseMenu {
   private readonly skillOpener = document.querySelector<HTMLButtonElement>('#skill-pause-open')!;
   private readonly skillSection = document.querySelector<HTMLElement>('#pause-skills')!;
   private readonly skillList = document.querySelector<HTMLElement>('#pause-skill-list')!;
-  private invoker:HTMLButtonElement;
+  private spaceButton?:HTMLButtonElement;
   private readonly dialog = document.querySelector<HTMLDialogElement>('#pause-dialog')!;
   private readonly continueButton = document.querySelector<HTMLButtonElement>('#pause-continue')!;
   private readonly restartButton = document.querySelector<HTMLButtonElement>('#pause-restart')!;
@@ -23,12 +24,12 @@ export class EndlessPauseMenu {
   constructor(private readonly actions: PauseActions) {
     document.getElementById('mode-back')!.hidden = true;
     this.setAvailable(true);
-    this.invoker=this.opener;
     this.opener.addEventListener('click',this.fromButton);
     this.skillOpener.addEventListener('click',this.fromButton);
-    this.skillOpener.addEventListener('keydown',this.buttonSpace);
-    this.opener.addEventListener('keydown', this.buttonSpace);
-    this.dialog.addEventListener('keydown', this.buttonSpace);
+    for(const el of [this.skillOpener,this.opener,this.dialog]){
+      el.addEventListener('keydown',this.buttonSpace);
+      el.addEventListener('keyup',this.buttonSpace);
+    }
     this.continueButton.addEventListener('click', this.resume);
     this.restartButton.addEventListener('click', this.restart);
     this.soundButton.addEventListener('click',this.actions.onSound);
@@ -51,9 +52,10 @@ export class EndlessPauseMenu {
     this.setAvailable(false);
     this.opener.removeEventListener('click',this.fromButton);
     this.skillOpener.removeEventListener('click',this.fromButton);
-    this.skillOpener.removeEventListener('keydown',this.buttonSpace);
-    this.opener.removeEventListener('keydown', this.buttonSpace);
-    this.dialog.removeEventListener('keydown', this.buttonSpace);
+    for(const el of [this.skillOpener,this.opener,this.dialog]){
+      el.removeEventListener('keydown',this.buttonSpace);
+      el.removeEventListener('keyup',this.buttonSpace);
+    }
     this.continueButton.removeEventListener('click', this.resume);
     this.restartButton.removeEventListener('click', this.restart);
     this.soundButton.removeEventListener('click',this.actions.onSound);
@@ -61,12 +63,10 @@ export class EndlessPauseMenu {
     window.removeEventListener('keydown', this.keydown);
   }
 
-  private fromButton = (event: MouseEvent) =>
-    this.show(event.currentTarget===this.skillOpener?this.skillOpener:this.opener);
+  private fromButton = () => this.show();
 
-  private show = (invoker=this.opener) => {
+  private show = () => {
     if (this.opened || this.opener.hidden || !this.actions.canPause()) return;
-    this.invoker=invoker;
     const skills=this.actions.skills();
     this.skillList.replaceChildren(...skills.map(({title,help})=>{
       const row=document.createElement('div');
@@ -84,11 +84,11 @@ export class EndlessPauseMenu {
 
   private finish(restart: boolean) {
     if (!this.opened) return;
+    this.spaceButton=undefined;
     this.dialog.close();
     if (restart) this.actions.onRestart();
     else this.actions.onContinue();
-    const target=!restart&&this.invoker===this.skillOpener?this.skillOpener:this.opener;
-    target.focus({preventScroll:true});
+    this.actions.focusGame();
   }
 
   private resume = () => this.finish(false);
@@ -98,13 +98,20 @@ export class EndlessPauseMenu {
     this.resume();
   };
   private buttonSpace = (event: KeyboardEvent) => {
-    const button = event.target;
-    if (event.code !== 'Space' || !(button instanceof HTMLButtonElement)) return;
-    // Phaser captures Space globally for jumping. Activate focused menu buttons
-    // here before that capture can swallow the usual native click.
+    if(event.code!=='Space'&&event.key!==' ')return;
+    const button=event.target===this.dialog?this.continueButton:event.target;
+    if(!(button instanceof HTMLButtonElement))return;
+    // Emulate native button keyboard behavior locally, before Phaser captures
+    // Space. Firing on release keeps the press that closed Pause out of play.
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) button.click();
+    if(event.type==='keydown'){
+      if(!event.repeat)this.spaceButton=button;
+      return;
+    }
+    const armed=this.spaceButton;
+    this.spaceButton=undefined;
+    if(armed===button)button.click();
   };
   private keydown = (event: KeyboardEvent) => {
     if (event.key !== 'Escape' || event.repeat || event.defaultPrevented || this.opener.hidden) return;
