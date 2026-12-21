@@ -188,7 +188,7 @@ test('accelerated browser ascent keeps the live scene display list bounded', asy
   const {planNext, seedRandom, startingMotion} = await import('../src/santa/endless/ascent.ts');
   const random = seedRandom(seed);
   let current = startingMotion();
-  const holds = Array.from({length:1500}, (_, index) => {
+  const holds = Array.from({length:2000}, (_, index) => {
     const next = planNext(current,index+1,random);
     current = next.landed;
     return next.releaseAfter;
