@@ -16,7 +16,7 @@ test('original icicles, phase-readable blink platforms and a real fast boost ren
     window.hazardGame.scene.pause('EndlessScene');
     r.highest=160;r.heightCamera=0;
     r.specials=[
-      {id:-77,x:272,y:278,width:65,kind:'spike'},
+      {id:-77,x:230,y:278,width:137,kind:'spike'},
       {id:-78,x:42,y:220,width:66,kind:'blink'},
       {id:-79,x:278,y:154,width:77,kind:'moving-blink',originX:278,travel:12},
       {id:-80,x:79,y:95,width:77,kind:'crumble-boost'},
@@ -27,12 +27,13 @@ test('original icicles, phase-readable blink platforms and a real fast boost ren
     s.paint();
     const ghost=s.platforms.find(i=>i.visible&&i.x===42&&i.displayWidth===66);
     const ghostAlpha=ghost.alpha;
-    const spikes=s.spikeTiles.filter(i=>i.visible).map(i=>i.texture.key);
+    const spikes=s.spikeTiles.filter(i=>i.visible).map(i=>({key:i.texture.key,x:i.x,right:i.x+i.displayWidth}));
     const mixed=s.marks.filter(i=>i.visible).map(i=>i.text);
     return {ghostAlpha,spikes,mixed};
   });
   expect(state.ghostAlpha).toBeLessThan(.3);
-  expect(state.spikes).toContain('icespear');
+  expect(state.spikes.length).toBeGreaterThan(0);
+  expect(state.spikes.every(i=>i.key==='icespear'&&i.x>268&&i.right<329)).toBe(true);
   expect(state.mixed).toEqual(expect.arrayContaining(['◷','↔ ◷','⌁ ↑']));
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('early-gimmicks.png'),scale:'css'});
   const result=await page.evaluate(()=>{

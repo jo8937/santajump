@@ -2,8 +2,9 @@ import {descentHeight, giftTrailCount, HOME_STAR_METERS, reachedHomeStar, stageA
 import {EndlessScenery} from './endlessScenery';
 import {StageStamp} from './stageStamp';
 import {EndlessPauseMenu} from './endlessPauseMenu';
-import {blinkState, Gift, Run, screenY, STEP_MS} from '../endless/ascent';
+import {blinkState, spikeBounds, Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {BoostPresentation} from './boostPresentation';
+import {AIR_JUMP_METERS} from '../endless/airJump';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, saveBest, Score} from '../endless/records';
@@ -48,6 +49,8 @@ export class EndlessScene extends Phaser.Scene {
   private meteorGraphic: Phaser.GameObjects.Graphics;
   private gimmickGraphic: Phaser.GameObjects.Graphics;
   private spikeTiles: Phaser.GameObjects.Image[] = [];
+  private parcelMarker: Phaser.GameObjects.Graphics;
+  private wasSpikeStunned=false;
   private boostPresentation: BoostPresentation;
   private lifeAward: LifeAwardPresentation;
   private stageId = '';
@@ -77,6 +80,7 @@ export class EndlessScene extends Phaser.Scene {
     this.scenery = new EndlessScenery(this, this.widthPx, this.heightPx, this.reduceMotion);
     this.meteorGraphic=this.add.graphics().setDepth(1.7);
     this.gimmickGraphic=this.add.graphics().setDepth(.6);
+    this.parcelMarker=this.add.graphics().setDepth(1.4);
     this.boostPresentation=new BoostPresentation(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
 
@@ -284,7 +288,7 @@ export class EndlessScene extends Phaser.Scene {
       if (restart) {
         this.soundBgm.stop();
         for (const effect of this.children.list.slice()) {
-          if (effect.name === 'gift-sparkle' || effect.name === 'rescue-star' || effect.name === 'spike-impact' || effect.name === 'wall-skill-spark') {
+          if (effect.name === 'gift-sparkle' || effect.name === 'rescue-star' || effect.name === 'spike-impact' || effect.name === 'wall-skill-spark' || effect.name === 'air-skill-spark') {
             this.tweens.killTweensOf(effect);
             effect.destroy();
           }
@@ -372,9 +376,17 @@ export class EndlessScene extends Phaser.Scene {
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
       const current = this.run.player;
+      const airWasUnlocked=this.run.highest>=AIR_JUMP_METERS*10;
       const previousLives = this.run.extraLives;
       this.run.tick(held || this.pendingJump);
       if (this.run.boostLaunch) this.boostPresentation.start(this.time.now);
+      if(this.run.airJump) {
+        this.flashAirJump(this.run.airJump.x,this.run.airJump.y,true);
+        const volume=VOLUME[this.audioMode].jump;
+        if(volume) this.soundJump.play({volume:volume*.62,rate:1.16});
+      }else if(!airWasUnlocked&&this.run.highest>=AIR_JUMP_METERS*10){
+        this.flashAirJump(this.run.player.x,this.run.player.y,false);
+      }
       if (this.run.spikeHit) this.flashSpike(this.run.spikeHit.x,this.run.spikeHit.y);
       const wallJump=this.run.wallJump, wallCue=this.run.wallContact;
       if(wallJump) this.flashWall(wallJump,true);
@@ -382,10 +394,11 @@ export class EndlessScene extends Phaser.Scene {
       this.pendingJump = false;
       if (this.run.rescue) {
         this.boostPresentation.reset();
-        const run=this.run, {x,y,remainingLives}=run.rescue!;
+        const run=this.run, {x,y,remainingLives,cause}=run.rescue!;
         this.lifeAward.spend(this.lifeEffectX(remainingLives+1),89);
         // Let the HUD register the spent charge first. The simulation never waits.
-        this.time.delayedCall(this.reduceMotion?65:115,()=>{
+        const cueDelay=cause==='spike'?65:(this.reduceMotion?65:115);
+        this.time.delayedCall(cueDelay,()=>{
           if(this.run===run&&!run.over&&this.endingAt===undefined) this.burstRescue(x,y);
         });
       }
@@ -413,8 +426,19 @@ export class EndlessScene extends Phaser.Scene {
     this.scenery.paint(this.sceneryHeight, this.sceneryCamera, this.time.now);
     this.paintBanner();
     const {player} = this.run;
-    this.santa.setPosition(player.x, this.screenY(player.y));
-    this.santa.anims.play(player.direction > 0 ? 'endless-right' : 'endless-left', true);
+    this.santa.setPosition(player.x,this.screenY(player.y));
+    if(this.run.spikeStun){
+      // Match Classic's turn frame and red hit tint, at the actual point of impact.
+      this.santa.anims.stop();
+      this.santa.setFrame(4).setTint(0xff666e);
+      this.portrait.setFrame(5);
+      this.wasSpikeStunned=true;
+    }else{
+      this.santa.clearTint();
+      this.santa.anims.play(player.direction>0?'endless-right':'endless-left',true);
+      if(this.wasSpikeStunned) this.portrait.setFrame(0);
+      this.wasSpikeStunned=false;
+    }
     const trailCount=giftTrailCount(this.run.gifts);
     for (let i=0;i<trailCount;i++) {
       const star=this.giftTrail[i] || (this.giftTrail[i]=this.add.image(0,0,'gift-spark').setDepth(1.5));
@@ -427,20 +451,25 @@ export class EndlessScene extends Phaser.Scene {
     this.gimmickGraphic.clear();
     let usedSpikes=0;
     const glyph = {moving:'↔', crumble:'⌁', ice:'◇', boost:'↑', 'moving-ice':'↔ ◇',
-      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:''};
+      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'↟'};
     visible.forEach((p, i) => {
       const y=this.screenY(p.y);
       const img = this.platforms[i] || (this.platforms[i] = this.add.image(0, 0, 'panel').setOrigin(0, 0));
       img.setPosition(p.x,y).setDisplaySize(p.width,20).setVisible(true).clearTint().setAlpha(1);
       if (p.kind === 'ice' || p.kind === 'moving-ice') img.setTint(0xc1edff);
       if (p.kind === 'boost' || p.kind === 'crumble-boost') img.setTint(0xffdf92);
+      if (p.kind==='air-shelf'){
+        img.setTint(0xd7caff);
+        this.gimmickGraphic.lineStyle(1,0xe4d9ff,.85).lineBetween(p.x+4,y+3,p.x+p.width-4,y+3);
+      }
       if (p.breakAt !== undefined && Math.floor((p.breakAt-this.run.frames)/5)%2===0) img.setAlpha(this.reduceMotion?.7:.55);
       if (p.kind==='spike') {
-        img.setTint(0xffc9ce);
-        const count=Math.max(2,Math.ceil(p.width/29)), part=p.width/count;
+        const hazard=spikeBounds(p);
+        this.gimmickGraphic.fillStyle(0xcb5363,.88).fillRoundedRect(hazard.x,y+3,hazard.width,5,2);
+        const count=Math.max(1,Math.ceil(hazard.width/27)), part=hazard.width/count;
         for (let j=0;j<count;j++) {
           const spike=this.spikeTiles[usedSpikes] || (this.spikeTiles[usedSpikes]=this.add.image(0,0,'icespear',0).setOrigin(0,1).setDepth(.7));
-          spike.setPosition(p.x+part*j,y+4).setDisplaySize(part+1,25).setVisible(true);
+          spike.setPosition(hazard.x+part*j,y+4).setDisplaySize(part,23).setVisible(true);
           usedSpikes++;
         }
       }
@@ -463,13 +492,15 @@ export class EndlessScene extends Phaser.Scene {
     this.platforms.slice(visible.length).forEach(img=>img.setVisible(false));
     this.marks.slice(visible.length).forEach(mark=>mark.setVisible(false));
     this.spikeTiles.slice(usedSpikes).forEach(spike=>spike.setVisible(false));
-    const gifts = this.run.giftItems.filter(g => this.screenY(g.y) > -24 && this.screenY(g.y) < this.heightPx + 24);
+    const parcel=this.run.fallingGift.parcel;
+    const gifts = (parcel?[...this.run.giftItems,parcel]:this.run.giftItems).filter(g => this.screenY(g.y) > -24 && this.screenY(g.y) < this.heightPx + 24);
     gifts.forEach((g, i) => {
       const img = this.giftPool[i] || (this.giftPool[i] = this.add.image(0, 0, 'hukuro').setDisplaySize(25, 25).setDepth(1));
       img.setPosition(g.x, this.screenY(g.y)).setVisible(true);
     });
     this.giftPool.slice(gifts.length).forEach(img => img.setVisible(false));
     this.paintMeteor();
+    this.paintParcelCue();
     this.paintRescue();
     this.paintScore();
     this.paintLife(!this.run.over,true);
@@ -478,6 +509,38 @@ export class EndlessScene extends Phaser.Scene {
   private paintScore() {
     this.label.setText(Math.floor(this.run.highest / 10) + ' m');
     this.stats.setText('Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
+  }
+
+  private paintParcelCue() {
+    const g=this.parcelMarker.clear();
+    const drop=this.run.fallingGift;
+    if(drop.warning){
+      const progress=Math.max(0,Math.min(1,1-(drop.warning.at-this.run.frames)/39));
+      const x=drop.warning.x,y=145;
+      g.lineStyle(1.5,0xffd57c,.65+progress*.25).strokeCircle(x,y,9-progress*3);
+      g.fillStyle(0xffedaf,.9).fillTriangle(x-4,y-1,x+4,y-1,x,y+5);
+    }else if(drop.parcel&&!this.reduceMotion){
+      const {x,y}=drop.parcel, sy=this.screenY(y);
+      if(sy>4&&sy<this.heightPx){
+        g.fillStyle(0xffdc8e,.54).fillCircle(x-4,sy-15,1.5);
+        g.fillStyle(0xffe9a6,.32).fillCircle(x+4,sy-23,1.2);
+        g.fillStyle(0xffecc0,.15).fillCircle(x-1,sy-31,1.1);
+      }
+    }
+  }
+
+  private flashAirJump(x:number,y:number, leap:boolean) {
+    const sy=this.screenY(y);
+    const count=this.reduceMotion?2:leap?6:5;
+    for(let i=0;i<count;i++){
+      const angle=Math.PI*2*i/count;
+      const spark=this.add.image(x+Math.cos(angle)*11,sy-(leap?4:22)+Math.sin(angle)*8,'gift-spark')
+        .setTint(i%2?0xadddff:0xe4ccff).setDepth(4).setDisplaySize(leap?13:15,leap?13:15);
+      spark.name='air-skill-spark';
+      this.tweens.add({targets:spark,x:spark.x+(this.reduceMotion?0:Math.cos(angle)*16),
+        y:spark.y+(this.reduceMotion?0:leap?20+Math.sin(angle)*12:Math.sin(angle)*17),
+        alpha:0,duration:leap?290:460,onComplete:()=>spark.destroy()});
+    }
   }
 
   private flashWall(event:{x:number;y:number;side:'left'|'right'}, leap:boolean) {
@@ -562,6 +625,7 @@ export class EndlessScene extends Phaser.Scene {
     this.lifeAward.reset();
     this.boostPresentation.reset();
     this.gimmickGraphic.clear();
+    this.parcelMarker.clear();
     this.spikeTiles.forEach(spike=>spike.setVisible(false));
     this.pendingJump=false;
     this.soundBgm.stop();
@@ -721,6 +785,7 @@ export class EndlessScene extends Phaser.Scene {
     url.searchParams.set('seed', String(seed));
     history.replaceState(history.state, '', url);
     this.run = new Run(seed, this.heightPx);
+    this.wasSpikeStunned=false;
     this.lifeAward.reset();
     this.boostPresentation.reset();
     this.sceneryHeight = this.sceneryCamera = this.accumulator = 0;

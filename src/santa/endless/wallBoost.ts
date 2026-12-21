@@ -29,6 +29,11 @@ export class WallBoost {
     this.recent=undefined;
   }
 
+  spend() {
+    this.spent=true;
+    this.recent=undefined;
+  }
+
   update(input:WallBoostInput):{armed?:WallSide;launch?:WallSide}{
     const fresh=input.held&&!this.priorHeld;
     this.priorHeld=input.held;

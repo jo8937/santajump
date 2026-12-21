@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BOOST_SPEED, PLATFORM_WIDTHS, Run, blinkState,
-  planNext, routeMotif, seedRandom, startingMotion, startingPlatform, step,
+  BOOST_SPEED, PLATFORM_WIDTHS, Run, SPIKE_STUN_TICKS, blinkState,
+  planNext, routeMotif, seedRandom, startingMotion, startingPlatform, step, spikeBounds, verifyRunway,
 } from '../src/santa/endless/ascent.ts';
 
 function initial(seed=77,view=640) {
@@ -43,7 +43,7 @@ test('four early motifs have readable rhythms, real wall rebounds, and four widt
     assert.ok(rhythm[2]>Math.max(rhythm[0],rhythm[1])+15,'a higher third jump');
     earlySizes+=Number(firstWidths[0]===74&&firstWidths[1]===56&&firstWidths[2]===114);
     walls+=Number(bounces>0);
-    spikes+=Number(options.get(3)==='spike');
+    spikes+=Number([...options].some(([id,kind])=>id<=9&&kind==='spike'));
     blink+=Number([...options].some(([i,k])=>i<=13&&k==='blink'));
     bypass+=Number([...options].some(([i,k])=>i<=18&&k==='boost'));
   }
@@ -82,25 +82,105 @@ test('blink visibly warns, loses support without a phantom jump, and becomes sol
   assert.equal(real.player.y,p.y);
 });
 
-test('reverse spikes are upward passable, lethal on a visible landing, and safe from a distance',()=>{
-  const spike={id:-3,x:40,y:120,width:56,kind:'spike'};
-  const hit=(x,y,vy,withRescue=true)=>{
-    const run=new Run(8);run.specials=[spike];
-    if(!withRescue) run.stock=0;
-    run.player={x,y,vy,direction:1,ticks:8,cut:true,landed:false};
-    run.tick(false);return run;
+test('only the middle of the long spike runway hurts, with a real walking hit and safe ends',()=>{
+  const pad={id:-3,x:40,y:120,width:126,kind:'spike'};
+  assert.deepEqual(spikeBounds(pad),{x:91,width:24});
+  const on=(x,y,vy,landed=false,withRescue=true)=>{
+    const run=new Run(8);run.specials=[pad];
+    if(!withRescue)run.stock=0;
+    run.player={x,y,vy,direction:1,ticks:8,cut:!landed,landed};
+    run.tick(false);
+    return run;
   };
-  const upward=hit(67,119,280);
+  const upward=on(103,119,280);
   assert.equal(upward.spikeHit,undefined);
   assert.equal(upward.over,false);
-  const nearby=hit(121,121,-250);
-  assert.equal(nearby.spikeHit,undefined);
-  assert.equal(nearby.over,false);
-  const landing=hit(67,121,-250);
-  assert.equal(landing.spikeHit.platformId,spike.id);
-  assert.equal(landing.rescue.remainingLives,0);
-  assert.equal(landing.over,false);
-  assert.equal(hit(67,121,-250,false).over,true);
+  for(const x of [57,144]){
+    const end=on(x,121,-240);
+    assert.equal(end.player.landed,true);
+    assert.equal(end.player.y,pad.y);
+    assert.equal(end.spikeHit,undefined);
+  }
+  const center=on(103,121,-250);
+  assert.equal(center.spikeHit.platformId,pad.id);
+  assert.equal(center.spikeStun.ticksLeft,SPIKE_STUN_TICKS);
+  assert.equal(center.over,false);
+  const walk=on(75,120,0,true,false);
+  assert.equal(walk.spikeHit.platformId,pad.id);
+  assert.equal(walk.over,false);
+  for(let f=0;f<SPIKE_STUN_TICKS;f++)walk.tick(false);
+  assert.equal(walk.over,true);
+});
+
+test('a spike hit freezes the actual death pose, then rescues upward from that exact spot',()=>{
+  const {run,ascend}=initial(77,640);
+  for(let i=1;i<5;i++)ascend(i);
+  const pad=run.specials.find(p=>p.kind==='spike');
+  assert.ok(pad);
+  run.player={...startingMotion(),x:pad.x+pad.width/2,y:pad.y+1,vy:-150,landed:false};
+  run.tick(false);
+  assert.ok(run.spikeHit);
+  assert.ok(run.spikeStun);
+  const {x,y,frame}=run.spikeHit,peak=run.highest,gifts=run.gifts;
+  const samePose={...run.player};
+  for(let tick=1;tick<SPIKE_STUN_TICKS;tick++){
+    run.tick(true);
+    assert.equal(run.frames,frame);
+    assert.deepEqual(run.player,samePose);
+    assert.equal(run.highest,peak);
+    assert.equal(run.gifts,gifts);
+    assert.equal(run.extraLives,1);
+    assert.equal(run.rescue,undefined);
+  }
+  run.tick(true);
+  assert.equal(run.spikeStun,undefined);
+  assert.equal(run.rescue?.cause,'spike');
+  assert.equal(run.rescue?.x,x);
+  assert.equal(run.rescue?.y,y);
+  assert.equal(run.extraLives,0);
+  const safe=run.platforms.find(p=>p.id===run.rescue.platformId);
+  assert.ok(safe&&safe.id>=0);
+  run.tick(true);
+  assert.ok(run.player.y>y);
+  for(let tick=1;tick<100&&run.rescueFlight;tick++)run.tick(true);
+  assert.equal(run.over,false);
+  assert.equal(run.player.y,safe.y);
+  assert.equal(run.rescueLanding?.platformId,safe.id);
+});
+
+test('seeded long spike runways can be approached, tapped across, then rejoin the true main path',()=>{
+  for(const seed of [1,5,77,120,2026]){
+    const {run,ascend}=initial(seed,640);
+    let base=startingPlatform,checked=false;
+    for(let id=1;id<=9;id++){
+      const pad=run.specials.find(p=>p.kind==='spike'&&-p.id===id);
+      if(!pad){base=ascend(id).platform;continue;}
+      const main=run.platforms.find(p=>p.id===id);
+      assert.ok(main&&pad.width>=120);
+      const route=verifyRunway(run.player,base,main,pad);
+      assert.ok(route&&route.hop>=3&&route.hop<=5,'a quick tap crosses');
+      const initialStock=run.extraLives;
+      const move=(ticks,hold=0)=>{
+        for(let t=0;t<ticks;t++){
+          run.tick(t<hold);
+          assert.equal(run.spikeHit,undefined);
+          assert.equal(run.over,false);
+        }
+      };
+      move(route.wait);move(route.approach,route.hold);
+      assert.ok(run.player.landed&&run.player.y===pad.y);
+      const firstSide=Math.sign(run.player.x-(pad.x+pad.width/2));
+      move(route.walk);move(route.cross,route.hop);
+      assert.ok(run.player.landed&&run.player.y===pad.y);
+      assert.equal(Math.sign(run.player.x-(pad.x+pad.width/2)),-firstSide);
+      move(route.exitWait);move(route.exit,route.exitHold);
+      assert.ok(run.player.landed&&run.player.y===main.y);
+      assert.equal(run.floor,main.id);
+      assert.equal(run.extraLives,initialStock);
+      checked=true;break;
+    }
+    assert.ok(checked,'an early playable runway exists');
+  }
 });
 
 test('the offered bypass launches visibly stronger and skips real required steps on the live model',()=>{
