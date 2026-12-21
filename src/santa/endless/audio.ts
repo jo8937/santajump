@@ -3,9 +3,9 @@ const MODE_KEY = 'santajump.endless.audio.v1';
 type Store = Pick<Storage, 'getItem' | 'setItem'>;
 
 export const VOLUME = {
-  on: {bgm: .35, jump: .70, gift: .75},
-  quiet: {bgm: 0, jump: .06, gift: .08},
-  muted: {bgm: 0, jump: 0, gift: 0},
+  on: {bgm: .35, jump: .70, gift: .75, rescue: .78},
+  quiet: {bgm: 0, jump: .06, gift: .08, rescue: .08},
+  muted: {bgm: 0, jump: 0, gift: 0, rescue: 0},
 };
 
 export function nextAudioMode(mode: AudioMode): AudioMode {

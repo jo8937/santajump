@@ -41,6 +41,7 @@ export class EndlessScene extends Phaser.Scene {
   private soundJump: Phaser.Sound.BaseSound;
   private soundBgm: Phaser.Sound.BaseSound;
   private soundGift: Phaser.Sound.BaseSound;
+  private soundRescue: Phaser.Sound.BaseSound;
   private audioMode: AudioMode;
   private audioButton: HTMLButtonElement;
   private speedButton: HTMLButtonElement;
@@ -113,6 +114,7 @@ export class EndlessScene extends Phaser.Scene {
     this.space = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.soundJump = this.sound.add('jump');
     this.soundGift = this.sound.add('gift-chime');
+    this.soundRescue = this.sound.add('star-rescue');
     this.soundBgm = this.sound.add('bgm', {loop: true, volume: .35});
     this.lifeAward=new LifeAwardPresentation(this,this.reduceMotion);
     const portraitX = this.widthPx - 43;
@@ -135,6 +137,7 @@ export class EndlessScene extends Phaser.Scene {
         this.pendingJump = false;
         this.soundJump.stop();
         this.soundGift.stop();
+        this.soundRescue.stop();
         this.lifeAward.silence();
         if (this.soundBgm.isPlaying) this.soundBgm.pause();
         this.scene.pause();
@@ -160,6 +163,7 @@ export class EndlessScene extends Phaser.Scene {
       this.updateSoundButton();
       this.soundJump.stop();
       this.soundGift.stop();
+      this.soundRescue.stop();
       this.lifeAward.silence();
       this.unlockAudio();
     };
@@ -212,6 +216,7 @@ export class EndlessScene extends Phaser.Scene {
       this.soundBgm.destroy();
       this.soundJump.destroy();
       this.soundGift.destroy();
+      this.soundRescue.destroy();
       this.lifeAward.destroy();
     });
     this.label = this.add.text(this.widthPx/2, 7, '', {
@@ -300,8 +305,8 @@ export class EndlessScene extends Phaser.Scene {
 
   private burstRescue(x: number, y: number) {
     const screen = Math.max(28, Math.min(this.heightPx-25,this.screenY(y)));
-    const volume = VOLUME[this.audioMode].jump;
-    if (volume) this.soundJump.play({volume});
+    const volume = VOLUME[this.audioMode].rescue;
+    if (volume) this.soundRescue.play({volume});
     const count=this.reduceMotion?3:13;
     const core=this.add.image(x,screen,'gift-spark').setDepth(5).setDisplaySize(55,55).setTint(0xffd87a);
     core.name='rescue-star';
@@ -759,6 +764,7 @@ export class EndlessScene extends Phaser.Scene {
     this.pendingJump=false;
     this.soundBgm.stop();
     this.soundJump.stop();
+    this.soundRescue.stop();
     if(VOLUME[this.audioMode].gift) this.soundGift.play({volume:VOLUME[this.audioMode].gift});
     // Commit the record before the animation or a potential tab close.
     this.best=saveScoredBest(this.run.isPractice,()=>window.localStorage,
@@ -809,6 +815,7 @@ export class EndlessScene extends Phaser.Scene {
   private showResult(clear = false) {
     this.soundBgm.stop();
     this.soundJump.stop();
+    this.soundRescue.stop();
     this.boostPresentation.reset();
     this.skillJumpPresentation.reset();
     this.lifeAward.reset();
@@ -902,6 +909,7 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private resetRun(seed: number) {
+    this.soundRescue.stop();
     const panel = document.getElementById('run-result')!;
     panel.hidden = true;
     panel.removeAttribute('data-clear');
