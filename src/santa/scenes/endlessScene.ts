@@ -10,6 +10,12 @@ export class EndlessScene extends Phaser.Scene {
   private portrait: Phaser.GameObjects.Image;
   private lifeHat: Phaser.GameObjects.Image;
   private lifeCount: Phaser.GameObjects.Text;
+  private nextLifeText: Phaser.GameObjects.Text;
+  private nextLifeBar: Phaser.GameObjects.Graphics;
+  private lifeFlash: Phaser.GameObjects.Text;
+  private lifeFlashUntil = 0;
+  private rescueTarget: Phaser.GameObjects.Graphics;
+  private rescueHint: Phaser.GameObjects.Text;
   private stats: Phaser.GameObjects.Text;
   private resultSanta: Phaser.GameObjects.Image;
   private resultAt: number | undefined;
@@ -75,6 +81,11 @@ export class EndlessScene extends Phaser.Scene {
     const portraitX = this.widthPx - 43;
     this.portrait = this.add.image(portraitX, 40, 'icon', 0).setDisplaySize(72, 72).setDepth(9);
     this.addLifeGauge(portraitX);
+    this.rescueTarget = this.add.graphics().setDepth(1.8);
+    this.rescueHint = this.add.text(this.widthPx/2, 147, '', {
+      fontFamily:'system-ui, sans-serif', fontSize:'14px', fontStyle:'bold',
+      color:'#fff1bc', backgroundColor:'#171b3d', padding:{x:10,y:5},
+    }).setOrigin(.5,0).setDepth(6).setVisible(false);
     this.resultSanta = this.add.image(this.widthPx / 2, 0, 'scg', 2).setDepth(7).setVisible(false);
     this.audioButton = document.getElementById('endless-audio') as HTMLButtonElement;
     this.audioButton.hidden = false;
@@ -152,11 +163,80 @@ export class EndlessScene extends Phaser.Scene {
       fontFamily:'system-ui, sans-serif', fontSize:'14px', fontStyle:'bold', color:'#fefefe',
       padding:{x:4,y:2}, backgroundColor:'#081052'
     }).setOrigin(0,.5).setDepth(9);
+    this.nextLifeText = this.add.text(this.widthPx-52,111,'', {
+      fontFamily:'system-ui, sans-serif', fontSize:'11px', fontStyle:'bold',
+      color:'#fff3cd', backgroundColor:'#081052', padding:{x:4,y:3}
+    }).setOrigin(.5,0).setDepth(9);
+    this.nextLifeBar = this.add.graphics().setDepth(9);
+    this.lifeFlash = this.add.text(this.widthPx-49,137,'LIFE +1', {
+      fontFamily:'system-ui, sans-serif', fontStyle:'bold', fontSize:'13px',
+      color:'#ffe599', backgroundColor:'#191840', padding:{x:5,y:3}
+    }).setOrigin(.5,0).setDepth(9).setVisible(false);
   }
 
   private paintLife(alive: boolean, visible: boolean) {
-    this.lifeHat.setVisible(visible).setAlpha(alive ? 1 : .37);
-    this.lifeCount.setVisible(visible).setText(alive ? '1' : '0');
+    const stock = alive ? 1 + this.run.extraLives : 0;
+    this.lifeHat.setVisible(visible).setAlpha(stock ? 1 : .37);
+    this.lifeCount.setVisible(visible).setText(String(stock));
+    const target = this.run.nextLifeAt;
+    const ready = Number.isFinite(target) && target! > 0;
+    this.nextLifeText.setVisible(visible && alive).setText(
+      ready ? this.run.gifts + '/' + target + '  →  +1' : 'All bonuses earned'
+    );
+    this.nextLifeBar.clear().setVisible(visible && alive && ready);
+    if (visible && alive && ready) {
+      const x = this.widthPx-86, y = 130, width = 70;
+      this.nextLifeBar.fillStyle(0x101438,.96).fillRoundedRect(x,y,width,5,2);
+      const filled = Math.min(width, width * this.run.gifts / target!);
+      if (filled > 1) this.nextLifeBar.fillStyle(0xffd983,.96).fillRoundedRect(x,y,filled,5,2);
+    }
+    this.lifeFlash.setVisible(visible && alive && this.time.now < this.lifeFlashUntil);
+  }
+
+  private paintRescue() {
+    const g=this.rescueTarget;
+    g.clear();
+    const flight=this.run.rescueFlight;
+    const confirm=this.run.awaitingRescueInput;
+    this.rescueHint.setVisible(Boolean(flight || confirm));
+    if (!flight) {
+      if (confirm) this.rescueHint.setText('Safe landing · Jump when ready');
+      return;
+    }
+    const choices=flight.phase==='descent' && flight.alternateId!==undefined;
+    this.rescueHint.setText(choices ? 'Tap to switch the landing' : '★  Star Rescue');
+    const draw=(id:number,color:number,primary:boolean)=>{
+      const platform=this.run.platforms.find(p=>p.id===id);
+      if (!platform) return;
+      const y=this.screenY(platform.y);
+      if (y<3 || y>=this.heightPx) return;
+      g.lineStyle(primary?2.5:1.5,color,primary?.96:.7)
+        .strokeRoundedRect(platform.x-3,y-3,platform.width+6,24,5);
+      if (primary) g.fillStyle(color,1).fillTriangle(platform.x+platform.width/2-5,y-14,
+        platform.x+platform.width/2+5,y-14,platform.x+platform.width/2,y-6);
+    };
+    draw(flight.targetId,0xffdf78,true);
+    if(choices && flight.alternateId!==flight.targetId) draw(flight.alternateId!,0xa3e5ff,false);
+  }
+
+  private burstRescue(x: number, y: number) {
+    const screen = Math.max(28, Math.min(this.heightPx-25,this.screenY(y)));
+    const volume = VOLUME[this.audioMode].jump;
+    if (volume) this.soundJump.play({volume});
+    const count=this.reduceMotion?3:13;
+    const core=this.add.image(x,screen,'gift-spark').setDepth(5).setDisplaySize(55,55).setTint(0xffd87a);
+    core.name='rescue-star';
+    this.tweens.add({targets:core,alpha:0,duration:385,onComplete:()=>core.destroy()});
+    for(let i=0;i<count;i++){
+      const angle=-Math.PI+Math.PI*2*i/count;
+      const r=this.reduceMotion?0:46+(i%4)*16;
+      const star=this.add.image(x,screen,'gift-spark').setDepth(5).setDisplaySize(18-i%3*3,18-i%3*3)
+        .setTint(i%3?0xffd981:0xf4fbff);
+      star.name='rescue-star';
+      this.tweens.add({targets:star,x:x+Math.cos(angle)*r,
+        y:screen+Math.sin(angle)*r- (this.reduceMotion?0:18),alpha:0,
+        duration:430+i%3*90,ease:'Sine.easeOut',onComplete:()=>star.destroy()});
+    }
   }
 
   private screenY(height: number) {
@@ -235,10 +315,13 @@ export class EndlessScene extends Phaser.Scene {
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
       const current = this.run.player;
+      const previousLives = this.run.extraLives;
       this.run.tick(held || this.pendingJump);
       this.pendingJump = false;
+      if (this.run.extraLives > previousLives) this.lifeFlashUntil = this.time.now + 1350;
+      if (this.run.rescue) this.burstRescue(this.run.rescue.x,this.run.rescue.y);
       const jump = VOLUME[this.audioMode].jump;
-      if (jump && current.landed && this.run.player.ticks === 1 && this.run.player.vy > 0) this.soundJump.play({volume: jump});
+      if (jump && !this.run.rescue && current.landed && this.run.player.ticks === 1 && this.run.player.vy > 0) this.soundJump.play({volume: jump});
       for (const gift of this.run.giftPickups) this.showGiftPickup(gift);
       if (reachedHomeStar(this.run.highest)) { this.startHomeStar(_time); return; }
       if (this.run.over) {
@@ -288,7 +371,9 @@ export class EndlessScene extends Phaser.Scene {
     });
     this.giftPool.slice(gifts.length).forEach(img => img.setVisible(false));
     this.paintMeteor();
+    this.paintRescue();
     this.paintScore();
+    this.paintLife(!this.run.over,true);
   }
 
   private paintScore() {
@@ -360,6 +445,8 @@ export class EndlessScene extends Phaser.Scene {
     this.portrait.setVisible(false);
     this.paintLife(true,false);
     this.stageBanner.setVisible(false);
+    this.rescueHint.setVisible(false);
+    this.rescueTarget.clear();
     this.meteorGraphic.clear();
     this.label.setVisible(false);
     this.stats.setVisible(false);
@@ -488,7 +575,7 @@ export class EndlessScene extends Phaser.Scene {
     (panel.firstElementChild as HTMLElement).inert = false;
     this.resultSanta.setVisible(false);
     this.portrait.setVisible(true).setFrame(0).setAngle(0);
-    this.paintLife(true,true);
+    this.lifeFlashUntil = 0;
     this.audioButton.hidden = false;
     this.audioButton.inert = false;
     document.getElementById('mode-back')!.hidden = false;
