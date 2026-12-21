@@ -279,7 +279,7 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
   await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
   await page.evaluate(()=>window.classicTestGame.scene.pause('EndlessScene'));
   const stages=[[0,'Nordic Village'],[40,'Snowcap Ridge'],[100,'Glacier Valley'],[175,'Snowcloud Belt'],
-    [270,'Starline'],[410,'Aurora Arc'],[560,'Lunar Reach'],[780,'Red Dust'],[1080,'Jupiter Storm'],
+    [270,'Aurora Arc'],[410,'Aurora Arc'],[560,'Lunar Reach'],[780,'Red Dust'],[1080,'Jupiter Storm'],
     [1450,'Saturn Rings'],[1900,'Tilted Uranus'],[2450,'Neptune Winds'],[3100,'Deep Space'],[3850,'Distant Galaxies'],[4700,'Andromeda']];
   for (const [m,title] of stages) {
     const view=await page.evaluate(({m})=>{
@@ -376,7 +376,7 @@ test('photographic scenery scrolls up from above instead of changing the whole f
       scene.paint();
       return {ground:panorama.ground?.y,terrain:panorama.ground?.texture.key,layers:panorama.layers.map(layer=>({sky:layer.sky.y,far:layer.far.y,near:layer.near.y,visible:layer.sky.visible}))};
     };
-    const village=snap(0),ridge=snap(100),early=snap(210).layers,later=snap(237).layers;
+    const village=snap(0),ridge=snap(100),early=snap(222).layers,later=snap(239).layers;
     snap(410);
     // Loader success alone is insufficient: a gradient without the photo
     // has no horizontal variation at a constant y in this sky texture.
@@ -396,5 +396,43 @@ test('photographic scenery scrolls up from above instead of changing the whole f
   expect(values.early[1].far).toBeLessThan(0);
   expect(values.later[1].near-values.early[1].near).toBeGreaterThan(values.later[1].far-values.early[1].far);
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('photo-crossfade.png'),scale:'css'});
+  expect(errors).toEqual([]);
+});
+
+test('snow strengthens into a cloud-bank storm, then clears into aurora and orbit particles', async ({page,isMobile},info)=>{
+  await observeGame(page);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('/?mode=endless&seed=2019');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const sample=await page.evaluate(()=>{
+    const game=window.classicTestGame,s=game.scene.getScene('EndlessScene');
+    game.scene.pause('EndlessScene');
+    const v=s.scenery.vfx;
+    let time=s.time.now+20;
+    v.paint(0,time);
+    const first=v.snow.getAliveParticleCount(), calm=v.wind.getAliveParticleCount();
+    for(let i=0;i<45;i++)v.paint(198,time+=42);
+    const storm=v.wind.getAliveParticleCount();
+    s.run.highest=1980;s.run.heightCamera=1750;s.paint();
+    const cloudTitle=s.stageBanner.text,cloudTexture=s.scenery.layers[0].sky.texture.key;
+    v.paint(270,time+=42);
+    const snowAfter=v.snow.getAliveParticleCount()+v.wind.getAliveParticleCount();
+    for(let i=0;i<45;i++)v.paint(315,time+=42);
+    const glow=v.embers.getAliveParticleCount(),curtain=v.curtain.visible;
+    for(let i=0;i<45;i++)v.paint(4100,time+=42);
+    return {first,calm,storm,cloudTitle,cloudTexture,snowAfter,glow,curtain,orbit:v.travel.getAliveParticleCount()};
+  });
+  expect(sample.first).toBeGreaterThan(0);
+  expect(sample.calm).toBe(0);
+  expect(sample.storm).toBeGreaterThan(15);
+  expect(sample.storm).toBeLessThanOrEqual(84);
+  expect(sample.cloudTitle).toContain('Snowcloud Belt');
+  expect(sample.cloudTexture).toContain('clouds');
+  expect(sample.snowAfter).toBe(0);
+  expect(sample.glow).toBeGreaterThan(0);
+  expect(sample.curtain).toBe(true);
+  expect(sample.orbit).toBeGreaterThan(0);
+  if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('cloud-storm.png'),scale:'css'});
   expect(errors).toEqual([]);
 });

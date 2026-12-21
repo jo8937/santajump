@@ -1,3 +1,4 @@
+import {AtmosphereVfx} from './atmosphereVfx';
 import {SKY_BANDS, skyAt, weatherAt, clamp01, scenicOffsets, travelOffsets, nordicTravel} from '../endless/skyBands';
 
 type Band = typeof SKY_BANDS[number]['id'];
@@ -7,7 +8,7 @@ const PREFIX = 'scenery-photo-v3-';
 const SEAM = .035;
 const PHOTOS: Record<Band,[sheet:'earth'|'space',tile:number,weight:number]> = {
   snowfield:['earth',0,.94], mountains:['earth',1,.93], glacier:['earth',2,.91],
-  clouds:['earth',3,.94], stars:['earth',3,.61], aurora:['space',0,.94],
+  clouds:['earth',3,.94], aurora:['space',0,.94],
   moon:['space',1,.9], mars:['space',2,.53], jupiter:['space',2,.61],
   saturn:['space',2,.59], uranus:['space',2,.59], neptune:['space',2,.55],
   deep:['space',2,.72], galaxies:['space',2,.69], andromeda:['space',3,.88],
@@ -163,24 +164,7 @@ function far(ctx: CanvasRenderingContext2D, band:Band) {
     case 'clouds':
       for (const [x,y,s] of [[34,126,1.3],[124,153,1.3],[188,119,.95],[18,219,1.2],[166,230,1.15]]) cloud(ctx,x,y,s,true);
       break;
-    case 'stars':
-      stars(ctx,113,108); cloud(ctx,8,304,1.05,false); cloud(ctx,196,315,1.05,false);
-      break;
-    case 'aurora':
-      stars(ctx,113,104,.9);
-      {
-        const ribbon=ctx.createLinearGradient(0,62,0,235);
-        ribbon.addColorStop(0,'rgba(82,197,166,0)');
-        ribbon.addColorStop(.5,'rgba(89,209,170,.33)');
-        ribbon.addColorStop(1,'rgba(120,218,184,0)');
-        ctx.beginPath();
-        ctx.moveTo(-15,125);ctx.bezierCurveTo(58,183,79,59,147,101);ctx.quadraticCurveTo(190,124,216,76);
-        ctx.lineTo(216,145);ctx.bezierCurveTo(159,195,155,117,97,157);ctx.quadraticCurveTo(41,219,-15,179);
-        ctx.closePath();ctx.fillStyle=ribbon;ctx.fill();
-        ctx.beginPath();ctx.moveTo(-12,162);ctx.bezierCurveTo(50,194,76,110,126,128);ctx.quadraticCurveTo(168,151,216,110);
-        ctx.lineWidth=1.5;ctx.strokeStyle='rgba(162,229,210,.29)';ctx.stroke();
-      }
-      break;
+    case 'aurora': stars(ctx,113,104,.64); break;
     case 'moon':
       stars(ctx,113,130);
       ellipse(ctx,'rgba(166,197,234,.075)',145,112,44,44);
@@ -257,16 +241,13 @@ function near(ctx: CanvasRenderingContext2D, band:Band) {
     cloud(ctx,25,280,1.75,true);cloud(ctx,135,253,1.4,true);cloud(ctx,194,298,1.5,true);
     cloud(ctx,102,322,1.9,true);
   }
-  if(band==='stars') {
-    cloud(ctx,0,327,1.25,false);cloud(ctx,199,335,1.5,false);
-  }
 }
 
 type Layers = {sky: Phaser.GameObjects.Image; far: Phaser.GameObjects.Image; near: Phaser.GameObjects.Image; index:number};
 
 export class EndlessScenery {
   private layers: Layers[]=[];
-  private movement: Phaser.GameObjects.Graphics;
+  private vfx: AtmosphereVfx;
   private driftingMist: Phaser.GameObjects.Image[]=[];
   private ground?: Phaser.GameObjects.Image;
   public visibleBands: number[]=[];
@@ -279,7 +260,7 @@ export class EndlessScenery {
       this.ground=scene.add.image(0,0,'scenery-nordic-panorama').setOrigin(.5,0)
         .setDepth(-39.5).setTint(0xd6e0f2);
     }
-    this.movement=scene.add.graphics().setDepth(-3);
+    this.vfx = new AtmosphereVfx(scene,width,height,still);
     const key=PREFIX+'moving-mist';
     if(!scene.textures.exists(key)) {
       const mist=scene.textures.createCanvas(key,160,64);
@@ -332,8 +313,8 @@ export class EndlessScenery {
     const meters = Math.max(0,height/10);
     const {low,high,mix}=skyAt(meters);
     this.visibleBands=high===low?[low]:[low,high];
-    const hasGround=Boolean(this.ground && low<=3);
-    const leavingGround=hasGround && high>=4;
+    const hasGround=Boolean(this.ground && low<=2);
+    const leavingGround=hasGround && high>=3;
     if(this.ground){
       this.ground.setVisible(hasGround);
       if(hasGround){
@@ -361,67 +342,21 @@ export class EndlessScenery {
       const scale=id==='andromeda'?1+clamp01((meters-at+270)/650)*.105:1;
       const photographedPlanet=['mars','jupiter','saturn','uranus','neptune'].includes(id);
       const loadedPhoto=this.scene.textures.exists('scenery-'+PHOTOS[id][0]+'-photo');
-      const emphasis=hasGround&&index<=3?0:loadedPhoto?(photographedPlanet?.88:id==='moon'||id==='andromeda'?0:id==='aurora'?.25:.26):1;
+      const emphasis=hasGround&&index<=2?0:loadedPhoto?(photographedPlanet?.88:id==='moon'||id==='andromeda'?0:id==='aurora'?.25:.26):1;
       slot.far.setVisible(slotVisible&&opacity>0&&emphasis>0).setAlpha(opacity*emphasis)
         .setPosition((1-scale)*this.width/2,travel.far+entry+offset.far+(1-scale)*this.height*.36)
         .setDisplaySize(this.width*scale,this.height*scale);
-      slot.near.setVisible(slotVisible&&opacity>0&&(!hasGround||index>3)).setAlpha(opacity*(loadedPhoto?.38:1)).setY(travel.near+entry+offset.near);
+      slot.near.setVisible(slotVisible&&opacity>0&&(!hasGround||index>2)).setAlpha(opacity*(loadedPhoto?.38:1)).setY(travel.near+entry+offset.near);
     });
 
-    const g=this.movement;
-    g.clear();
     const t=this.still?0:time;
-    const {snow,clouds}=weatherAt(meters);
+    const {clouds}=weatherAt(meters);
     this.driftingMist.forEach((mist,i)=>{
       const width=176+i*28;
       const x=(i*147+t*(.012+i*.0035))%(this.width+width)+(-width/2);
-      mist.setVisible(clouds>0).setAlpha(clouds*(.40+i*.095)).setPosition(x,this.height*(.25+i*.168))
+      mist.setVisible(clouds>0).setAlpha(clouds*(.52+i*.09)).setPosition(x,this.height*(.25+i*.168))
         .setDisplaySize(width,this.height*(.14+i*.014));
     });
-    if(snow>0) for(let i=0;i<33;i++){
-      const drift=t*(.029+(i%5)*.008);
-      const y=(i*61+drift)%this.height;
-      // Two apparent depths, with the near snow bending a little more in crosswind.
-      const x=(i*113+drift*(i%3===0?1.02:.58)+this.width)%this.width;
-      g.fillStyle(0xe4f1ff,(i%3===0?.59:.30)*snow);
-      g.fillCircle(x,y,i%3===0?1.75:.85);
-    }
-
-    const weights=(id:Band)=>(SKY_BANDS[low].id===id?(1-mix):0)+(high!==low&&SKY_BANDS[high].id===id?mix:0);
-    const aurora=weights('aurora');
-    if(aurora>0){
-      for(let j=0;j<2;j++){
-        const y=(u:number)=>this.height*(.39+j*.065+Math.sin(u*5.1+t*.00033+j*.75)*.052+Math.cos(u*6.4-t*.00024)*.025);
-        g.fillStyle(j?0xa28cfc:0x5bffb4,aurora*(j?.24:.36));
-        g.beginPath();g.moveTo(0,y(0));
-        for(let i=1;i<=26;i++)g.lineTo(this.width*i/26,y(i/26));
-        for(let i=26;i>=0;i--)g.lineTo(this.width*i/26,y(i/26)+this.height*(j?.045:.073));
-        g.closePath();g.fillPath();
-        for(let k=0;k<46;k++){
-          const u=(k+.5)/46;
-          const pulse=.5+.5*Math.sin(k*.8+t*.0012+j);
-          g.lineStyle(1,j?0xd0a7ff:0x99ffe0,aurora*(.07+pulse*.16));
-          g.beginPath();g.moveTo(this.width*u,y(u)+1);
-          g.lineTo(this.width*u+Math.sin(u*5+t*.00017)*7,
-            y(u)+this.height*(.042+pulse*.047));g.strokePath();
-        }
-        if(!this.still){const x=(t*.000095+j*.29)%1;g.fillStyle(j?0xd7c2ff:0xbcffe5,aurora*.45);g.fillEllipse(x*this.width,y(x)+3,35,4);}
-      }
-    }
-    const touring=clamp01((meters-540)/170) * clamp01((5050-meters)/350);
-    if(touring>0) for (let i=0;i<11;i++){
-      const tick=t*(.014+(i%4)*.006);
-      const x=(i*101.1+(i%2?tick*.32:-tick*.22)%this.width+this.width)%this.width;
-      const y=(i*53+tick)%this.height;
-      g.lineStyle(1, i%3===0?0xe7d7fb:0xb2d6fd, touring*(.11+(i%3)*.055));
-      g.beginPath();g.moveTo(x,y);g.lineTo(x+(i%2?1:-1),y+(this.still?1:5+i%5));g.strokePath();
-    }
-    const jupiter=weights('jupiter');
-    if(jupiter>0&&!this.scene.textures.exists('scenery-planet-photo')){
-      const x=this.width*(.75+Math.sin(t*.0005)*.037);
-      const y=this.height*.475+Math.sin(t*.001)*2+(this.still?0:scenicOffsets(height,camera,1080,this.height).far);
-      g.fillStyle(0x875568,jupiter*.83);g.fillEllipse(x,y,this.width*.105,this.height*.023);
-      g.fillStyle(0xe1a389,jupiter*.86);g.fillEllipse(x+Math.sin(t*.002)*3,y,this.width*.065,this.height*.013);
-    }
+    this.vfx.paint(meters,time);
   }
 }

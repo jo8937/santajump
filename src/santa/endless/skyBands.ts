@@ -3,8 +3,7 @@ export const SKY_BANDS = [
   {id:'mountains', title:'Snowcap Ridge', at:40, blend:32, colors:['#233353','#5a7f99','#a7c1cb']},
   {id:'glacier', title:'Glacier Valley', at:100, blend:50, colors:['#243657','#49718a','#8daebd']},
   {id:'clouds', title:'Snowcloud Belt', at:175, blend:64, colors:['#212e53','#506784','#a2b6cb']},
-  {id:'stars', title:'Starline', at:270, blend:82, colors:['#080e29','#151c44','#405984']},
-  {id:'aurora', title:'Aurora Arc', at:410, blend:113, colors:['#060d23','#102b45','#31556a']},
+  {id:'aurora', title:'Aurora Arc', at:270, blend:62, colors:['#060d23','#102b45','#31556a']},
   {id:'moon', title:'Lunar Reach', at:560, blend:120, colors:['#04091c','#0d1733','#202e51']},
   {id:'mars', title:'Red Dust', at:780, blend:177, colors:['#170f23','#3a1e35','#773c48']},
   {id:'jupiter', title:'Jupiter Storm', at:1080, blend:238, colors:['#100c1c','#2c2439','#514357']},
@@ -44,9 +43,10 @@ export const reachedHomeStar = (height: number) => height >= HOME_STAR_METERS * 
 export const clamp01 = (x: number) => Math.max(0,Math.min(1,x));
 
 export function weatherAt(meters: number) {
-  const snow = clamp01((meters-17)/26)*clamp01((263-meters)/7);
-  const clouds = clamp01((meters-99)/58)*clamp01((263-meters)/22);
-  return {snow,clouds};
+  const wind = clamp01(meters / 198);
+  const snow = (.13 + .87 * Math.pow(wind,.88)) * clamp01((253-meters)/16);
+  const clouds = clamp01((meters-124)/57)*clamp01((269-meters)/24);
+  return {snow,clouds,wind};
 }
 
 export function descentHeight(progress: number) {
@@ -79,7 +79,7 @@ export function travelOffsets(progress: number, viewport: number) {
 // The shared Nordic panorama moves from its village at the bottom to
 // the cloud opening at the top. Titles do not swap the underlying terrain.
 export function nordicTravel(meters: number) {
-  const marks=[[0,0],[40,.20],[100,.51],[175,.82],[235,1]];
+  const marks=[[0,0],[40,.20],[100,.61],[147,1]];
   const m=Math.max(0,meters);
   for(let i=1;i<marks.length;i++){
     if(m<=marks[i][0]){
