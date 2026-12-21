@@ -24,7 +24,7 @@ async function boot(page) {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await page.getByRole('link', {name: 'Classic', exact: true}).click();
+  await page.getByRole('link', {name: 'Classic mode', exact: true}).click();
   await expect(page.locator('#game canvas')).toBeVisible();
   await expect.poll(() => page.evaluate(() => {
     const game = window.classicTestGame;
@@ -82,8 +82,10 @@ test('Endless opens from the menu, jumps, ends and retries the same seed', async
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
   await expect(page.getByRole('heading', {name: 'SantaJump'})).toBeVisible();
+  await expect(page.getByRole('link', {name: 'Game Start', exact: true})).toHaveClass(/primary/);
+  await expect(page.getByRole('link', {name: 'Classic mode', exact: true})).not.toHaveClass(/primary/);
   await page.screenshot({path:info.outputPath('mode-menu.png'),scale:'css'});
-  await page.getByRole('link', {name: 'Endless ascent'}).click();
+  await page.getByRole('link', {name: 'Game Start', exact: true}).click();
   const canvas = page.locator('canvas');
   await expect(canvas).toBeVisible();
   const state = () => page.evaluate(() => {
