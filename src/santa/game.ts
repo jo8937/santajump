@@ -1,6 +1,5 @@
 /// <reference path="../phaser.d.ts"/>
 
-import "phaser";
 import { MainScene } from "./scenes/mainScene";
 import { BootScene } from "./scenes/bootScene";
 import { EndingScene } from "./scenes/endingScene";

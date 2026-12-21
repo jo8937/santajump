@@ -1,5 +1,4 @@
 # See https://help.github.com/ignore-files/ for more about ignoring files.
-package-lock.json
 
 # dependencies
 /node_modules
@@ -8,7 +7,9 @@ package-lock.json
 /coverage
 
 # production
-# /build
+/build
+/playwright-report
+/test-results
 
 # misc
 .DS_Store
