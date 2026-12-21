@@ -29,14 +29,15 @@ test('wall has priority and a stronger existing launch does not lose velocity or
   assert.equal(skill.available(threshold),true);
   skill.update(input());
   assert.equal(skill.update(input({held:true,wallLaunch:true})),false);
-  assert.equal(skill.available(threshold),false);
-  skill.update(input());
+  assert.equal(skill.available(threshold),true);
   assert.equal(skill.update(input({held:true})),false);
+  skill.update(input());
+  assert.equal(skill.update(input({held:true})),true);
   skill.reset(false);
   assert.equal(skill.update(input({held:true})),true);
 });
 
-test('Run emits exactly one airborne impulse and it cannot be stacked with a wall kick',()=>{
+test('using Double jump leaves the wall charge ready, and does not rearm itself',()=>{
   const run=new Run(77,640);
   run.highest=threshold;
   run.heightCamera=threshold-240;
@@ -49,18 +50,31 @@ test('Run emits exactly one airborne impulse and it cannot be stacked with a wal
   assert.equal(run.airJump,undefined);
   run.player={...run.player,x:375,direction:1};
   run.tick(false);
-  assert.equal(run.wallContact,undefined);
+  assert.equal(run.wallContact?.side,'right');
   run.tick(true);
   assert.equal(run.airJump,undefined);
+  assert.equal(run.wallJump?.side,'right');
+  run.player={...run.player,x:25,direction:-1};
+  run.tick(false);
+  run.tick(true);
   assert.equal(run.wallJump,undefined);
+  assert.equal(run.airJump,undefined);
+});
 
+test('when both are valid the wall kick wins, leaving Double jump for a separate press',()=>{
   const wall=new Run(77,640);
-  wall.highest=threshold;
-  wall.heightCamera=threshold-240;
-  wall.player={...run.player,x:375,y:threshold,direction:1,vy:-120};
+  wall.highest=threshold;wall.heightCamera=threshold-240;
+  wall.player={...startingMotion(),x:375,y:threshold,direction:1,vy:-120,landed:false,cut:true};
   wall.tick(true);
   assert.equal(wall.wallJump?.side,'right');
   assert.equal(wall.airJump,undefined);
+  assert.equal(wall.airJumpReady,true);
+  wall.player={...wall.player,x:200,vy:700}; // wait until a useful moment below air impulse
+  wall.tick(true);
+  assert.equal(wall.airJump,undefined);
+  wall.tick(false);
+  wall.tick(true);
+  assert.ok(wall.airJump);
   assert.equal(wall.airJumpReady,false);
 });
 

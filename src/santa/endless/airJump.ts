@@ -3,7 +3,7 @@ import {ZONE_SPAN_METERS} from './altitude.ts';
 export const AIR_JUMP_METERS=5*ZONE_SPAN_METERS;
 export const AIR_JUMP_SPEED=858;
 
-/** One recovery impulse per ground jump; wall kicks take the same slot. */
+/** One airborne press per landing. A wall kick wins its press, not this charge. */
 export class AirJump {
   private priorHeld=false;
   private spent=false;
@@ -26,10 +26,7 @@ export class AirJump {
       this.reset(input.held);
       return false;
     }
-    if(input.wallLaunch) {
-      this.spent=true;
-      return false;
-    }
+    if(input.wallLaunch)return false;
     if(input.fromGround||input.upwardVelocity>=AIR_JUMP_SPEED||!fresh||!this.available(input.peak))return false;
     this.spent=true;
     return true;

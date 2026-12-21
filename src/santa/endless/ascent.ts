@@ -1314,7 +1314,6 @@ export class Run {
       fromGround:lift.landed||wasOnGround,upwardVelocity:this.player.vy,
     });
     if(airLaunch){
-      this.wallBoost.spend();
       this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
       this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
       this.diveCharge.arm(Math.max(this.skillPeak,this.player.y),this.player.direction);

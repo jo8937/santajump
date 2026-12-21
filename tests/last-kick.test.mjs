@@ -33,7 +33,7 @@ function descent({peak=at,spent=true,practice=false,speed=1,dive=false}={}){
   return r;
 }
 
-for(const speed of [1,2])test(`Last Kick recovers after the shared charge, preserving direction and lives at ${speed}×`,()=>{
+for(const speed of [1,2])test(`Last Kick recovers after the double-jump charge, preserving direction and lives at ${speed}×`,()=>{
   const r=descent({speed});
   r.tick(true);assert.equal(r.lastKick,undefined);
   r.tick(false);r.tick(true);

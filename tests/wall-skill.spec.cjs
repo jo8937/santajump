@@ -86,3 +86,33 @@ test('Falling wall jump has a gold cue and leaves life stock untouched',async({p
   expect(result.dialogs).toBe(0);
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('wall-recovery-spark.png'),scale:'css'});
 });
+
+test('the same press prioritizes a wall jump and does not consume Double jump',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...a){super(...a);window.priorityGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const first=await page.evaluate(()=>{
+    const g=window.priorityGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');s.started=true;
+    r.extend=()=>{};r.platforms=[];r.specials=[];r.highest=20000;r.heightCamera=19800;
+    r.player={x:375,y:20040,direction:1,vy:-130,ticks:12,cut:true,landed:false};
+    s.pendingJump=true;s.accumulator=0;s.update(s.time.now,17);
+    return {wall:r.wallJump?.side,air:Boolean(r.airJump),airReady:r.airJumpReady,vy:r.player.vy};
+  });
+  expect(first).toEqual({wall:'right',air:false,airReady:true,vy:1250});
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('independent-wall-charge.png'),scale:'css'});
+  const second=await page.evaluate(()=>{
+    const s=window.priorityGame.scene.getScene('EndlessScene'),r=s.run;
+    r.player={...r.player,x:230,vy:720};
+    const step=held=>{s.pendingJump=held;s.accumulator=0;s.update(s.time.now,17);};
+    step(false);
+    step(true);
+    return {wall:Boolean(r.wallJump),air:Boolean(r.airJump),airReady:r.airJumpReady,vy:r.player.vy};
+  });
+  expect(second).toEqual({wall:false,air:true,airReady:false,vy:858});
+});
