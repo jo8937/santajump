@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {HOME_STAR_Y,Run,startingMotion} from '../src/santa/endless/ascent.ts';
+import {HOME_STAR_Y,Run,planNext,seedRandom,startingMotion,startingPlatform} from '../src/santa/endless/ascent.ts';
 import {SKY_BANDS,stageAt} from '../src/santa/endless/skyBands.ts';
 import {andromedaLaunchFrame,ANDROMEDA_LAUNCH_MS} from '../src/santa/scenes/andromedaLaunch.ts';
 
-for(const speed of [1,2])test(`passing 5600m while rising does not clear; landing on the last pad does at ${speed}×`,()=>{
+for(const speed of [1,2])test(`passing 6000m while rising does not clear; landing on the last pad does at ${speed}×`,()=>{
   for(const x of [24,195,376]){
     const r=new Run(77,640,false,true);
     r.extend=()=>{};r.platforms=[];r.specials=[];
@@ -60,7 +60,7 @@ test('cinematic starts at Santa, accelerates the sky and shrinks into a single s
 test('the canonical path actually connects the final Andromeda segment to the summit pad',()=>{
   for(const [seed,view,speed] of [[1,460,1],[77,640,2],[2019,800,1]]){
     const r=new Run(seed,view,true,true);
-    assert.ok(r.startPracticeAt(5200));
+    assert.ok(r.startPracticeAt(5600));
     let moved=0;
     while(!r.homeStarLanded&&moved<65){
       const next=r.anchors.get(r.floor+1);
@@ -80,3 +80,28 @@ test('the canonical path actually connects the final Andromeda segment to the su
     assert.equal(r.highest,HOME_STAR_Y);
   }
 });
+
+test('final core narrows ordinary pads and raises median step gaps without removing safe rests',()=>{
+  const {open,core}=sampleCorePlan();
+  const median=xs=>xs.slice().sort((a,b)=>a-b)[Math.floor(xs.length/2)];
+  assert.ok(core.length>100);
+  assert.ok(median(core.map(r=>r.width))<=median(open.map(r=>r.width))-7);
+  assert.ok(median(core.map(r=>r.gap))>=median(open.map(r=>r.gap))+3);
+  assert.ok(core.some(r=>r.width===182));
+});
+
+function sampleCorePlan(){
+  const open=[],core=[];
+  for(const seed of [1,2,7,14,77,2019]){
+    let base=startingPlatform,pose=startingMotion();
+    const rng=seedRandom(seed);
+    for(let id=1;base.y<60000&&id<620;id++){
+      const next=planNext(pose,id,rng,base);
+      const feel={width:next.platform.width,gap:next.platform.y-base.y};
+      if(base.y>=52000&&base.y<56000)open.push(feel);
+      if(base.y>=56000&&next.platform.y<60000)core.push(feel);
+      ({platform:base,landed:pose}=next);
+    }
+  }
+  return {open,core};
+}

@@ -4,10 +4,10 @@ import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
 import {LastKick,LAST_KICK_METERS,LAST_KICK_SPEED} from './lastKick.ts';
 import {ReverseDive} from './reverseDive.ts';
 import {FallingGift} from './fallingGift.ts';
-import {DEEP_SPACE_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.ts';
+import {DEEP_SPACE_METERS, FINAL_ASCENT_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.ts';
 import {WALL_BOOST_METERS, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
 import {LongJump,LONG_JUMP_HOLD_FRAMES,LONG_JUMP_METERS,LONG_JUMP_SPEED} from './longJump.ts';
-import {PERCHED_BOX_OFFSET,platformGiftValue} from './giftBox.ts';
+import {PERCHED_BOX_OFFSET,createPlatformGiftDeck} from './giftBox.ts';
 import {GiftFever,MAX_RUN_GIFTS,MAX_LIFE_GIFT_TARGET,touchesGift} from './giftFever.ts';
 import {OuterWalker} from './outerWalker.ts';
 
@@ -15,6 +15,14 @@ export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
 export const METEOR_ALTITUDE = DEEP_SPACE_METERS * 10;
 export const METEOR_WARNING_FRAMES = 68;
+
+/** World ticks between the end of a warning and eligibility for the next. */
+export function meteorCooldownFrames(peak: number, roll: number): number {
+  const meters=peak/10;
+  const [min,max]=meters>=5900?[26,48]:meters>=5600?[45,76]:
+    meters>=5200?[64,104]:meters>=4800?[85,140]:[110,200];
+  return min+Math.floor(roll*(max-min+1));
+}
 
 export type MeteorNotice = { platformId:number; started:number; impact:number; fromLeft:boolean };
 export type MeteorImpact = { frame:number; x:number; y:number };
@@ -166,6 +174,7 @@ function trace(origin: Motion, hold: number): Motion[] {
 export function planNext(origin: Motion, id: number, random: () => number, previous: Platform): Hint {
   const difficulty = Math.min(1, origin.y / 14000);
   const baseCenter = previous.x + previous.width / 2;
+  const finalRoom=origin.y>=FINAL_ASCENT_METERS*10&&origin.y<HOME_STAR_Y;
   const altitudePressure=Math.min(1,Math.max(0,(origin.y-SPIKE_RUNWAY_METERS*10)/34000));
   const wideRest=origin.y>=SPIKE_RUNWAY_METERS*10&&id%23===0;
   let fallback: Hint | undefined;
@@ -182,7 +191,7 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
       blink?8+Math.floor(roll*4):7+Math.floor(roll*(7+difficulty*10));
     const course = trace(origin, hold);
     const apex = Math.max(...course.map(s => s.y));
-    const lo = Math.max(origin.y + MIN_GAP, apex - (long?39:wall||short?68:blink?62:67) + difficulty * 10);
+    const lo = Math.max(origin.y + MIN_GAP, apex - (long?39:wall||short?68:blink?62:67) + difficulty * 10+(finalRoom?12:0));
     const hi = apex - (short?29:wall?43:blink?29:19);
     if (hi < lo) continue;
     const y = Math.floor(lo + (hi - lo) * random());
@@ -190,12 +199,15 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
     if (!crossing) continue;
     const sizeRoll=random();
     const sizes=PLATFORM_WIDTHS;
-    const width=id<=2?132:wideRest?REST_PLATFORM_WIDTH:tryNo===8?114:short?sizes[id===3?1:0]:long?sizes[3]:
+    const normalWidth=id<=2?132:wideRest?REST_PLATFORM_WIDTH:tryNo===8?114:short?sizes[id===3?1:0]:long?sizes[3]:
       wall?sizes[crossing.direction!==origin.direction?3:1+id%2]:
       blink?sizes[[2,1,2,3][id-10]]:
       early?sizes[[2,1,0,3,2][id-14]]:
       sizes[Math.min(3,Math.max(0,Math.floor(sizeRoll*(4-.9*difficulty)-altitudePressure*1.22))+Number(difficulty<.4&&sizeRoll<.15))];
-    const offset = (random() - .5) * (width - 42);
+    // The final room is tighter, but every shorter pad still goes through
+    // the same collision solver and retains the occasional recovery rest.
+    const width=finalRoom&&!wideRest?Math.max(46,normalWidth-10):normalWidth;
+    const offset=(random()-.5)*(width-42);
     const x = Math.min(WIDTH - width, Math.max(0, Math.round(crossing.x - width / 2 + offset)));
     const platform = {id, x, y, width};
     let s = origin;
@@ -747,7 +759,7 @@ export class Run {
 
   private anchors = new Map<number,Anchor>([[0,{platform:this.firstPlatform,pose:startingMotion()}]]);
   private lastRetiredAnchor: Anchor | undefined;
-  private nextMeteorFrame = 0;
+  private meteorRecovery: {after:number;roll:number}|undefined;
   private meteorRandom: () => number;
 
   private tail = startingMotion();
@@ -1135,7 +1147,11 @@ export class Run {
       this.meteor=undefined;
       return;
     }
-    if(this.highest<METEOR_ALTITUDE||this.frames<this.nextMeteorFrame) return;
+    if(this.highest<METEOR_ALTITUDE) return;
+    // Keep the seeded roll but resolve it against the current band, so
+    // crossing a new threshold doesn't leave an older, slower pause queued.
+    const recovery=this.meteorRecovery;
+    if(recovery&&this.frames<recovery.after+meteorCooldownFrames(this.highest,recovery.roll))return;
     const eligible=this.specials.filter(p=>{
       const y=screenY(p.y,this.heightCamera,this.view);
       return p.id<0&&p.kind!=='air-shelf'&&p.kind!=='spike'&&p.y>=METEOR_ALTITUDE&&(!this.finaleEnabled||p.y<HOME_STAR_Y)&&p.breakAt===undefined&&y>this.view*.13&&y<this.view*.74;
@@ -1144,7 +1160,7 @@ export class Run {
     const hit=eligible[Math.floor(this.meteorRandom()*eligible.length)];
     this.meteor={platformId:hit.id,started:this.frames,impact:this.frames+METEOR_WARNING_FRAMES,
       fromLeft:hit.x+hit.width/2>WIDTH/2};
-    this.nextMeteorFrame=this.frames+METEOR_WARNING_FRAMES+110+Math.floor(this.meteorRandom()*91);
+    this.meteorRecovery={after:this.meteor.impact,roll:this.meteorRandom()};
   }
 
   private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
@@ -1257,9 +1273,13 @@ export class Run {
     }
   }
 
+  private nextPlatformGift?:()=>1|10;
+
   private addGift(g:Gift) {
     if(this.giftCapReached)return;
-    const value=platformGiftValue(this.seed,g.id);
+    // The rarity deck cannot change the seed streams for geometry or gift placement.
+    this.nextPlatformGift??=createPlatformGiftDeck(seedRandom(this.seed^0x8ddb1bf3));
+    const value=this.nextPlatformGift();
     this.giftItems.push({...g,perched:true,y:g.y+PERCHED_BOX_OFFSET,...(value===10?{value}:{})});
   }
 

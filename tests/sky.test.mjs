@@ -7,7 +7,7 @@ test('altitude advances through the landscape, stars, aurora, moon and Andromeda
     assert.equal(b.at,i*400);
     assert.equal(stageAt(b.at).id,b.id);
   }
-  assert.equal(stageAt(999999).id,'andromeda');
+  assert.equal(stageAt(999999).id,'andromeda-core');
   assert.equal(stageAt(-30).id,'snowfield');
 });
 
@@ -38,10 +38,10 @@ test('snow starts in the foothills and cuts out above the cloud tops',()=>{
   assert.equal(stageAt(1600).id,'aurora');
 });
 
-test('the secret clear starts exactly at 5600m and descends to the snow',()=>{
-  assert.equal(reachedHomeStar(55999),false);
-  assert.equal(reachedHomeStar(56000),true);
-  assert.equal(descentHeight(0),56000);
+test('the secret clear starts exactly at 6000m and descends to the snow',()=>{
+  assert.equal(reachedHomeStar(59999),false);
+  assert.equal(reachedHomeStar(60000),true);
+  assert.equal(descentHeight(0),60000);
   assert.equal(descentHeight(1),0);
   assert.ok(descentHeight(.5)<descentHeight(.25));
 });
