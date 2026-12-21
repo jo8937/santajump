@@ -219,21 +219,25 @@ test('accelerated browser ascent keeps the live scene display list bounded', asy
     const scene = window.classicTestGame.scene.getScene('EndlessScene');
     window.classicTestGame.scene.pause('EndlessScene');
     scene.run = new scene.run.constructor(seed,scene.heightPx);
+    // The finale owns three fixed drawables; keep the original dynamic-pool cap.
+    const fixed=new Set(['andromeda-star-tunnel','my-star-platform','my-star-platform-label']);
+    const finaleObjects=scene.children.list.filter(o=>fixed.has(o.name)).length;
     let maxScene = 0, maxWorld = 0, maxSpikes = 0, maxFever = 0;
     for (let n = 0; n < holds.length; n++) {
       for (let i = 0; i < 115 && scene.run.floor <= n; i++) scene.run.tick(i < holds[n]);
       if (scene.run.floor !== n+1) throw Error('route diverged at floor ' + n);
       scene.paint();
-      maxScene = Math.max(maxScene, scene.children.list.length);
+      maxScene = Math.max(maxScene, scene.children.list.length-finaleObjects);
       maxSpikes = Math.max(maxSpikes, scene.spikeTiles.length);
       maxFever = Math.max(maxFever,scene.run.giftFever.drops.length);
       maxWorld = Math.max(maxWorld, scene.run.platforms.length + scene.run.specials.length + scene.run.giftItems.length);
       if (n % 50 === 0) await new Promise(requestAnimationFrame);
     }
-    return {maxScene,maxWorld,maxSpikes,maxFever,steps:scene.run.frames};
+    return {finaleObjects,maxScene,maxWorld,maxSpikes,maxFever,steps:scene.run.frames};
   }, {holds, seed});
   expect(result.steps).toBeGreaterThan(60 * 60 * 20);
   // Two fixed fever layers and pooled parcels are new and have a separate hard cap.
+  expect(result.finaleObjects).toBe(3);
   expect(result.maxScene).toBeLessThan(90);
   expect(result.maxFever).toBeGreaterThan(4);
   expect(result.maxFever).toBeLessThanOrEqual(20);
@@ -336,7 +340,7 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
   expect(errors).toEqual([]);
 });
 
-test('hidden finale locks the record, shows the original CG, then lands on a fresh seed with carryover', async ({page,isMobile},info)=>{
+test('touching the last platform launches Andromeda, then keeps the original CG and carryover', async ({page,isMobile},info)=>{
   await observeGame(page);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -345,10 +349,23 @@ test('hidden finale locks the record, shows the original CG, then lands on a fre
   await page.evaluate(()=>{
     const scene=window.classicTestGame.scene.getScene('EndlessScene');
     scene.started=true;
-    scene.run.highest=56000;
-    for(let id=0;id<31;id++)scene.run.pickUpGift({id:3000+id,x:100,y:100});
+    const run=scene.run;
+    run.highest=55985;run.heightCamera=55730;
+    run.player={...run.player,x:185,y:56009,vy:160,landed:false,cut:true};
+    for(let id=0;id<31;id++)run.pickUpGift({id:3000+id,x:100,y:100});
+    scene.accumulator=0;
+    scene.update(scene.time.now,17);
+    window.didNotTriggerWhileRising=scene.endingAt===undefined&&run.highest===56000;
+    run.player={...run.player,y:56003,vy:-220,landed:false,cut:true};
   });
-  await expect(page.getByRole('heading',{name:'My Star',exact:true})).toBeVisible();
+  expect(await page.evaluate(()=>window.didNotTriggerWhileRising)).toBe(true);
+  const inFlight=()=>page.evaluate(()=>{
+    const s=window.classicTestGame.scene.getScene('EndlessScene');
+    return s.endingAt!==undefined&&!s.endingRevealed&&s.run.homeStarLanded&&s.santa.angle!==0&&s.andromedaLaunch.fx.commandBuffer.length>40;
+  });
+  await expect.poll(inFlight,{intervals:[40,70,120]}).toBe(true);
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('andromeda-launch.png'),scale:'css'});
+  await expect(page.getByRole('heading',{name:'My Star',exact:true})).toBeVisible({timeout:7000});
   await expect(page.locator('.star-cg img')).toHaveJSProperty('complete',true);
   expect(await page.locator('.star-cg img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('santajump.endless.record.v1')));

@@ -1,8 +1,9 @@
-import {descentHeight, giftTrailCount, HOME_STAR_METERS, reachedHomeStar, stageAt} from '../endless/skyBands';
+import {descentHeight, giftTrailCount, HOME_STAR_METERS, stageAt} from '../endless/skyBands';
 import {EndlessScenery} from './endlessScenery';
 import {StageStamp} from './stageStamp';
 import {EndlessPauseMenu} from './endlessPauseMenu';
 import {blinkState, spikeBounds, Gift, GiftPickup, Run, screenY, STEP_MS} from '../endless/ascent';
+import {AndromedaLaunch,ANDROMEDA_LAUNCH_MS} from './andromedaLaunch';
 import {BoostPresentation} from './boostPresentation';
 import {SkillJumpPresentation} from './skillJumpPresentation';
 import {WallJumpCue} from './wallJumpCue';
@@ -18,7 +19,7 @@ import {GIFT_FEVER_FRAMES,GIFT_FEVER_ID_BASE} from '../endless/giftFever';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, Score} from '../endless/records';
-import {isPracticeMode, practiceRunHref, saveScoredBest} from '../endless/practiceMode';
+import {isPracticeMode, practiceStage, practiceRunHref, saveScoredBest} from '../endless/practiceMode';
 
 export class EndlessScene extends Phaser.Scene {
   public run: Run;
@@ -84,11 +85,16 @@ export class EndlessScene extends Phaser.Scene {
   private followingSky:Run|undefined;
   private followingSeed:number|undefined;
   private endingDone = false;
+  private endingRevealed=false;
+  private andromedaLaunch:AndromedaLaunch;
+  private summitGlow:Phaser.GameObjects.Graphics;
+  private summitMark:Phaser.GameObjects.Text;
   private endingSkip: HTMLButtonElement;
   private accumulator = 0;
   private started = false;
   private pendingJump = false;
   private seed: number;
+  private practiceStart:ReturnType<typeof practiceStage>;
   private widthPx: number;
   private heightPx: number;
 
@@ -101,7 +107,8 @@ export class EndlessScene extends Phaser.Scene {
     const raw = query.get('seed');
     this.seed = raw !== null && /^\d{1,10}$/.test(raw) && Number(raw) <= 0xffffffff
       ? Number(raw) : (Math.random() * 0x100000000) >>> 0;
-    this.run = new Run(this.seed, this.heightPx,isPracticeMode(document,location));
+    this.practiceStart=practiceStage(document,location);
+    this.run=this.makeRun(this.seed,isPracticeMode(document,location));
     this.best = readBest(() => window.localStorage);
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.scenery = new EndlessScenery(this, this.widthPx, this.heightPx, this.reduceMotion);
@@ -119,6 +126,12 @@ export class EndlessScene extends Phaser.Scene {
     }).setOrigin(.5,0).setDepth(6).setVisible(false);
     this.boostPresentation=new BoostPresentation(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.skillJumpPresentation=new SkillJumpPresentation(this,this.reduceMotion);
+    this.andromedaLaunch=new AndromedaLaunch(this,this.widthPx,this.heightPx);
+    this.summitGlow=this.add.graphics().setDepth(1.3).setName('my-star-platform');
+    this.summitMark=this.add.text(this.widthPx/2,0,'★  MY STAR',{
+      fontFamily:'system-ui,sans-serif',fontSize:'14px',fontStyle:'bold',color:'#fff2b8',
+      stroke:'#301441',strokeThickness:4,
+    }).setOrigin(.5,1).setDepth(1.6).setVisible(false).setName('my-star-platform-label');
     this.lastKickJet=new LastKickJet(this,this.reduceMotion);
     this.wallJumpCue=new WallJumpCue(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.skillUnlock=new SkillUnlockPresentation(this,this.reduceMotion);
@@ -173,6 +186,7 @@ export class EndlessScene extends Phaser.Scene {
       },
       onContinue: () => this.continueFromPause(false),
       onRestart: () => this.continueFromPause(true),
+      onSound: () => this.cycleAudioMode(),
     });
     this.endingSkip = document.getElementById('star-skip') as HTMLButtonElement;
     const skip = () => this.finishHomeStar();
@@ -190,15 +204,7 @@ export class EndlessScene extends Phaser.Scene {
       // A pointer click should return Space to the game. Keyboard users
       // activating the control deliberately keep their normal tab focus.
       if (event.detail > 0) this.audioButton.blur();
-      this.audioMode = nextAudioMode(this.audioMode);
-      saveAudioMode(() => window.localStorage, this.audioMode);
-      this.updateSoundButton();
-      this.soundJump.stop();
-      this.soundGift.stop();
-      this.soundRescue.stop();
-      this.soundUnlock.stop();
-      this.lifeAward.silence();
-      this.unlockAudio();
+      this.cycleAudioMode();
     };
     const same = document.getElementById('retry-run') as HTMLAnchorElement;
     const fresh = document.getElementById('new-run') as HTMLAnchorElement;
@@ -392,11 +398,25 @@ export class EndlessScene extends Phaser.Scene {
     this.scene.resume();
   }
 
+  private cycleAudioMode() {
+    this.audioMode = nextAudioMode(this.audioMode);
+    saveAudioMode(() => window.localStorage, this.audioMode);
+    this.updateSoundButton();
+    this.soundJump.stop();
+    this.soundGift.stop();
+    this.soundRescue.stop();
+    this.soundUnlock.stop();
+    this.lifeAward.silence();
+    this.unlockAudio();
+  }
+
   private updateSoundButton() {
     const state = {on: 'On', quiet: 'Quiet', muted: 'Muted'}[this.audioMode];
     this.audioButton.textContent = 'Sound: ' + state;
     this.audioButton.dataset.audioMode = this.audioMode;
-    this.audioButton.dataset.audioLabel = {on:'On',quiet:'Quiet',muted:'Off'}[this.audioMode];
+    const label = {on:'On',quiet:'Quiet',muted:'Off'}[this.audioMode];
+    this.audioButton.dataset.audioLabel = label;
+    this.pauseMenu.setAudioLabel(label);
     this.audioButton.setAttribute('aria-label', 'Sound: ' + state);
     this.audioButton.title = 'Switch between normal, quiet (no music), and muted';
   }
@@ -414,13 +434,20 @@ export class EndlessScene extends Phaser.Scene {
 
   private applyAudioMode() {
     const {bgm} = VOLUME[this.audioMode];
-    if (!this.sys.isActive()) return;
+    if (!this.sys.isActive() || this.pauseMenu.opened) return;
     const canPlay = this.retryAt !== undefined || (!this.run.over && this.endingAt === undefined);
     if (!bgm || !canPlay) {
       this.soundBgm.stop();
     } else if (this.audioUnlocked && !this.soundBgm.isPlaying) {
       this.soundBgm.play({volume: bgm, loop: true});
     }
+  }
+
+  private makeRun(seed:number,practice:boolean){
+    const run=new Run(seed,this.heightPx,practice,true);
+    if(practice&&this.practiceStart&&!run.startPracticeAt(this.practiceStart.at))
+      return new Run(seed,this.heightPx,practice,true);
+    return run;
   }
 
   private showGiftPickup(gift: GiftPickup, chime=true) {
@@ -466,7 +493,7 @@ export class EndlessScene extends Phaser.Scene {
     }
     if (!this.started) {
       if (!held && !this.pendingJump) {
-        this.scenery.paint(0,0,_time);
+        this.scenery.paint(this.sceneryHeight,this.sceneryCamera,_time);
         this.paintBanner();
         return;
       }
@@ -532,7 +559,7 @@ export class EndlessScene extends Phaser.Scene {
       const award=this.run.extraLives>previousLives;
       if (award) this.lifeAward.play(this.lifeEffectX(this.run.extraLives),89,VOLUME[this.audioMode].gift);
       for (const gift of this.run.giftPickups) this.showGiftPickup(gift,!award);
-      if (reachedHomeStar(this.run.highest)) { this.startHomeStar(_time); return; }
+      if (this.run.homeStarLanded) { this.startHomeStar(_time); return; }
       if (this.run.over) {
         this.paint(delta);
         this.showResult();
@@ -578,7 +605,8 @@ export class EndlessScene extends Phaser.Scene {
         .setAlpha(.65-i*.12).setDisplaySize(8-i,8-i).setVisible(true);
     }
     this.giftTrail.slice(trailCount).forEach(star=>star.setVisible(false));
-    const visible = this.run.platforms.concat(this.run.specials).filter(p => this.screenY(p.y) > -20 && this.screenY(p.y) < this.heightPx);
+    const summit=this.run.summitPlatform;
+    const visible = this.run.platforms.concat(this.run.specials).filter(p => (!summit||p.y<summit.y)&&this.screenY(p.y)>-20&&this.screenY(p.y)<this.heightPx);
     this.gimmickGraphic.clear();
     this.paintNewMeltBreaks(visible);
     let usedSpikes=0;
@@ -642,6 +670,7 @@ export class EndlessScene extends Phaser.Scene {
       img.setPosition(g.x,this.screenY(g.y)).setDisplaySize(size,size).setVisible(true);
     });
     this.giftPool.slice(visibleGifts.length).forEach(img => img.setVisible(false));
+    this.paintSummit();
     this.paintMeteor();
     this.paintOuterWalker();
     this.paintParcelCue();
@@ -873,9 +902,22 @@ export class EndlessScene extends Phaser.Scene {
     this.stageStamp.paint(now);
   }
 
+  private paintSummit() {
+    const g=this.summitGlow.clear(),p=this.run.summitPlatform;
+    const y=p?this.screenY(p.y):Infinity;
+    if(!p||y<-30||y>=this.heightPx){this.summitMark.setVisible(false);return;}
+    const fl=this.reduceMotion?0:.08*Math.sin(this.time.now/170);
+    g.fillStyle(0xba78f2,.21+fl).fillRoundedRect(p.x-1,y-6,p.width+2,26,8);
+    g.fillStyle(0x362349,.98).fillRoundedRect(p.x,y,p.width,14,4);
+    g.fillStyle(0xffe0a5,1).fillRoundedRect(p.x,y,p.width,4,2);
+    g.lineStyle(1,0xdfb5ff,.8).strokeRoundedRect(p.x,y,p.width,14,4);
+    this.summitMark.setY(y-9).setVisible(true);
+  }
+
   private startHomeStar(time: number) {
-    if(this.endingAt!==undefined)return;
+    if(this.endingAt!==undefined||!this.run.homeStarLanded)return;
     this.endingAt=time;
+    this.endingRevealed=false;
     this.resetSkillUnlock();
     this.followingSky=this.run.nextSky();
     this.followingSeed=this.followingSky.mapSeed;
@@ -914,19 +956,37 @@ export class EndlessScene extends Phaser.Scene {
     this.label.setVisible(false);
     this.stats.setVisible(false);
     [this.platforms,this.marks,this.giftPool,this.giftTrail].forEach(pool=>pool.forEach(x=>x.setVisible(false)));
-    this.santa.setVisible(false);
-    this.scenery.paint(HOME_STAR_METERS*10,HOME_STAR_METERS*10,time);
-    document.getElementById('star-ending')!.hidden=false;
-    this.endingSkip.focus();
+    this.summitMark.setVisible(false);
+    this.summitGlow.clear();
+    this.andromedaLaunch.start(this.run.player.x,this.screenY(this.run.player.y)-this.santa.displayHeight*.42);
+    this.santa.anims.stop();
+    this.paintHomeStar(time);
   }
 
   private paintHomeStar(time: number) {
     if(this.endingDone || this.endingAt===undefined) return;
     const elapsed=Math.max(0,time-this.endingAt);
+    const launch=this.reduceMotion?0:ANDROMEDA_LAUNCH_MS;
+    if(elapsed<launch){
+      const f=this.andromedaLaunch.frame(elapsed);
+      const flyHeight=HOME_STAR_METERS*10+f.travel;
+      this.scenery.paint(flyHeight,flyHeight,time);
+      this.santa.setVisible(true).setOrigin(.5,.5).setPosition(f.x,f.y)
+        .setScale(.6*f.scale).setAngle(f.rotation).setAlpha(f.alpha);
+      return;
+    }
+    const arrivalElapsed=elapsed-launch;
+    if(!this.endingRevealed){
+      this.endingRevealed=true;
+      this.andromedaLaunch.clear();
+      this.santa.setVisible(false).setOrigin(.5,.92).setScale(.6).setAngle(0).setAlpha(1);
+      document.getElementById('star-ending')!.hidden=false;
+      this.endingSkip.focus();
+    }
     const descentAt=this.reduceMotion?1800:2300;
-    if(elapsed<descentAt) { this.scenery.paint(HOME_STAR_METERS*10,HOME_STAR_METERS*10,time); return; }
-    if(this.reduceMotion || elapsed>=7000) { this.finishHomeStar(); return; }
-    const progress=(elapsed-descentAt)/(7000-descentAt);
+    if(arrivalElapsed<descentAt){this.scenery.paint(HOME_STAR_METERS*10,HOME_STAR_METERS*10,time);return;}
+    if(this.reduceMotion||arrivalElapsed>=7000){this.finishHomeStar();return;}
+    const progress=(arrivalElapsed-descentAt)/(7000-descentAt);
     const overlay=document.getElementById('star-ending')!;
     overlay.classList.add('returning');
     document.getElementById('star-title')!.textContent='Back to the snow';
@@ -986,8 +1046,8 @@ export class EndlessScene extends Phaser.Scene {
       (saved.improved && saved.persisted ? 'New best: ' : 'Best: ')
       + Math.floor(this.best.height / 10) + ' m · Gifts ' + this.best.gifts
       + (saved.improved && !saved.persisted ? ' (not saved)' : '');
-    document.getElementById('retry-run')!.setAttribute('href',practiceRunHref(this.run.isPractice,this.seed));
-    document.getElementById('new-run')!.setAttribute('href',practiceRunHref(this.run.isPractice));
+    document.getElementById('retry-run')!.setAttribute('href',practiceRunHref(this.run.isPractice,this.seed,this.practiceStart?.id));
+    document.getElementById('new-run')!.setAttribute('href',practiceRunHref(this.run.isPractice,undefined,this.practiceStart?.id));
     panel.hidden = false;
     this.rescueHint.setVisible(false);
     this.paintLife(false,true);
@@ -1071,6 +1131,9 @@ export class EndlessScene extends Phaser.Scene {
     this.pauseMenu.setAvailable(true);
     this.resultAt = this.retryAt = this.retrySeed = this.endingAt = undefined;
     this.endingDone = false;
+    this.endingRevealed=false;
+    this.andromedaLaunch.clear();
+    this.santa.setScale(.6).setAngle(0).setAlpha(1);
     const ending = document.getElementById('star-ending')!;
     ending.hidden=true;
     ending.classList.remove('returning');
@@ -1081,9 +1144,10 @@ export class EndlessScene extends Phaser.Scene {
     this.seed = seed;
     const url = new URL(location.href);
     url.searchParams.set('seed', String(seed));
+    if(continuing) {this.practiceStart=undefined;url.searchParams.delete('stage');}
     history.replaceState(history.state, '', url);
     const speed=this.run.santaSpeed;
-    this.run = continuing??new Run(seed,this.heightPx,this.run.isPractice);
+    this.run = continuing??this.makeRun(seed,this.run.isPractice);
     this.run.santaSpeed=speed;
     this.paintSantaSpeed();
     this.wasSpikeStunned=false;

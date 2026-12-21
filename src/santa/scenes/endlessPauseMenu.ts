@@ -4,6 +4,7 @@ type PauseActions = {
   onPause: () => void;
   onContinue: () => void;
   onRestart: () => void;
+  onSound: () => void;
 };
 
 /** A DOM-only controller; the scene owns game time, audio and restart state. */
@@ -16,6 +17,8 @@ export class EndlessPauseMenu {
   private readonly dialog = document.querySelector<HTMLDialogElement>('#pause-dialog')!;
   private readonly continueButton = document.querySelector<HTMLButtonElement>('#pause-continue')!;
   private readonly restartButton = document.querySelector<HTMLButtonElement>('#pause-restart')!;
+  private readonly soundButton = document.querySelector<HTMLButtonElement>('#pause-sound')!;
+  private readonly soundLabel = this.soundButton.querySelector('span')!;
 
   constructor(private readonly actions: PauseActions) {
     document.getElementById('mode-back')!.hidden = true;
@@ -28,11 +31,14 @@ export class EndlessPauseMenu {
     this.dialog.addEventListener('keydown', this.buttonSpace);
     this.continueButton.addEventListener('click', this.resume);
     this.restartButton.addEventListener('click', this.restart);
+    this.soundButton.addEventListener('click',this.actions.onSound);
     this.dialog.addEventListener('cancel', this.cancel);
     window.addEventListener('keydown', this.keydown);
   }
 
   public get opened() { return this.dialog.open; }
+
+  public setAudioLabel(label: string) { this.soundLabel.textContent=label; }
 
   public setAvailable(available: boolean) {
     this.opener.hidden = !available;
@@ -50,6 +56,7 @@ export class EndlessPauseMenu {
     this.dialog.removeEventListener('keydown', this.buttonSpace);
     this.continueButton.removeEventListener('click', this.resume);
     this.restartButton.removeEventListener('click', this.restart);
+    this.soundButton.removeEventListener('click',this.actions.onSound);
     this.dialog.removeEventListener('cancel', this.cancel);
     window.removeEventListener('keydown', this.keydown);
   }

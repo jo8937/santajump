@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {SKY_BANDS} from '../src/santa/endless/skyBands.ts';
 import {PRACTICE_START_LIVES} from '../src/santa/endless/practiceMode.ts';
 
 export const releaseAssetId = bytes => createHash('sha256').update(bytes).digest('hex').slice(0,12);
@@ -20,7 +21,14 @@ export function stampRelease(html,{bundle,styles,privatePreview=false}) {
     if(!output.includes(PRACTICE_SLOT)||!output.includes('</head>'))
       throw new Error('Missing private preview practice slots');
     output=output.replace('</head>','  <meta name="santajump-private-preview" content="1" />\n  </head>')
-      .replace(PRACTICE_SLOT,`<a class="practice-option" href="?mode=endless&amp;practice=1" aria-label="Developer practice: ${PRACTICE_START_LIVES} lives">Developer practice · ${PRACTICE_START_LIVES}</a>`);
+      .replace(PRACTICE_SLOT,`<a class="practice-option" href="?mode=endless&amp;practice=1" aria-label="Developer practice: ${PRACTICE_START_LIVES} lives">Developer practice · ${PRACTICE_START_LIVES}</a>
+        <form class="practice-stage-form" id="practice-stage-form" method="get">
+          <input type="hidden" name="mode" value="endless"><input type="hidden" name="practice" value="1">
+          <label>Start at stage<select name="stage" required>
+            <option value="" selected disabled>Choose a stage</option>
+            ${SKY_BANDS.filter(({at})=>at>0).map(({id,title,at})=>`<option value="${id}">${title} · ${at} m</option>`).join('')}
+          </select></label><button type="submit">Start</button>
+        </form>`);
   }else output=output.replace(PRACTICE_SLOT,'');
   return output;
 }

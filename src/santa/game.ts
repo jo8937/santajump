@@ -41,7 +41,14 @@ export class Game extends Phaser.Game {
 
 // when the page is loaded, create our game instance
 window.onload = () => {
-  const mode = new URLSearchParams(location.search).get('mode');
+  const query=new URLSearchParams(location.search);
+  const mode=query.get('mode');
+  const form=document.querySelector<HTMLFormElement>('#practice-stage-form'),raw=query.get('seed');
+  if(form&&raw!==null&&/^\d{1,10}$/.test(raw)&&Number(raw)<=0xffffffff){
+    const input=document.createElement('input');
+    input.type='hidden';input.name='seed';input.value=String(Number(raw));
+    form.append(input);
+  }
   if (mode !== 'classic' && mode !== 'endless') return;
   document.getElementById('mode-menu')!.hidden = true;
   document.getElementById('mode-back')!.hidden = mode === 'endless';

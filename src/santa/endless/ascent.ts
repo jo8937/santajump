@@ -55,6 +55,10 @@ export type Platform = {
   meltFragile?: true;
   meltBreakAt?: number;
 };
+export const HOME_STAR_Y=HOME_STAR_METERS*10;
+// The finale has one forgiving runway at the exact target height, rather
+// than an optional random pad that could be overshot or destroyed.
+const HOME_STAR_PAD:Platform=Object.freeze({id:-900000001,x:14,y:HOME_STAR_Y,width:WIDTH-28});
 const EARLY_OPTIONS: Partial<Record<number,Gimmick>> = {
   2:'moving',4:'crumble',5:'ice',8:'moving',
   10:'blink',11:'blink',12:'blink',13:'blink',
@@ -651,6 +655,13 @@ export class Run {
   public santaSpeed:1|2=1;
   public highest = 0;
   private carriedHeight=0;
+  private readonly finaleEnabled:boolean;
+  public homeStarLanded=false;
+  public get summitPlatform():Platform|undefined {
+    return this.finaleEnabled&&Math.max(this.highest,this.player.y)>=HOME_STAR_Y-this.view*1.25 ? HOME_STAR_PAD : undefined;
+  }
+  private scoredHeight(y:number){return this.finaleEnabled?Math.min(HOME_STAR_Y,y):y;}
+
   public get mapSeed(){return this.seed;}
   public get scoreHeight(){return this.carriedHeight+this.highest;}
   public get skillPeak(){return Math.max(this.highest,this.practice||this.carriedHeight>0?HOME_STAR_METERS*10:0);}
@@ -742,9 +753,10 @@ export class Run {
 
   private readonly seed:number;
 
-  constructor(seed:number, viewport = 600, practice=false) {
+  constructor(seed:number, viewport = 600, practice=false, finaleEnabled=false) {
     this.seed=seed;
     this.practice=practice;
+    this.finaleEnabled=finaleEnabled;
     if(practice)this.stock=PRACTICE_START_LIVES;
     this.random = seedRandom(seed);
     this.giftRandom = seedRandom(seed ^ 0x2c9277b5);
@@ -757,9 +769,42 @@ export class Run {
     this.rememberVisiblePlatforms();
   }
 
+  /** Fresh practice checkpoints use the same seeded main route as a normal climb. */
+  startPracticeAt(meters:number):boolean {
+    if(!this.practice||this.frames!==0||this.highest!==0||!Number.isFinite(meters)||meters<=0)return false;
+    const target=Math.min(HOME_STAR_Y-160,Math.floor(meters*10));
+    const pace=Math.max(160,this.view*.54);
+    // Visit the generator's windows without stepping Santa, earning gifts,
+    // advancing hazards, or charging the descent melt rules.
+    for(let passes=0;this.tail.y<target+this.view*.52&&passes<500;passes++){
+      this.heightCamera+=pace;
+      this.highest=this.heightCamera;
+      this.visibleCamera=this.heightCamera;
+      this.previouslyVisible.clear();
+      this.meltVisits.clear();
+      this.pruneBelowView();
+      this.extend();
+    }
+    const eligible=this.platforms.flatMap(p=>{
+      const a=this.anchors.get(p.id);
+      return a?.platform===p&&p.y>=target&&p.y<HOME_STAR_Y&&p.melt===undefined?[a]:[];
+    });
+    const anchor=eligible.sort((a,b)=>a.platform.y-b.platform.y)[0];
+    if(!anchor)return false;
+    this.player={...anchor.pose};
+    this.highest=anchor.platform.y;
+    this.floor=anchor.platform.id;
+    this.heightCamera=Math.max(0,this.player.y-this.view*.32);
+    this.resetLookback();
+    this.visibleCamera=this.heightCamera;
+    this.previouslyVisible.clear();
+    this.pruneBelowView();
+    return true;
+  }
+
   nextSky():Run{
-    if(this.highest<HOME_STAR_METERS*10)throw new Error('Cannot continue before reaching My Star');
-    const next=new Run((this.seed+0x9e3779b9)>>>0,this.view,this.practice);
+    if(this.highest<HOME_STAR_Y||(this.finaleEnabled&&!this.homeStarLanded))throw new Error('Cannot continue before landing at My Star');
+    const next=new Run((this.seed+0x9e3779b9)>>>0,this.view,this.practice,this.finaleEnabled);
     next.carriedHeight=Math.floor(this.scoreHeight);
     next.gifts=this.gifts;
     next.stock=this.stock;
@@ -1046,7 +1091,7 @@ export class Run {
     if(this.highest<METEOR_ALTITUDE||this.frames<this.nextMeteorFrame) return;
     const eligible=this.specials.filter(p=>{
       const y=screenY(p.y,this.heightCamera,this.view);
-      return p.id<0&&p.kind!=='air-shelf'&&p.kind!=='spike'&&p.y>=METEOR_ALTITUDE&&p.breakAt===undefined&&y>this.view*.13&&y<this.view*.74;
+      return p.id<0&&p.kind!=='air-shelf'&&p.kind!=='spike'&&p.y>=METEOR_ALTITUDE&&(!this.finaleEnabled||p.y<HOME_STAR_Y)&&p.breakAt===undefined&&y>this.view*.13&&y<this.view*.74;
     });
     if(!eligible.length) return;
     const hit=eligible[Math.floor(this.meteorRandom()*eligible.length)];
@@ -1268,11 +1313,18 @@ export class Run {
     const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
     const launching=this.player.landed&&active.find(p=>boosts(p)&&p.y===this.player.y&&overlaps(this.player.x,p));
     const lift=this.player;
-    const world=this.platforms.concat(active);
+    const summit=this.summitPlatform;
+    const world=summit?this.platforms.concat(active).filter(p=>p.y<HOME_STAR_Y).concat(summit):
+      this.platforms.concat(active);
     const used=lift.landed&&world.find(p=>p.meltBreakAt!==undefined&&p.y===lift.y&&overlaps(lift.x,p));
     const steer=lift.landed?undefined:this.diveCharge.horizontal(held);
     this.player=step(steer?{...lift,direction:steer.direction}:lift,held,world,steer?.speed);
     if(this.player.landed)this.diveCharge.reset();
+    if(summit&&!lift.landed&&this.player.landed&&this.player.y===summit.y){
+      this.homeStarLanded=true;
+      this.highest=HOME_STAR_Y;
+      return false;
+    }
     if(used&&(!this.player.landed||this.player.y!==used.y||!overlaps(this.player.x,used)))
       this.removeFragileFooting(used);
     if(this.player.landed&&(!lift.landed||this.player.y!==lift.y)){
@@ -1337,7 +1389,7 @@ export class Run {
     if(this.player.landed){
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
-        this.highest=Math.max(this.highest,this.player.y);
+        this.highest=Math.max(this.highest,this.scoredHeight(this.player.y));
         this.spikeHit={frame:this.frames,platformId:landing.id,x:this.player.x,y:this.player.y};
         this.spikeStun={...this.spikeHit,ticksLeft:SPIKE_STUN_TICKS,totalTicks:SPIKE_STUN_TICKS};
         return false;
@@ -1362,7 +1414,7 @@ export class Run {
       }
       return true;
     });
-    this.highest = Math.max(this.highest, this.player.y);
+    this.highest = Math.max(this.highest, this.scoredHeight(this.player.y));
     this.heightCamera = nextCamera;
     if(this.player.landed)this.resetLookback();
     else this.followDescent();
@@ -1382,7 +1434,7 @@ export class Run {
     this.longJump=undefined;
     this.boostLaunch=undefined;
     this.rescueLanding=undefined;
-    if (this.over) return;
+    if (this.over||this.homeStarLanded) return;
     if(this.spikeStun){
       const stun=this.spikeStun;
       if(--stun.ticksLeft>0)return;

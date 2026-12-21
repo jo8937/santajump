@@ -127,3 +127,43 @@ test('Pause and the clickable skills open one guide restricted to the current ru
   await expect(dialog).toBeVisible();
   await expect(guide).toBeHidden();
 });
+
+test('Pause sound setting shares HUD modes and never starts music while frozen',async({page,isMobile})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(phaser){
+      Object.defineProperty(window,'Phaser',{value:phaser,writable:true,configurable:true});
+      const Game=phaser.Game;
+      phaser.Game=class extends Game{constructor(...args){super(...args);window.pauseTestGame=this}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  const opener=page.getByRole('button',{name:'Pause',exact:true});
+  const dialog=page.getByRole('dialog',{name:'Paused'});
+  const sound=dialog.locator('#pause-sound');
+  const audio=()=>page.evaluate(()=>{
+    const scene=window.pauseTestGame.scene.getScene('EndlessScene');
+    return {playing:scene.soundBgm.isPlaying,mode:scene.audioMode};
+  });
+  const activate=isMobile?(control=>control.tap()):(control=>control.press('Space'));
+  await expect(opener).toBeVisible();
+  if(isMobile) await page.locator('canvas').tap({position:{x:140,y:280}});
+  else await page.keyboard.press('Space');
+  await expect.poll(audio).toEqual({playing:true,mode:'on'});
+  await activate(opener);
+  await expect(sound).toHaveAccessibleName('Sound: On');
+  for(const [label,mode] of [['Quiet','quiet'],['Off','muted'],['On','on'],['Quiet','quiet']]){
+    await activate(sound);
+    await expect(sound).toHaveAccessibleName('Sound: '+label);
+    await expect.poll(audio).toEqual({playing:false,mode});
+  }
+  await activate(dialog.getByRole('button',{name:'Continue'}));
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole('button',{name:'Sound: Quiet',exact:true})).toBeVisible();
+  await expect.poll(audio).toEqual({playing:false,mode:'quiet'});
+  await page.getByRole('button',{name:'Sound: Quiet',exact:true}).click();
+  await expect(page.getByRole('button',{name:'Sound: Muted',exact:true})).toBeVisible();
+  await activate(opener);
+  await expect(sound).toHaveAccessibleName('Sound: Off');
+  await page.reload();
+  await expect(page.getByRole('button',{name:'Sound: Muted',exact:true})).toBeVisible();
+});
