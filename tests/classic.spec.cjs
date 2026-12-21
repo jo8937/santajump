@@ -1,7 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-async function boot(page) {
-  // Capture the real engine instance from the vendor global without changing game code.
+async function observeGame(page) {
   await page.addInitScript(() => {
     Object.defineProperty(window, 'Phaser', {
       configurable: true,
@@ -17,6 +16,11 @@ async function boot(page) {
       },
     });
   });
+}
+
+async function boot(page) {
+  // Capture the real engine instance from the vendor global without changing game code.
+  await observeGame(page);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
@@ -73,18 +77,7 @@ test('classic loads real assets, lands, and jumps via the primary input', async 
 });
 
 test('Endless opens from the menu, jumps, ends and retries the same seed', async ({ page, isMobile }, info) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(window, 'Phaser', {
-      configurable: true,
-      set(engine) {
-        Object.defineProperty(window, 'Phaser', { value: engine, writable: true, configurable: true });
-        const Game = engine.Game;
-        engine.Game = class extends Game {
-          constructor(...args) { super(...args); window.classicTestGame = this; }
-        };
-      },
-    });
-  });
+  await observeGame(page);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
@@ -127,4 +120,97 @@ test('Endless opens from the menu, jumps, ends and retries the same seed', async
   await page.getByRole('link',{name:'Mode select'}).click();
   await expect(page.getByRole('heading',{name:'SantaJump'})).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test('the four platform variants work in the live endless scene', async ({page}, info) => {
+  await observeGame(page);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?mode=endless&seed=2026');
+  await expect.poll(() => page.evaluate(() => Boolean(window.classicTestGame?.scene.getScene('EndlessScene')?.santa))).toBe(true);
+  const sample = () => page.evaluate(() => {
+    const scene = window.classicTestGame.scene.getScene('EndlessScene');
+    const run = scene.run;
+    return {p:run.player, frames:run.frames, special:run.specials.find(p=>p.id===-995), max:run.highest};
+  });
+  const install = (kind) => page.evaluate(kind => {
+    const scene = window.classicTestGame.scene.getScene('EndlessScene');
+    const run = scene.run;
+    scene.started = true;
+    const platform = {id:-995,x:75,y:72,width:230,kind,originX:75,travel:kind==='moving'?24:0};
+    run.specials = [platform];
+    run.heightCamera = 0;
+    run.over = false;
+    run.highest = 0;
+    run.player = {x:105,y:72,direction:1,vy:0,ticks:0,cut:false,landed:true};
+    return run.frames;
+  }, kind);
+  await install('moving');
+  await expect.poll(async () => Math.abs((await sample()).special.x - 75)).toBeGreaterThan(1);
+  await install('crumble');
+  await expect.poll(async () => (await sample()).special?.breakAt ?? 0).toBeGreaterThan(0);
+  await expect.poll(async () => Boolean((await sample()).special)).toBe(false);
+  const from = await install('ice');
+  await expect.poll(async () => {
+    const s = await sample();
+    return s.frames > from ? (s.p.x - 105) / (s.frames - from) : 0;
+  }, { intervals:[40,70] }).toBeGreaterThan(3.2);
+  await install('boost');
+  await expect.poll(async () => (await sample()).max).toBeGreaterThan(170);
+  // Bring each variant into one QA-only scene to review their original-art silhouettes.
+  await page.evaluate(() => {
+    const scene = window.classicTestGame.scene.getScene('EndlessScene');
+    const run = scene.run;
+    run.player = {x:180,y:210,direction:1,vy:0,ticks:0,cut:false,landed:true};
+    run.heightCamera = 0;
+    run.specials = [
+      {id:-91,x:80,y:370,width:96,kind:'moving',originX:80,travel:13},
+      {id:-92,x:225,y:315,width:96,kind:'crumble'},
+      {id:-93,x:145,y:210,width:100,kind:'ice'},
+      {id:-94,x:285,y:145,width:90,kind:'boost'},
+    ];
+    run.giftItems = [{id:9999,x:282,y:348}];
+    scene.paint();
+    window.classicTestGame.scene.pause('EndlessScene');
+  });
+  await page.locator('canvas').screenshot({path:info.outputPath('platform-variants.png'),scale:'css'});
+  expect(errors).toEqual([]);
+});
+
+test('accelerated browser ascent keeps the live scene display list bounded', async ({page,isMobile}) => {
+  test.skip(isMobile,'desktop accelerated render-pool check; mobile has separate live gameplay checks');
+  await observeGame(page);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const seed = 777;
+  await page.goto('/?mode=endless&seed=' + seed);
+  await expect.poll(() => page.evaluate(() => Boolean(window.classicTestGame?.scene.getScene('EndlessScene')?.santa))).toBe(true);
+  const {planNext, seedRandom, startingMotion} = await import('../src/santa/endless/ascent.ts');
+  const random = seedRandom(seed);
+  let current = startingMotion();
+  const holds = Array.from({length:2000}, (_, index) => {
+    const next = planNext(current,index+1,random);
+    current = next.landed;
+    return next.releaseAfter;
+  });
+  const result = await page.evaluate(async ({holds, seed}) => {
+    const scene = window.classicTestGame.scene.getScene('EndlessScene');
+    window.classicTestGame.scene.pause('EndlessScene');
+    scene.run = new scene.run.constructor(seed,scene.heightPx);
+    let maxScene = 0, maxWorld = 0;
+    for (let n = 0; n < holds.length; n++) {
+      for (let i = 0; i < 115 && scene.run.floor <= n; i++) scene.run.tick(i < holds[n]);
+      if (scene.run.floor !== n+1) throw Error('route diverged at floor ' + n);
+      scene.paint();
+      maxScene = Math.max(maxScene, scene.children.list.length);
+      maxWorld = Math.max(maxWorld, scene.run.platforms.length + scene.run.specials.length + scene.run.giftItems.length);
+      if (n % 50 === 0) await new Promise(requestAnimationFrame);
+    }
+    return {maxScene,maxWorld,steps:scene.run.frames};
+  }, {holds, seed});
+  expect(result.steps).toBeGreaterThan(60 * 60 * 20);
+  expect(result.maxScene).toBeLessThan(65);
+  expect(result.maxWorld).toBeLessThan(65);
+  expect(errors).toEqual([]);
+  console.log('accelerated browser counters:', result);
 });
