@@ -33,7 +33,7 @@ test('holding one button in the early ascent earns the long jump cue on desktop 
   try{
     await expect.poll(()=>page.evaluate(()=>{
       const s=window.holdSkillGame.scene.getScene('EndlessScene');
-      return {signal:window.holdSignal,shelf:s.marks.some(m=>m.visible&&m.text==='⇧'),stars:s.children.list.filter(o=>o.name==='air-skill-spark').length};
+      return {signal:window.holdSignal,shelf:s.platforms.some(p=>p.visible&&p.x===240&&p.tintTopLeft===0xf3f7fc)&&!s.marks.some(m=>m.visible&&m.text==='⇧'),stars:s.children.list.filter(o=>o.name==='air-skill-spark').length};
     }),{intervals:[20,35,60]}).toMatchObject({signal:{vy:expect.any(Number)},shelf:true});
     if(isMobile) await canvas.screenshot({path:info.outputPath('long-jump-cue.png'),scale:'css'});
   }finally{

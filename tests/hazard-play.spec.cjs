@@ -53,3 +53,41 @@ test('original icicles, phase-readable blink platforms and a real fast boost ren
   expect(result.highest).toBeGreaterThan(710);
   expect(errors).toEqual([]);
 });
+
+
+test('gold arrows launch from contact while discreet shortcut destinations do not',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...a){super(...a);window.boostColorGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const got=await page.evaluate(()=>{
+    const g=window.boostColorGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');r.extend=()=>{};
+    const shelves=[{id:-38,x:55,y:120,width:86,kind:'boost'},
+      {id:-39,x:150,y:120,width:81,kind:'long-shelf'},
+      {id:-40,x:250,y:120,width:86,kind:'crumble-boost'}];
+    const position=x=>({x,y:120,vy:0,ticks:0,cut:false,landed:true,direction:1});
+    s.run.player=position(187);r.platforms=[];r.specials=shelves.slice();s.paint();
+    const codes=shelves.map(p=>{
+      const tile=s.platforms.find(o=>o.visible&&o.x===p.x);
+      return {tint:tile.tintTopLeft,height:tile.displayHeight,mark:s.marks.find(o=>o.visible&&o.x===p.x+p.width/2)?.text??null};
+    });
+    const speed=shelf=>{
+      r.player=position(shelf.x+shelf.width/2);r.tick(false);
+      return {speed:r.player.vy,landed:r.player.landed};
+    };
+    const motion=shelves.map(speed);
+    // Restore the displayed starting pose for the comparison capture.
+    r.player=position(187);r.highest=130;r.heightCamera=0;s.paint();
+    return {codes,motion};
+  });
+  expect(got.codes).toEqual([{tint:0xffdf92,height:20,mark:'↑'},{tint:0xf3f7fc,height:24,mark:null},{tint:0xffdf92,height:20,mark:'⌁ ↑'}]);
+  expect(got.motion[0].speed).toBeGreaterThan(1300);
+  expect(got.motion[1]).toMatchObject({speed:0,landed:true});
+  expect(got.motion[2].speed).toBeGreaterThan(1300);
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('gold-boost-discreet-shelf.png'),scale:'css'});
+});

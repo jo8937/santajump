@@ -538,18 +538,15 @@ export class EndlessScene extends Phaser.Scene {
     this.gimmickGraphic.clear();
     let usedSpikes=0;
     const glyph = {moving:'↔', crumble:'⌁', ice:'◇', boost:'↑', 'moving-ice':'↔ ◇',
-      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'↟','long-shelf':'⇧','wall-shelf':'⤴','walker-ledge':''};
+      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'','long-shelf':'','wall-shelf':'','walker-ledge':''};
     visible.forEach((p, i) => {
       const y=this.screenY(p.y);
       const img = this.platforms[i] || (this.platforms[i] = this.add.image(0, 0, 'panel').setOrigin(0, 0));
-      img.setPosition(p.x,y).setDisplaySize(p.width,20).setVisible(true).clearTint().setAlpha(1);
+      const shortcut=p.kind==='air-shelf'||p.kind==='long-shelf'||p.kind==='wall-shelf';
+      img.setPosition(p.x,y).setDisplaySize(p.width,shortcut?24:20).setVisible(true).clearTint().setAlpha(1);
       if (p.kind === 'ice' || p.kind === 'moving-ice') img.setTint(0xc1edff);
       if (p.kind === 'boost' || p.kind === 'crumble-boost') img.setTint(0xffdf92);
-      if (p.kind==='air-shelf'||p.kind==='long-shelf'||p.kind==='wall-shelf'){
-        const tint=p.kind==='air-shelf'?0xd7caff:p.kind==='long-shelf'?0xffdf9b:0xb1f4ed;
-        img.setTint(tint);
-        this.gimmickGraphic.lineStyle(1,tint,.88).lineBetween(p.x+4,y+3,p.x+p.width-4,y+3);
-      }
+      if(shortcut)img.setTint(0xf3f7fc);
       if (p.breakAt !== undefined && Math.floor((p.breakAt-this.run.frames)/5)%2===0) img.setAlpha(this.reduceMotion?.7:.55);
       if (p.kind==='spike') {
         const hazard=spikeBounds(p);
