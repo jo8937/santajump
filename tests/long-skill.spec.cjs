@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('holding one button in the mountain zone earns the long jump cue on desktop and touch',async({page,isMobile},info)=>{
+test('holding one button in the early ascent earns the long jump cue on desktop and touch',async({page,isMobile},info)=>{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
@@ -13,9 +13,9 @@ test('holding one button in the mountain zone earns the long jump cue on desktop
   await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
   await page.evaluate(()=>{
     const s=window.holdSkillGame.scene.getScene('EndlessScene'),r=s.run;
-    r.highest=4010;r.heightCamera=3895;r.giftItems=[];r.specials=[];
-    r.player={x:165,y:4000,direction:1,vy:0,ticks:0,cut:false,landed:true};
-    r.platforms=[{id:701,x:106,y:4000,width:215},{id:702,x:240,y:4360,width:80,kind:'long-shelf'}];
+    r.highest=3010;r.heightCamera=2895;r.giftItems=[];r.specials=[];
+    r.player={x:165,y:3000,direction:1,vy:0,ticks:0,cut:false,landed:true};
+    r.platforms=[{id:701,x:106,y:3000,width:215},{id:702,x:240,y:3360,width:80,kind:'long-shelf'}];
     const tick=r.tick.bind(r);
     r.tick=h=>{
       tick(h);

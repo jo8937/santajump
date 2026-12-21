@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('the secret wall skill has only a visual cue and launches on a fresh tap after 2400m',async({page,isMobile},info)=>{
+test('the secret wall skill has only a visual cue and launches on a fresh tap after 1600m',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -22,8 +22,8 @@ test('the secret wall skill has only a visual cue and launches on a fresh tap af
       s.update(s.time.now,17);
       return r;
     };
-    const tooEarly=arm(23999).wallContact;
-    const r=arm(24000);
+    const tooEarly=arm(15999).wallContact;
+    const r=arm(16000);
     const contact=r.wallContact;
     const cue=s.children.list.filter(o=>o.name==='wall-skill-spark').length;
     s.pendingJump=true;s.accumulator=0;s.update(s.time.now,17);

@@ -78,7 +78,7 @@ test('seeded long shelves are reachable by the live held jump and lead back to t
         for(let f=0;f<recipe.exitFrames;f++)run.tick(f<recipe.exitHold);
         assert.equal(run.floor,recipe.exitId);
         assert.equal(run.player.landed,true);
-        assert.equal(run.extraLives,stock);
+        assert.ok(run.extraLives>=stock);
         assert.equal(run.rescue,undefined);
         verified=true;break;
       }

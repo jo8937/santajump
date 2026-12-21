@@ -460,7 +460,7 @@ test('photographic scenery scrolls up from above instead of changing the whole f
       return {ground:panorama.ground?.y,terrain:panorama.ground?.texture.key,layers:panorama.layers.map(layer=>({sky:layer.sky.y,far:layer.far.y,near:layer.near.y,visible:layer.sky.visible}))};
     };
     const village=snap(0),ridge=snap(400),early=snap(1380).layers,later=snap(1430).layers;
-    snap(1700);
+    snap(2000);
     // Loader success alone is insufficient: a gradient without the photo
     // has no horizontal variation at a constant y in this sky texture.
     const atlasPixels=panorama.layers[0].sky.texture.context.getImageData(0,90,200,1).data;

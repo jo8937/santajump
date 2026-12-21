@@ -239,8 +239,8 @@ test('the offered bypass launches visibly stronger and skips real required steps
   }
 });
 
-test('mixed variants unlock in stages at 400m, 800m and 1,200m',()=>{
-  const minY={'moving-ice':4000,'moving-blink':8000,'crumble-boost':12000};
+test('mixed variants unlock in stages at 300m, 550m and 800m',()=>{
+  const minY={'moving-ice':3000,'moving-blink':5500,'crumble-boost':8000};
   const seen=new Set;
   for(let seed=1;seed<=12;seed++){
     const {run,ascend}=initial(seed);

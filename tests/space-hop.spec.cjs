@@ -14,15 +14,15 @@ async function boot(page){
   return errors;
 }
 
-test('deep space fresh input lights the aerial jump and marks an optional shelf',async({page,isMobile},info)=>{
+test('fresh airborne input at 2800m lights the aerial jump and marks an optional shelf',async({page,isMobile},info)=>{
   const errors=await boot(page);
   const canvas=page.locator('canvas');
   await page.evaluate(()=>{
     const s=window.spaceHopGame.scene.getScene('EndlessScene'),r=s.run;
     s.started=true;
-    r.highest=44100;r.heightCamera=44010;r.giftItems=[];
-    r.player={x:180,y:44095,direction:1,vy:-95,ticks:18,cut:true,landed:false};
-    r.specials=[{id:-7104,x:245,y:44245,width:84,kind:'air-shelf'}];
+    r.highest=28100;r.heightCamera=28010;r.giftItems=[];
+    r.player={x:180,y:28095,direction:1,vy:-95,ticks:18,cut:true,landed:false};
+    r.specials=[{id:-7104,x:245,y:28245,width:84,kind:'air-shelf'}];
     const tick=r.tick.bind(r);
     r.tick=held=>{
       tick(held);
@@ -44,9 +44,9 @@ test('falling parcel is rendered during descent and can award the same gift mile
   const result=await page.evaluate(()=>{
     const game=window.spaceHopGame,s=game.scene.getScene('EndlessScene'),r=s.run;
     game.scene.pause('EndlessScene');
-    r.highest=12500;r.heightCamera=12300;
+    r.highest=8500;r.heightCamera=8300;
     r.gifts=9;r.giftItems=[];r.specials=[];
-    r.player={x:198,y:12500,vy:-35,direction:1,ticks:8,cut:true,landed:false};
+    r.player={x:198,y:8500,vy:-35,direction:1,ticks:8,cut:true,landed:false};
     r.fallingGift.warning={x:200,at:r.frames+1};
     s.started=true;s.accumulator=0;s.update(s.time.now,17);
     const launched={...r.fallingGift.parcel};

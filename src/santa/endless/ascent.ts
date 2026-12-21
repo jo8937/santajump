@@ -55,7 +55,7 @@ const MIXED_OPTIONS: readonly Gimmick[] = ['moving','blink','crumble','ice','boo
   'moving-ice','moving-blink','crumble-boost'];
 export const BOOST_SPEED = 1380;
 export const PLATFORM_WIDTHS = [56,74,94,114] as const;
-export const SPIKE_RUNWAY_METERS=4*ZONE_SPAN_METERS;
+export const SPIKE_RUNWAY_METERS=1100;
 export const REST_PLATFORM_WIDTH=182;
 export const moves = (p:Platform) => p.kind==='moving'||p.kind==='moving-ice'||p.kind==='moving-blink';
 export const slips = (p:Platform) => p.kind==='ice'||p.kind==='moving-ice';
@@ -325,7 +325,7 @@ function optionalPlatform(from: Motion, base: Platform, main: Platform, index: n
     allowSpike:boolean, specials:readonly Platform[]): Platform | undefined {
   const scripted=EARLY_OPTIONS[main.id];
   if (!scripted && (main.id<10 || main.id%2!==0)) return;
-  const zone=Math.floor(main.y/(ZONE_SPAN_METERS*10));
+  const zone=main.y>=8000?3:main.y>=5500?2:main.y>=3000?1:0;
   const poolSize=Math.min(6+zone,MIXED_OPTIONS.length);
   const raw=scripted??MIXED_OPTIONS[(main.id/2+Math.floor(index/7))%poolSize];
   if(raw==='spike'&&allowSpike&&main.id%4===0){
@@ -696,7 +696,7 @@ export class Run {
   }
 
   private planLongShelf(){
-    if(this.highest<LONG_JUMP_METERS*10-850||this.highest>=6*LONG_JUMP_METERS*10)return;
+    if(this.highest<LONG_JUMP_METERS*10-850||this.highest>=WALL_BOOST_METERS*10)return;
     if(this.recentLongShortcut&&this.specials.includes(this.recentLongShortcut.platform))return;
     // Evaluate rows only once, with real forward geometry still in the buffer.
     for(const row of this.platforms){
@@ -730,7 +730,7 @@ export class Run {
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
       const allowSpike=this.previous.y>=SPIKE_RUNWAY_METERS*10&&this.previous.y<HOME_STAR_METERS*10&&
         next.platform.id-this.lastRunwayRow>=6;
-      const runwayTurn=allowSpike&&next.platform.id%7===4;
+      const runwayTurn=allowSpike&&(Number.isFinite(this.lastRunwayRow)?next.platform.id%7===4:next.platform.id%3===1);
       const runway=runwayTurn?spikeRunway(this.tail,this.previous,next.platform,this.specials):undefined;
       const alternative=runway??optionalPlatform(this.tail,this.previous,next.platform,this.optionCount,
         allowSpike&&!runwayTurn,this.specials);
@@ -755,7 +755,7 @@ export class Run {
       this.tail = next.landed;
       this.platforms.push(next.platform);
       if(next.platform.y>=WALL_BOOST_METERS*10+WALL_SHELF_MIN_RISE&&
-          next.platform.y<AIR_JUMP_METERS*10&&(next.platform.id%4===1||next.platform.id%6===3))
+          next.platform.y<AIR_JUMP_METERS*10&&(!this.recentWallShortcut||next.platform.id%4===1||next.platform.id%6===3))
         this.pendingWallRows.push(next.platform);
       if(next.platform.y>=AIR_JUMP_METERS*10+AIR_SHELF_MIN_RISE&&next.platform.id%8===5)
         this.pendingAirRows.push(next.platform);

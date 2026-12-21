@@ -1,6 +1,6 @@
 import {ZONE_SPAN_METERS} from './altitude.ts';
 
-export const FALLING_GIFT_METERS = 3 * ZONE_SPAN_METERS;
+export const FALLING_GIFT_METERS = 2 * ZONE_SPAN_METERS;
 const WARNING_FRAMES = 39;
 const DROP_SPEED = 2.15;
 const PARCEL_RADIUS = 12.5;

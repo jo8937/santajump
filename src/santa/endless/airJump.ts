@@ -1,6 +1,6 @@
-import {DEEP_SPACE_METERS} from './altitude.ts';
+import {ZONE_SPAN_METERS} from './altitude.ts';
 
-export const AIR_JUMP_METERS=DEEP_SPACE_METERS;
+export const AIR_JUMP_METERS=7*ZONE_SPAN_METERS;
 export const AIR_JUMP_SPEED=858;
 
 /** One recovery impulse per ground jump; wall kicks take the same slot. */
