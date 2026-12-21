@@ -61,8 +61,9 @@ export class BootScene extends Phaser.Scene {
     // }(this),5000);
   }
 
-  update(): void {
-    this.scene.start("MainScene");
+  create(): void {
+    const mode = new URLSearchParams(location.search).get('mode');
+    this.scene.start(mode === 'endless' ? 'EndlessScene' : 'MainScene');
   }
 
   private createLoadingbar(): void {
