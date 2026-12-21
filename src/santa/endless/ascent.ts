@@ -96,7 +96,7 @@ type Point = Pick<Motion,'x'|'y'>;
 type Flight = {
   start:Point; crest:Point; target:Anchor; alternate?:Anchor; tick:number;
   descentFrom:Point; descentAt:number; wasHeld:boolean;
-  homeCamera:number; chaseRoom:number; cameraPan?:{from:number;to:number};
+  cameraFrom:number; cameraTo:number;
 };
 const RESCUE_RISE = 44;
 const RESCUE_DESCENT = 40;
@@ -424,21 +424,21 @@ function lowerBoost(origin:Motion,main:Platform,offset:number):Platform|undefine
 }
 
 export function verifiedBoost(origin:Motion,base:Platform,option:Platform,required:readonly Platform[],
-  specials:readonly Platform[]=[],view=600,canonicalCost?:(id:number)=>number|undefined) {
+  specials:readonly Platform[]=[],view=600,canonicalCost?:(id:number)=>number|undefined,largeOnly=false) {
   const startId=-option.id;
   const landingRow=required.find(p=>p.id===startId);
   if(!landingRow) return;
   // Cached conservative geometry: expanding moving envelopes can only remove
   // a shortcut. Ghost/full states never create an untested landing.
-  const nearby=specials.filter(p=>p!==option&&p.y>=origin.y&&p.y<option.y+780).map(p=>
+  const nearby=specials.filter(p=>p!==option&&p.y>=origin.y&&p.y<option.y+(largeOnly?1000:780)).map(p=>
     p.travel?{...p,x:(p.originX??p.x)-p.travel,width:p.width+2*p.travel}:p);
-  const ahead=required.filter(p=>p.y>=origin.y&&p.y<option.y+780);
+  const ahead=required.filter(p=>p.y>=origin.y&&p.y<option.y+(largeOnly?1000:780));
   const world=[...ahead,option,...nearby];
   const initialCamera=Math.max(0,origin.y+69-view*.36);
   const visible=(camera:number)=>world.filter(p=>screenY(p.y,camera,view)<view);
   let start=origin;
   for(let wait=0;wait<=32&&start.landed;wait++){
-    if(wait%2===0) for(const hold of [5,7,10,13,16,19,25,34,48]){
+    if(wait%2===0) for(const hold of largeOnly?[5,7,10,13,16,19,23,25]:[5,7,10,13,16,19,25,34,48]){
       let motion=start,landedAt=0,camera=initialCamera;
       for(let frame=0;frame<105;frame++){
         motion=step(motion,frame<hold,visible(camera));
@@ -454,7 +454,7 @@ export function verifiedBoost(origin:Motion,base:Platform,option:Platform,requir
           const target=ahead.find(p=>p.y===motion.y&&overlaps(motion.x,p));
           // Verify the bypass skips a full required platform instead of
           // granting only a bigger-looking jump onto the adjacent row.
-          if(target&&target.id>=startId+2){
+          if(target&&target.id>=startId+2&&(!largeOnly||target.y-option.y>475)){
             let baseline=0;
             for(let id=base.id+1;id<=target.id;id++){
               const cost=canonicalCost?.(id);
@@ -462,7 +462,9 @@ export function verifiedBoost(origin:Motion,base:Platform,option:Platform,requir
               baseline+=cost;
             }
             if(wait+landedAt+frame+1<baseline){
-              return {wait,hold,approach:landedAt,flight:frame+1,targetId:target.id};
+              const exit=largeOnly?shelfExit(motion,target,target,ahead,world,camera,view):undefined;
+              if(!largeOnly||exit)
+                return {wait,hold,approach:landedAt,flight:frame+1,targetId:target.id,...exit};
             }
           }
           break;
@@ -756,6 +758,9 @@ export class Run {
   private consideredLongRow=0;
   private pendingBoosts:{option:Platform;from:Motion;base:Platform}[]=[];
   public earlyShortcut: (NonNullable<ReturnType<typeof verifiedBoost>> & {platformId:number;fromId:number})|undefined;
+  private pendingLateBoosts:{option:Platform;from:Motion;base:Platform;placed:boolean}[]=[];
+  private lastLargeBoostRow=-Infinity;
+  public recentLargeBoost: Run['earlyShortcut'];
   private pendingWallRows:Platform[]=[];
   public recentWallShortcut:SkillShelfRecipe|undefined;
   private pendingAirRows:Platform[]=[];
@@ -861,7 +866,8 @@ export class Run {
       this.pendingBoosts.some(pending=>this.tail.y<pending.option.y+780);
     const skillLookAhead=this.highest>=AIR_JUMP_METERS*10-850?850:
       this.highest>=WALL_BOOST_METERS*10-1090?1090:0;
-    const lookAhead=Math.max(this.view*1.25,skillLookAhead,longLookAhead);
+    const lateBoostLookAhead=this.highest>=5750&&this.highest<METEOR_ALTITUDE-500?1510:0;
+    const lookAhead=Math.max(this.view*1.25,skillLookAhead,longLookAhead,lateBoostLookAhead);
     while (this.tail.y < this.heightCamera + lookAhead || this.nextId <= LOOKAHEAD || needsBoostLookahead()) {
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
       const allowSpike=this.previous.y>=SPIKE_RUNWAY_METERS*10&&this.previous.y<HOME_STAR_METERS*10&&
@@ -887,6 +893,15 @@ export class Run {
           // Separate bonus collectible; original gifts and route RNG are unchanged.
           this.addGift({id,x:x+width/2,y});
         }
+      }
+      const row=next.platform.id;
+      // A small, periodic search keeps extra shortcuts occasional. Existing
+      // optional pads are reused when possible; otherwise only empty rows qualify.
+      if(next.platform.y>=6500&&next.platform.y<METEOR_ALTITUDE-1000&&
+          row%35>=20&&row%35<=26&&row-this.lastLargeBoostRow>=30){
+        const candidate=alternative?.kind==='boost'?alternative:
+          !alternative?lowerBoost(this.tail,next.platform,row%3):undefined;
+        if(candidate)this.pendingLateBoosts.push({option:candidate,from:this.tail,base:this.previous,placed:candidate===alternative});
       }
       this.previous = next.platform;
       this.tail = next.landed;
@@ -915,6 +930,20 @@ export class Run {
       if(recipe){
         this.specials.push(pending.option);
         this.earlyShortcut={...recipe,platformId:pending.option.id,fromId:pending.base.id};
+      }
+      return false;
+    });
+    this.pendingLateBoosts=this.pendingLateBoosts.filter(pending=>{
+      const id=-pending.option.id;
+      if(id-this.lastLargeBoostRow<30||this.floor>pending.base.id||
+          !this.platforms.some(p=>p.id===id))return false;
+      if(this.tail.y<pending.option.y+995)return true;
+      const recipe=verifiedBoost(pending.from,pending.base,pending.option,this.platforms,this.specials,this.view,
+        aid=>this.anchors.get(aid)?.flightFrames,true);
+      if(recipe){
+        if(!pending.placed)this.specials.push(pending.option);
+        this.lastLargeBoostRow=id;
+        this.recentLargeBoost={...recipe,platformId:pending.option.id,fromId:pending.base.id};
       }
       return false;
     });
@@ -1134,7 +1163,7 @@ export class Run {
     const local=safe.filter(a=>viewY(a)>=0&&viewY(a)<this.view).sort((a,b)=>
       notYetReached(a)-notYetReached(b)||(impact?b.platform.y-a.platform.y:fitness(a)-fitness(b))
       ||b.platform.y-a.platform.y);
-    let cameraPan:Flight['cameraPan'];
+    let landingBase=this.heightCamera;
     let [anchor]=local;
     let alternate:Anchor|undefined;
     if(anchor){
@@ -1145,24 +1174,26 @@ export class Run {
       const above=safe.filter(a=>viewY(a)<0).sort((a,b)=>a.platform.y-b.platform.y)[0];
       if(!above)return false;
       anchor=above;
-      const to=anchor.platform.y-this.view*(CAMERA_START-.28);
-      cameraPan={from:this.heightCamera,to};
-      const canLand=(a:Anchor)=>screenY(a.platform.y,to,this.view);
+      landingBase=anchor.platform.y-this.view*(CAMERA_START-.28);
+      const canLand=(a:Anchor)=>screenY(a.platform.y,landingBase,this.view);
       alternate=safe.filter(a=>a!==anchor&&canLand(a)>=this.view*.12&&canLand(a)<this.view*.93)
         .sort((a,b)=>Math.abs(canLand(a)-this.view*.54)-Math.abs(canLand(b)-this.view*.54))[0];
     }
-    const start=impact??{x:this.player.x,y:this.heightCamera+this.view*(CAMERA_START-.97)};
-    const ordinaryCrest=(cameraPan?.to??this.heightCamera)+this.view*(CAMERA_START-.09);
-    const crestY=Math.max(ordinaryCrest,impact?start.y+this.view*.18:-Infinity,
-      anchor.pose.y+5,(alternate?.pose.y??-Infinity)+5);
+    // Decide the permanent viewport before the flight. Neither a landing
+    // switch nor touchdown may reverse it; reserve room for both targets.
+    const cameraFrom=this.heightCamera;
+    const lastTargetY=Math.max(screenY(anchor.pose.y,landingBase,this.view),
+      alternate?screenY(alternate.pose.y,landingBase,this.view):0);
+    const cameraTo=landingBase+Math.max(0,Math.min(this.view*.16,this.view*.95-lastTargetY));
+    const start=impact??{x:this.player.x,y:cameraFrom+this.view*(CAMERA_START-.97)};
+    const ordinaryCrest=cameraTo+this.view*(CAMERA_START-.09);
+    const safeCrest=cameraTo+this.view*(CAMERA_START-.04);
+    const crestY=Math.max(Math.min(safeCrest,Math.max(ordinaryCrest,
+      impact?start.y+this.view*.18:-Infinity)),start.y+5,anchor.pose.y+5,(alternate?.pose.y??-Infinity)+5);
     const crest={x:(start.x+anchor.pose.x)/2,y:crestY};
     this.player={...this.player,...start,vy:0,ticks:0,cut:true,landed:false};
-    const homeCamera=cameraPan?.to??this.heightCamera;
-    const lastTargetY=Math.max(screenY(anchor.pose.y,homeCamera,this.view),
-      alternate?screenY(alternate.pose.y,homeCamera,this.view):0);
-    const chaseRoom=Math.max(0,Math.min(this.view*.16,this.view*.95-lastTargetY));
     this.flight={start,crest,target:anchor,alternate,tick:0,
-      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,homeCamera,chaseRoom,cameraPan};
+      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,cameraFrom,cameraTo};
     this.stock--;
     this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.extraLives};
     if(impact)this.rescue.cause=cause;
@@ -1182,19 +1213,20 @@ export class Run {
     f.tick++;
     const prior=this.player;
     let x:number,y:number;
-    let baseCamera=f.homeCamera;
     if(f.tick<=RESCUE_RISE){
       const t=f.tick/RESCUE_RISE;
       const rise=1-(1-t)*(1-t);
+      const smooth=.55*rise+.45*t*t*(3-2*t); // visible chase early, then ease to rest
+      const travel=f.cameraTo-f.cameraFrom;
       x=f.start.x+(f.crest.x-f.start.x)*rise;
-      if(f.cameraPan){
-        const {from,to}=f.cameraPan,travel=to-from;
-        const smooth=t*t*(3-2*t);
-        baseCamera=from+travel*smooth;
-        // Interpolate within the moving screen as well as in world space,
-        // so Santa cannot outrun the camera during the recovery.
-        y=f.start.y+(f.crest.y-f.start.y-travel)*rise+travel*smooth;
-      }else y=f.start.y+(f.crest.y-f.start.y)*rise;
+      this.heightCamera=f.cameraFrom+travel*smooth;
+      // Draw the arc inside the moving viewport rather than letting Santa
+      // outrun the background during a recovery to an offscreen anchor.
+      const climb=f.crest.y-f.start.y;
+      const carried=Math.min(travel,climb);
+      // A strike near the top still rises immediately even if camera travel
+      // exceeds the few safe pixels remaining above the impact position.
+      y=f.start.y+(climb-carried)*rise+carried*smooth;
     }else{
       if(held&&!f.wasHeld&&f.alternate&&f.tick<RESCUE_LENGTH-10){
         // One fresh tap on descent lifts/brakes the drop and retargets
@@ -1211,20 +1243,11 @@ export class Run {
     }
     f.wasHeld=held;
     this.player={...prior,x,y,direction:x===prior.x?prior.direction:x>prior.x?1:-1,vy:(y-prior.y)*60};
-    // Chase the initial rise instead of waiting for Santa to enter the top
-    // half. The limited travel keeps both targets visible and settles back
-    // to the landing frame without culling or melting extra platforms.
-    const yInBase=screenY(y,baseCamera,this.view);
-    const fromY=screenY(f.start.y,f.cameraPan?.from??f.homeCamera,this.view);
-    const unit=(t:number)=>Math.max(0,Math.min(1,t));
-    const ease=(t:number)=>t*t*(3-2*t);
-    const riseTravel=unit((fromY-yInBase)/(this.view*.48));
-    const upper=unit((.43-yInBase/this.view)/.34);
-    const descent=unit((f.tick-RESCUE_RISE)/RESCUE_DESCENT);
-    this.heightCamera=baseCamera+f.chaseRoom*ease(Math.max(riseTravel,upper))*(1-ease(descent));
     if(f.tick>=RESCUE_LENGTH){
-      this.heightCamera=f.homeCamera;
-      if(f.cameraPan)this.pruneBelowView();
+      // Commit one real visibility transition, rather than treating the
+      // scripted flight like repeated world steps or resurrecting footing.
+      this.pruneBelowView();
+      this.resetLookback();
       this.player={...f.target.pose};
       this.armFragileFooting(f.target.platform);
       this.settleRescueCamera=true;

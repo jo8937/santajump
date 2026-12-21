@@ -30,8 +30,12 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     s.lifeAward.spend=(...a)=>{window.spentAt=s.time.now;return spend(...a);};
     s.burstRescue=(...a)=>{window.burstAt=s.time.now;return burst(...a);};
     const tick=r.tick.bind(r);
+    window.rescueCameraTrace=[];
     r.tick=held=>{
+      const flying=Boolean(r.rescueFlight);
       tick(held);
+      if(flying||r.rescue)window.rescueCameraTrace.push({camera:r.heightCamera,phase:r.rescueFlight?.phase??'landed',
+        feet:s.screenY(r.player.y),view:s.heightPx});
       if (r.rescueLanding) {
         window.rescueLanding={...r.rescueLanding,bgm:s.soundBgm.isPlaying,stock:r.extraLives,over:r.over};
         // Freeze each observed landing while the browser checks the HUD.
@@ -72,6 +76,16 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
   }
   await expect.poll(scene).toMatchObject({landing:{platformId:expected},hint:'Safe landing',gifts:10,count:3,bgm:true});
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
+  const cameraTrace=await page.evaluate(()=>window.rescueCameraTrace);
+  expect(cameraTrace).toHaveLength(85);
+  const first=cameraTrace[0],landedFrame=cameraTrace.at(-1);
+  expect(cameraTrace[5].camera).toBeGreaterThan(first.camera);
+  expect(landedFrame.camera).toBeGreaterThan(first.camera);
+  expect(landedFrame.phase).toBe('landed');
+  expect(landedFrame.feet).toBeGreaterThanOrEqual(0);
+  expect(landedFrame.feet).toBeLessThan(landedFrame.view);
+  expect(cameraTrace.every(({camera},i)=>i===0||camera>=cameraTrace[i-1].camera)).toBe(true);
+  expect(cameraTrace.filter(({phase})=>phase==='descent').every(({camera})=>camera===landedFrame.camera)).toBe(true);
   const landed=await scene();
   await page.evaluate(()=>window.rescueGame.scene.resume('EndlessScene'));
   await expect.poll(async()=>(await scene()).f).toBeGreaterThan(landed.landing.frame+2);

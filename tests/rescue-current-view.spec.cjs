@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('fall rescue follows the jump without a snap and returns to the on-screen landing',async({page,isMobile},info)=>{
+test('fall rescue follows the jump monotonically and holds the settled landing frame',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -39,7 +39,7 @@ test('fall rescue follows the jump without a snap and returns to the on-screen l
   });
   expect(proof.max).toBeGreaterThan(proof.before);
   expect(proof.after).toBe(proof.before);
-  expect(proof.early-proof.before).toBeGreaterThan(proof.height*.012);
+  expect(proof.early-proof.before).toBeGreaterThan(proof.height*.005);
   expect(proof.earlyY).toBeGreaterThan(proof.height*.5);
   expect(proof.during).toBeGreaterThan(proof.before);
   expect(proof.during-proof.before).toBeLessThan(proof.height*.17);
@@ -52,14 +52,18 @@ test('fall rescue follows the jump without a snap and returns to the on-screen l
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('current-screen-star-rescue.png'),scale:'css'});
   const landing=await page.evaluate(()=>{
     const s=window.viewportRescueGame.scene.getScene('EndlessScene'),r=s.run;
-    let last=r.heightCamera,jolt=0;
+    let last=r.heightCamera,jolt=0,backward=false,settled;
     for(let i=0;r.rescueFlight&&i<100;i++){
       s.accumulator=0;s.update(s.time.now,17);
+      backward ||= r.heightCamera<last-.000001;
+      if(r.rescueFlight?.phase==='descent'&&settled===undefined)settled=r.heightCamera;
       jolt=Math.max(jolt,Math.abs(r.heightCamera-last));last=r.heightCamera;
     }
-    return {camera:r.heightCamera,target:r.rescueLanding?.platformId,jolt};
+    return {camera:r.heightCamera,target:r.rescueLanding?.platformId,jolt,backward,settled};
   });
-  expect(landing.camera).toBe(proof.before);
+  expect(landing.camera).toBeGreaterThan(proof.before);
+  expect(landing.camera).toBe(landing.settled);
+  expect(landing.backward).toBe(false);
   expect(landing.target).toBe(proof.chosen);
   expect(landing.jolt).toBeLessThan(proof.height*.052);
 });

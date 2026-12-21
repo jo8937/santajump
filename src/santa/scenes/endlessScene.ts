@@ -609,7 +609,7 @@ export class EndlessScene extends Phaser.Scene {
     const visible = this.run.platforms.concat(this.run.specials).filter(p => (!summit||p.y<summit.y)&&this.screenY(p.y)>-20&&this.screenY(p.y)<this.heightPx);
     this.gimmickGraphic.clear();
     this.paintNewMeltBreaks(visible);
-    let usedSpikes=0;
+    let usedSpikes=0,usedMarks=0;
     const glyph = {moving:'↔', crumble:'⌁', ice:'◇', boost:'↑', 'moving-ice':'↔ ◇',
       'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'','long-shelf':'','wall-shelf':'','walker-ledge':''};
     visible.forEach((p, i) => {
@@ -647,14 +647,17 @@ export class EndlessScene extends Phaser.Scene {
         img.setAlpha(img.alpha*(worn?.53:.82));
         this.paintMeltedEdge(p.id,p.x,y+img.displayHeight,p.width,worn,now);
       }
-      const mark = this.marks[i] || (this.marks[i] = this.add.text(0,0,'', {
-        fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#081052'
-      }).setOrigin(.5,0).setDepth(1));
-      const badge = p.kind ? glyph[p.kind] : '';
-      mark.setPosition(p.x+p.width/2,y-2).setText(badge).setVisible(Boolean(badge));
+      const badge=p.kind?glyph[p.kind]:'';
+      if(badge){
+        const mark=this.marks[usedMarks]??(this.marks[usedMarks]=this.add.text(0,0,'',{
+          fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#081052'
+        }).setOrigin(.5,0).setDepth(1));
+        usedMarks++;
+        mark.setPosition(p.x+p.width/2,y-2).setText(badge).setVisible(true);
+      }
     });
     this.platforms.slice(visible.length).forEach(img=>img.setVisible(false));
-    this.marks.slice(visible.length).forEach(mark=>mark.setVisible(false));
+    this.marks.slice(usedMarks).forEach(mark=>mark.setVisible(false));
     this.spikeTiles.slice(usedSpikes).forEach(spike=>spike.setVisible(false));
     const parcel=this.run.fallingGift.parcel;
     const gifts: Gift[] = [...this.run.giftItems,...this.run.giftFever.drops];
