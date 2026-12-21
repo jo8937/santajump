@@ -4,6 +4,7 @@ import {StageStamp} from './stageStamp';
 import {EndlessPauseMenu} from './endlessPauseMenu';
 import {blinkState, Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {BoostPresentation} from './boostPresentation';
+import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, saveBest, Score} from '../endless/records';
 
@@ -48,6 +49,7 @@ export class EndlessScene extends Phaser.Scene {
   private gimmickGraphic: Phaser.GameObjects.Graphics;
   private spikeTiles: Phaser.GameObjects.Image[] = [];
   private boostPresentation: BoostPresentation;
+  private lifeAward: LifeAwardPresentation;
   private stageId = '';
   private giftTrail: Phaser.GameObjects.Image[] = [];
   private endingAt: number | undefined;
@@ -87,6 +89,7 @@ export class EndlessScene extends Phaser.Scene {
     this.soundJump = this.sound.add('jump');
     this.soundGift = this.sound.add('gift-chime');
     this.soundBgm = this.sound.add('bgm', {loop: true, volume: .35});
+    this.lifeAward=new LifeAwardPresentation(this,this.reduceMotion);
     const portraitX = this.widthPx - 43;
     this.portrait = this.add.image(portraitX, 40, 'icon', 0).setDisplaySize(72, 72).setDepth(9);
     this.addLifeGauge(portraitX);
@@ -104,6 +107,7 @@ export class EndlessScene extends Phaser.Scene {
         this.pendingJump = false;
         this.soundJump.stop();
         this.soundGift.stop();
+        this.lifeAward.silence();
         if (this.soundBgm.isPlaying) this.soundBgm.pause();
         this.scene.pause();
       },
@@ -128,6 +132,7 @@ export class EndlessScene extends Phaser.Scene {
       this.updateSoundButton();
       this.soundJump.stop();
       this.soundGift.stop();
+      this.lifeAward.silence();
       this.unlockAudio();
     };
     const same = document.getElementById('retry-run') as HTMLAnchorElement;
@@ -163,6 +168,7 @@ export class EndlessScene extends Phaser.Scene {
       this.soundBgm.destroy();
       this.soundJump.destroy();
       this.soundGift.destroy();
+      this.lifeAward.destroy();
     });
     this.label = this.add.text(this.widthPx/2, 7, '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '23px', fontStyle: 'bold', color: '#fefefe',
@@ -195,7 +201,7 @@ export class EndlessScene extends Phaser.Scene {
     const stock = alive ? this.run.extraLives : 0;
     const overflow = stock >= this.lifeHats.length + 1;
     this.lifeHats.forEach((hat, i) => hat.setVisible(visible && (!overflow || i===0))
-      .setAlpha(i<stock ? 1 : .28)
+      .setAlpha(i<stock ? 1 : .09)
       .setX(this.portrait.x+(overflow ? -15 : (i-1)*21)));
     this.lifeCount.setVisible(visible && overflow).setText(overflow ? '+'+stock : '');
     this.progressGift.setVisible(visible);
@@ -211,6 +217,10 @@ export class EndlessScene extends Phaser.Scene {
       const filled=active?Math.min(width,width*this.run.gifts/goal):width;
       if (filled>1) bars.fillStyle(0xffd983,.96).fillRoundedRect(x,y,filled,4,2);
     }
+  }
+
+  private lifeEffectX(displayedStock:number) {
+    return this.portrait.x+(displayedStock>=4 ? -15 : (Math.max(0,displayedStock-1)-1)*21);
   }
 
   private paintRescue() {
@@ -274,7 +284,7 @@ export class EndlessScene extends Phaser.Scene {
       if (restart) {
         this.soundBgm.stop();
         for (const effect of this.children.list.slice()) {
-          if (effect.name === 'gift-sparkle' || effect.name === 'rescue-star' || effect.name === 'spike-impact') {
+          if (effect.name === 'gift-sparkle' || effect.name === 'rescue-star' || effect.name === 'spike-impact' || effect.name === 'wall-skill-spark') {
             this.tweens.killTweensOf(effect);
             effect.destroy();
           }
@@ -318,9 +328,9 @@ export class EndlessScene extends Phaser.Scene {
     }
   }
 
-  private showGiftPickup(gift: Gift) {
+  private showGiftPickup(gift: Gift, chime=true) {
     const volume = VOLUME[this.audioMode].gift;
-    if (volume) this.soundGift.play({volume});
+    if (volume && chime) this.soundGift.play({volume});
     const count = this.reduceMotion ? 1 : 5;
     for (let i = 0; i < count; i++) {
       const angle = -Math.PI * .5 + i * 2 * Math.PI / count;
@@ -362,18 +372,29 @@ export class EndlessScene extends Phaser.Scene {
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
       const current = this.run.player;
+      const previousLives = this.run.extraLives;
       this.run.tick(held || this.pendingJump);
       if (this.run.boostLaunch) this.boostPresentation.start(this.time.now);
       if (this.run.spikeHit) this.flashSpike(this.run.spikeHit.x,this.run.spikeHit.y);
+      const wallJump=this.run.wallJump, wallCue=this.run.wallContact;
+      if(wallJump) this.flashWall(wallJump,true);
+      else if(wallCue) this.flashWall(wallCue,false);
       this.pendingJump = false;
       if (this.run.rescue) {
         this.boostPresentation.reset();
-        this.burstRescue(this.run.rescue.x,this.run.rescue.y);
+        const run=this.run, {x,y,remainingLives}=run.rescue!;
+        this.lifeAward.spend(this.lifeEffectX(remainingLives+1),89);
+        // Let the HUD register the spent charge first. The simulation never waits.
+        this.time.delayedCall(this.reduceMotion?65:115,()=>{
+          if(this.run===run&&!run.over&&this.endingAt===undefined) this.burstRescue(x,y);
+        });
       }
       if (this.run.rescueLanding) this.rescueNoticeUntil = this.time.now + 720;
       const jump = VOLUME[this.audioMode].jump;
       if (jump && !this.run.rescue && current.landed && this.run.player.ticks === 1 && this.run.player.vy > 0) this.soundJump.play({volume: jump});
-      for (const gift of this.run.giftPickups) this.showGiftPickup(gift);
+      const award=this.run.extraLives>previousLives;
+      if (award) this.lifeAward.play(this.lifeEffectX(this.run.extraLives),89,VOLUME[this.audioMode].gift);
+      for (const gift of this.run.giftPickups) this.showGiftPickup(gift,!award);
       if (reachedHomeStar(this.run.highest)) { this.startHomeStar(_time); return; }
       if (this.run.over) {
         this.paint(delta);
@@ -459,6 +480,22 @@ export class EndlessScene extends Phaser.Scene {
     this.stats.setText('Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
   }
 
+  private flashWall(event:{x:number;y:number;side:'left'|'right'}, leap:boolean) {
+    const direction=event.side==='left'?1:-1;
+    const x=Math.max(9,Math.min(this.widthPx-9,event.x+direction*4));
+    const y=this.screenY(event.y)-21;
+    if(y<0||y>this.heightPx) return;
+    const count=this.reduceMotion?1:leap?4:2;
+    for(let i=0;i<count;i++){
+      const spark=this.add.image(x+direction*i*3,y+i*4,'gift-spark').setDepth(4)
+        .setTint(leap?0x9bedff:0xcceeff).setDisplaySize(leap?19-i*2:12,leap?19-i*2:12);
+      spark.name='wall-skill-spark';
+      this.tweens.add({targets:spark,x:spark.x+(this.reduceMotion?0:direction*(9+i*4)),
+        y:spark.y+(this.reduceMotion?0:leap?12:-7),alpha:0,duration:leap?255:160,
+        onComplete:()=>spark.destroy()});
+    }
+  }
+
   private flashSpike(x:number,y:number) {
     const impact=this.add.image(x,this.screenY(y)-10,'gift-spark').setDepth(5).setTint(0xffa49d);
     impact.name='spike-impact';
@@ -522,6 +559,7 @@ export class EndlessScene extends Phaser.Scene {
 
   private startHomeStar(time: number) {
     this.endingAt=time;
+    this.lifeAward.reset();
     this.boostPresentation.reset();
     this.gimmickGraphic.clear();
     this.spikeTiles.forEach(spike=>spike.setVisible(false));
@@ -577,6 +615,7 @@ export class EndlessScene extends Phaser.Scene {
     this.soundBgm.stop();
     this.soundJump.stop();
     this.boostPresentation.reset();
+    this.lifeAward.reset();
     this.resultAt = this.time.now;
     this.pendingJump = false;
     this.stageStamp.hide();
@@ -682,6 +721,7 @@ export class EndlessScene extends Phaser.Scene {
     url.searchParams.set('seed', String(seed));
     history.replaceState(history.state, '', url);
     this.run = new Run(seed, this.heightPx);
+    this.lifeAward.reset();
     this.boostPresentation.reset();
     this.sceneryHeight = this.sceneryCamera = this.accumulator = 0;
     this.stageId = '';

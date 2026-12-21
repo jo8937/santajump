@@ -1,4 +1,5 @@
 import {DEEP_SPACE_METERS, ZONE_SPAN_METERS} from './altitude.ts';
+import {WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
 
 export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
@@ -7,6 +8,7 @@ export const METEOR_WARNING_FRAMES = 68;
 
 export type MeteorNotice = { platformId:number; started:number; impact:number; fromLeft:boolean };
 export type MeteorImpact = { frame:number; x:number; y:number };
+export type WallEffect = { frame:number; x:number; y:number; side:WallSide };
 export type Rescue = {frame:number; platformId:number; x:number; y:number; remainingLives:number};
 export type RescueFlight = {phase:'rise'|'descent'; targetId:number; alternateId?:number; progress:number};
 
@@ -307,6 +309,9 @@ export class Run {
   public floor = 0;
   public meteor: MeteorNotice | undefined;
   public meteorImpact: MeteorImpact | undefined;
+  public wallContact: WallEffect|undefined;
+  public wallJump: WallEffect|undefined;
+  private wallBoost=new WallBoost();
   public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
   public spikeHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public rescue: Rescue | undefined;
@@ -474,6 +479,7 @@ export class Run {
       descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held};
     this.stock--;
     this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.stock};
+    this.wallBoost.reset(held);
     this.pruneBelowView();
     return true;
   }
@@ -516,6 +522,8 @@ export class Run {
     this.giftPickups.length = 0;
     this.rescue=undefined;
     this.spikeHit=undefined;
+    this.wallContact=undefined;
+    this.wallJump=undefined;
     this.boostLaunch=undefined;
     this.rescueLanding=undefined;
     if (this.over) return;
@@ -549,6 +557,19 @@ export class Run {
     this.player=step(this.player,held,this.platforms.concat(active));
     if(launching&&this.player.vy>0&&!this.player.landed){
       this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
+    }
+    const bounced=!lift.landed&&!this.player.landed&&lift.direction!==this.player.direction;
+    const wall=this.wallBoost.update({
+      frame:this.frames,peak:Math.max(this.highest,this.player.y),held,
+      airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
+      contact:bounced?(this.player.direction===1?'left':'right'):undefined,
+    });
+    if(wall.armed){
+      this.wallContact={frame:this.frames,x:wall.armed==='left'?LOW_X:HIGH_X,y:this.player.y,side:wall.armed};
+    }
+    if(wall.launch){
+      this.player={...this.player,vy:wallBoostVelocity(this.player.vy),cut:true};
+      this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch};
     }
     if(this.player.landed){
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));

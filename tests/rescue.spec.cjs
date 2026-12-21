@@ -19,13 +19,16 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     const support=run.platforms.find(p=>p.y===run.player.y && run.player.x>p.x-15 && run.player.x<p.x+p.width+15);
     return {text:s.nextLifeText.text,count:s.lifeHats.filter(h=>h.visible&&h.alpha===1).length,gifts:run.gifts,bgm:s.soundBgm.isPlaying,
       flight:run.rescueFlight,landing:window.rescueLanding,f:run.frames,hint:s.rescueHint.visible?s.rescueHint.text:'',lastSupport:support?.id,
-      sparks:s.children.list.filter(o=>o.name==='rescue-star').length, y:s.santa.y, height:s.heightPx};
+      awardStars:s.children.list.filter(o=>o.name==='life-award-star').length, sparks:s.children.list.filter(o=>o.name==='rescue-star').length, spentAt:window.spentAt, burstAt:window.burstAt, y:s.santa.y, height:s.heightPx};
   });
   await page.evaluate(()=>{
     const s=window.rescueGame.scene.getScene('EndlessScene');
     const r=s.run;
     r.gifts=9;
     r.giftItems=[{id:9821,x:r.player.x,y:r.player.y+28}];
+    const spend=s.lifeAward.spend.bind(s.lifeAward),burst=s.burstRescue.bind(s);
+    s.lifeAward.spend=(...a)=>{window.spentAt=s.time.now;return spend(...a);};
+    s.burstRescue=(...a)=>{window.burstAt=s.time.now;return burst(...a);};
     const tick=r.tick.bind(r);
     r.tick=held=>{
       tick(held);
@@ -36,6 +39,7 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
   expect(await scene()).toMatchObject({text:'9/10  →  +1',gifts:9,count:1});
   await (isMobile?canvas.tap({position:{x:130,y:350}}):page.keyboard.press('Space'));
   await expect.poll(scene).toMatchObject({text:'10/20  →  +1',gifts:10,count:2,bgm:true});
+  await expect.poll(async()=>(await scene()).awardStars).toBeGreaterThan(1);
   const fall=(first)=>page.evaluate(first=>{
     const s=window.rescueGame.scene.getScene('EndlessScene');
     const r=s.run;
@@ -48,7 +52,9 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
   },first);
   await fall(true);
   await expect.poll(scene,{intervals:[20,40,80]}).toMatchObject({flight:{phase:'rise'},count:1,gifts:10,bgm:true});
-  expect((await scene()).sparks).toBeGreaterThan(3);
+  await expect.poll(async()=>(await scene()).sparks).toBeGreaterThan(3);
+  const sequence=await scene();
+  expect(sequence.burstAt-sequence.spentAt).toBeGreaterThanOrEqual(90);
   await page.locator('.shell').screenshot({path:info.outputPath('star-rescue-rise.png'),scale:'css'});
   await expect.poll(async()=>((await scene()).y/(await scene()).height),{intervals:[25,35,60]}).toBeLessThan(.26);
   await expect.poll(scene,{intervals:[25,45,70]}).toMatchObject({flight:{phase:'descent'}});
