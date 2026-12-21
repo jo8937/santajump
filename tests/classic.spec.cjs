@@ -185,12 +185,14 @@ test('accelerated browser ascent keeps the live scene display list bounded', asy
   const seed = 777;
   await page.goto('/?mode=endless&seed=' + seed);
   await expect.poll(() => page.evaluate(() => Boolean(window.classicTestGame?.scene.getScene('EndlessScene')?.santa))).toBe(true);
-  const {planNext, seedRandom, startingMotion} = await import('../src/santa/endless/ascent.ts');
+  const {planNext, seedRandom, startingMotion, startingPlatform} = await import('../src/santa/endless/ascent.ts');
   const random = seedRandom(seed);
   let current = startingMotion();
+  let base = startingPlatform;
   const holds = Array.from({length:2000}, (_, index) => {
-    const next = planNext(current,index+1,random);
+    const next = planNext(current,index+1,random,base);
     current = next.landed;
+    base = next.platform;
     return next.releaseAfter;
   });
   const result = await page.evaluate(async ({holds, seed}) => {
@@ -213,4 +215,56 @@ test('accelerated browser ascent keeps the live scene display list bounded', asy
   expect(result.maxWorld).toBeLessThan(65);
   expect(errors).toEqual([]);
   console.log('accelerated browser counters:', result);
+});
+
+test('live gift feedback sparks once and respects quiet and mute', async ({page}, info) => {
+  await observeGame(page);
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/?mode=endless&seed=42');
+  const button = page.getByRole('button',{name:/^Sound:/});
+  await expect(button).toHaveText('Sound: On');
+  const canvas = page.locator('canvas');
+  await canvas.click({position:{x:80,y:250}});
+  await expect.poll(() => page.evaluate(() => {
+    const scene = window.classicTestGame.scene.getScene('EndlessScene');
+    return scene.started && scene.run.highest > 0 && scene.soundBgm.isPlaying;
+  })).toBe(true);
+  await button.click();
+  await expect(button).toHaveText('Sound: Quiet');
+  await expect.poll(() => page.evaluate(() => window.classicTestGame.scene.getScene('EndlessScene').soundBgm.isPlaying)).toBe(false);
+  const fixture = () => page.evaluate(() => {
+    const scene = window.classicTestGame.scene.getScene('EndlessScene');
+    const run = scene.run;
+    run.heightCamera = 0;
+    run.player = {x:205,y:70,vy:0,landed:true,ticks:0,cut:false,direction:1};
+    run.platforms = [{id:0,x:65,y:70,width:245}];
+    run.specials = [];
+    run.giftItems = [{id:77000,x:205,y:98}];
+    if (!window.giftAudioCalls) {
+      window.giftAudioCalls = [];
+      const play = scene.soundGift.play.bind(scene.soundGift);
+      scene.soundGift.play = config => {window.giftAudioCalls.push(config.volume); return play(config);};
+    }
+    return run.gifts + 1;
+  });
+  const count = () => page.evaluate(() => window.classicTestGame.scene.getScene('EndlessScene').run.gifts);
+  const next = await fixture();
+  await expect.poll(count).toBe(next);
+  const sparks = () => page.evaluate(() =>
+    window.classicTestGame.scene.getScene('EndlessScene').children.list.filter(c=>c.name==='gift-sparkle').length);
+  await expect.poll(sparks,{intervals:[30,60]}).toBe(5);
+  await page.evaluate(() => window.classicTestGame.scene.getScene('EndlessScene').tweens.pauseAll());
+  await canvas.screenshot({path:info.outputPath('gift-sparkle.png'),scale:'css'});
+  await page.evaluate(() => window.classicTestGame.scene.getScene('EndlessScene').tweens.resumeAll());
+  await expect.poll(sparks).toBe(0);
+  expect(await page.evaluate(() => window.giftAudioCalls)).toEqual([.08]);
+  await button.click();
+  await expect(button).toHaveText('Sound: Muted');
+  const mutedNext = await fixture();
+  await expect.poll(count).toBe(mutedNext);
+  expect(await page.evaluate(() => window.giftAudioCalls)).toEqual([.08]);
+  await page.reload();
+  await expect(button).toHaveText('Sound: Muted');
+  expect(errors).toEqual([]);
 });

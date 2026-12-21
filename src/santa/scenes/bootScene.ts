@@ -48,6 +48,10 @@ export class BootScene extends Phaser.Scene {
     this.load.pack("preload", "./assets/pack.json", "preload");
     this.load.audio('bgm', ['./assets/bgm.mp3']);
     this.load.audio('jump', ['./assets/jump.mp3']);
+    if (new URLSearchParams(location.search).get('mode') === 'endless') {
+      this.load.audio('gift-chime', ['./assets/gift-chime.wav']);
+      this.load.image('gift-spark', './assets/external/star.png');
+    }
 
     // setTimeout(function(f){
     //   return () => {

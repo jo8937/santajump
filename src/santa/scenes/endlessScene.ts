@@ -1,4 +1,5 @@
-import {Run, STEP_MS} from '../endless/ascent';
+import {Gift, Run, screenY, STEP_MS} from '../endless/ascent';
+import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, saveBest, Score} from '../endless/records';
 
 export class EndlessScene extends Phaser.Scene {
@@ -12,8 +13,14 @@ export class EndlessScene extends Phaser.Scene {
   private label: Phaser.GameObjects.Text;
   private soundJump: Phaser.Sound.BaseSound;
   private soundBgm: Phaser.Sound.BaseSound;
+  private soundGift: Phaser.Sound.BaseSound;
+  private audioMode: AudioMode;
+  private audioButton: HTMLButtonElement;
+  private audioUnlocked = false;
+  private reduceMotion = false;
   private accumulator = 0;
   private started = false;
+  private pendingJump = false;
   private seed: number;
   private widthPx: number;
   private heightPx: number;
@@ -39,15 +46,40 @@ export class EndlessScene extends Phaser.Scene {
     }
     this.space = this.input.keyboard.addKey(Phaser.Input.Keyboard.KeyCodes.SPACE);
     this.soundJump = this.sound.add('jump');
+    this.soundGift = this.sound.add('gift-chime');
     this.soundBgm = this.sound.add('bgm', {loop: true, volume: .35});
-    const startBgm = () => { if (!this.soundBgm.isPlaying) this.soundBgm.play(); };
-    this.input.on('pointerdown', startBgm);
-    this.input.keyboard.on('keydown-SPACE', startBgm);
+    this.audioButton = document.getElementById('endless-audio') as HTMLButtonElement;
+    this.audioButton.hidden = false;
+    this.audioMode = readAudioMode(() => window.localStorage);
+    this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.updateSoundButton();
+    const startBgm = () => {
+      this.audioUnlocked = true;
+      const context = (this.sound as Phaser.Sound.WebAudioSoundManager).context;
+      if (context?.state === 'suspended') void context.resume().catch(() => {});
+      this.applyAudioMode();
+    };
+    const startInput = () => { this.pendingJump = true; startBgm(); };
+    const keyboardStart = () => { if (document.activeElement !== this.audioButton) startInput(); };
+    const changeSound = () => {
+      this.audioMode = nextAudioMode(this.audioMode);
+      saveAudioMode(() => window.localStorage, this.audioMode);
+      this.updateSoundButton();
+      this.soundJump.stop();
+      this.soundGift.stop();
+      this.applyAudioMode();
+    };
+    this.audioButton.addEventListener('click', changeSound);
+    this.input.on('pointerdown', startInput);
+    this.input.keyboard.on('keydown-SPACE', keyboardStart);
     this.events.once('shutdown', () => {
-      this.input.off('pointerdown', startBgm);
-      this.input.keyboard.off('keydown-SPACE', startBgm);
+      this.audioButton.removeEventListener('click', changeSound);
+      this.audioButton.hidden = true;
+      this.input.off('pointerdown', startInput);
+      this.input.keyboard.off('keydown-SPACE', keyboardStart);
       this.soundBgm.destroy();
       this.soundJump.destroy();
+      this.soundGift.destroy();
     });
     this.label = this.add.text(16, 13, '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '16px', color: '#fefefe',
@@ -57,21 +89,63 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private screenY(height: number) {
-    return this.heightPx * .8 + this.run.heightCamera - height;
+    return screenY(height, this.run.heightCamera, this.heightPx);
+  }
+
+  private updateSoundButton() {
+    const state = {on: 'On', quiet: 'Quiet', muted: 'Muted'}[this.audioMode];
+    this.audioButton.textContent = 'Sound: ' + state;
+    this.audioButton.setAttribute('aria-label', 'Sound: ' + state);
+    this.audioButton.title = 'Switch between normal, quiet (no music), and muted';
+  }
+
+  private applyAudioMode() {
+    const {bgm} = VOLUME[this.audioMode];
+    if (!bgm) {
+      this.soundBgm.stop();
+    } else if (this.audioUnlocked && !this.run.over && !this.soundBgm.isPlaying) {
+      this.soundBgm.play({volume: bgm, loop: true});
+    }
+  }
+
+  private showGiftPickup(gift: Gift) {
+    const volume = VOLUME[this.audioMode].gift;
+    if (volume) this.soundGift.play({volume});
+    const count = this.reduceMotion ? 1 : 5;
+    for (let i = 0; i < count; i++) {
+      const angle = -Math.PI * .5 + i * 2 * Math.PI / count;
+      const sparkle = this.add.image(gift.x, this.screenY(gift.y), 'gift-spark')
+        .setDepth(4).setDisplaySize(i === 0 ? 16 : 10, i === 0 ? 16 : 10);
+      sparkle.name = 'gift-sparkle';
+      this.tweens.add({
+        targets: sparkle,
+        x: sparkle.x + (this.reduceMotion ? 0 : Math.cos(angle) * 24),
+        y: sparkle.y + (this.reduceMotion ? 0 : Math.sin(angle) * 24 - 8),
+        alpha: 0,
+        duration: 320,
+        ease: 'Sine.easeOut',
+        onComplete: () => sparkle.destroy(),
+      });
+    }
   }
 
   update(_time: number, delta: number) {
     if (this.run.over) return;
+    const held = this.input.activePointer.isDown
+      || (this.space.isDown && document.activeElement !== this.audioButton);
     if (!this.started) {
-      if (!(this.space.isDown || this.input.activePointer.isDown)) return;
+      if (!held && !this.pendingJump) return;
       this.started = true;
     }
     this.accumulator += Math.min(delta, STEP_MS * 5);
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
       const current = this.run.player;
-      this.run.tick(this.space.isDown || this.input.activePointer.isDown);
-      if (current.landed && this.run.player.ticks === 1 && this.run.player.vy > 0) this.soundJump.play();
+      this.run.tick(held || this.pendingJump);
+      this.pendingJump = false;
+      const jump = VOLUME[this.audioMode].jump;
+      if (jump && current.landed && this.run.player.ticks === 1 && this.run.player.vy > 0) this.soundJump.play({volume: jump});
+      for (const gift of this.run.giftPickups) this.showGiftPickup(gift);
       if (this.run.over) {
         this.showResult();
         break;
@@ -84,7 +158,7 @@ export class EndlessScene extends Phaser.Scene {
     const {player} = this.run;
     this.santa.setPosition(player.x, this.screenY(player.y));
     this.santa.anims.play(player.direction > 0 ? 'endless-right' : 'endless-left', true);
-    const visible = this.run.platforms.concat(this.run.specials).filter(p => this.screenY(p.y) > -30 && this.screenY(p.y) < this.heightPx + 25);
+    const visible = this.run.platforms.concat(this.run.specials).filter(p => this.screenY(p.y) > -20 && this.screenY(p.y) < this.heightPx);
     visible.forEach((p, i) => {
       const img = this.platforms[i] || (this.platforms[i] = this.add.image(0, 0, 'panel').setOrigin(0, 0));
       img.setPosition(p.x, this.screenY(p.y)).setDisplaySize(p.width, 20).setVisible(true).clearTint().setAlpha(1);
