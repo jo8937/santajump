@@ -16,6 +16,7 @@ test('eight seeded waves run for 8.5s once, with forty unique drops and bounded 
   for(let i=0;i<50;i++)a.tick(frame(i,peak-1));
   assert.equal(a.startedAt,undefined);
   const all=new Set;
+  const previous=new Map;
   for(let i=50;i<=50+GIFT_FEVER_FRAMES;i++){
     const near=frame(i,peak,{x:200,y:peak-100,direction:1});
     a.tick(near);
@@ -25,6 +26,9 @@ test('eight seeded waves run for 8.5s once, with forty unique drops and bounded 
     for(const d of a.drops){
       assert.ok(d.id<=GIFT_FEVER_ID_BASE);
       assert.ok(d.x>=20&&d.x<=380);
+      if(!all.has(d.id))assert.ok(d.y>=near.top+16,'new gift is entirely above the top edge');
+      if(previous.has(d.id))assert.ok(d.y<previous.get(d.id),'existing gift descends without jumping to Santa');
+      previous.set(d.id,d.y);
       all.add(d.id);
     }
   }
@@ -44,10 +48,16 @@ test('a falling fever drop is collected through the visible gameplay footprint a
   for(let f=0;f<=21;f++)fever.tick(frame(f));
   const drop=fever.drops[2];
   assert.ok(drop);
-  const caught=fever.tick(frame(22,peak,{x:drop.x,y:drop.y-28,direction:1}));
+  const top=frame(22).top;
+  assert.ok(drop.y>=top+16);
+  const offscreen=fever.tick(frame(22,peak,{x:drop.x,y:drop.y-28,direction:1}));
+  assert.ok(offscreen.every(g=>g.id!==drop.id),'fully hidden gift cannot be caught');
+  let f=23;
+  while(drop.y>top-30)fever.tick(frame(f++));
+  const caught=fever.tick(frame(f++,peak,{x:drop.x,y:drop.y-28,direction:1}));
   assert.ok(caught.some(g=>g.id===drop.id));
   assert.ok(fever.drops.every(g=>g.id!==drop.id));
-  for(let f=23;f<100;f++){
+  for(;f<100;f++){
     const next=fever.tick(frame(f,peak,{x:drop.x,y:drop.y-28,direction:1}));
     assert.ok(next.every(g=>g.id!==drop.id));
   }

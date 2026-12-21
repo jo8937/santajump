@@ -9,6 +9,7 @@ const ROUNDS=8;
 const SPACING=52;
 const FIRST_WAVE=21;
 const PARCEL_RADIUS=12.5;
+const ENTRY_GAP=16;
 
 export type FeverDrop={id:number;x:number;y:number};
 type Drop=FeverDrop&{expires:number;speed:number};
@@ -68,12 +69,14 @@ export class GiftFever {
       const ahead=i.player.x+i.player.direction*(32+10*this.random());
       const bounce=ahead<24?48-ahead:ahead>376?752-ahead:ahead;
       const center=clamp(bounce+(this.random()-.5)*17,103,297);
-      const yOffsets=this.wave%2===0?[98,148,68,118,205]:[181,107,62,146,101];
+      const stagger=this.wave%2===0?[7,16,0,10,21]:[18,10,2,13,5];
       for(let k=0;k<5&&this.parcels.length<GIFT_FEVER_MAX_ACTIVE&&this.emitted<GIFT_FEVER_MAX_DROPS;k++){
         const x=clamp(center+(k-2)*42+(this.random()-.5)*10,20,380);
-        const y=clamp(i.player.y+yOffsets[k]+this.random()*23,i.bottom+26,i.top-14);
+        // Every parcel starts fully outside the current viewport. Its position
+        // then stays in world space while the active camera and Santa move.
+        const y=i.top+ENTRY_GAP+stagger[k]+this.random()*5;
         this.parcels.push({id:GIFT_FEVER_ID_BASE-this.emitted++,x,y,
-          speed:1.52+this.random()*1.23,expires:i.frame+156});
+          speed:3.35+this.random()*1.4,expires:i.frame+198});
       }
     }
     return caught;
