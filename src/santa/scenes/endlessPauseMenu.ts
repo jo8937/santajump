@@ -1,4 +1,5 @@
 type PauseActions = {
+  skills: () => {title:string;help:string}[];
   canPause: () => boolean;
   onPause: () => void;
   onContinue: () => void;
@@ -8,6 +9,10 @@ type PauseActions = {
 /** A DOM-only controller; the scene owns game time, audio and restart state. */
 export class EndlessPauseMenu {
   private readonly opener = document.querySelector<HTMLButtonElement>('#pause-open')!;
+  private readonly skillOpener = document.querySelector<HTMLButtonElement>('#skill-pause-open')!;
+  private readonly skillSection = document.querySelector<HTMLElement>('#pause-skills')!;
+  private readonly skillList = document.querySelector<HTMLElement>('#pause-skill-list')!;
+  private invoker:HTMLButtonElement;
   private readonly dialog = document.querySelector<HTMLDialogElement>('#pause-dialog')!;
   private readonly continueButton = document.querySelector<HTMLButtonElement>('#pause-continue')!;
   private readonly restartButton = document.querySelector<HTMLButtonElement>('#pause-restart')!;
@@ -15,7 +20,10 @@ export class EndlessPauseMenu {
   constructor(private readonly actions: PauseActions) {
     document.getElementById('mode-back')!.hidden = true;
     this.setAvailable(true);
-    this.opener.addEventListener('click', this.show);
+    this.invoker=this.opener;
+    this.opener.addEventListener('click',this.fromButton);
+    this.skillOpener.addEventListener('click',this.fromButton);
+    this.skillOpener.addEventListener('keydown',this.buttonSpace);
     this.opener.addEventListener('keydown', this.buttonSpace);
     this.dialog.addEventListener('keydown', this.buttonSpace);
     this.continueButton.addEventListener('click', this.resume);
@@ -35,7 +43,9 @@ export class EndlessPauseMenu {
 
   public destroy() {
     this.setAvailable(false);
-    this.opener.removeEventListener('click', this.show);
+    this.opener.removeEventListener('click',this.fromButton);
+    this.skillOpener.removeEventListener('click',this.fromButton);
+    this.skillOpener.removeEventListener('keydown',this.buttonSpace);
     this.opener.removeEventListener('keydown', this.buttonSpace);
     this.dialog.removeEventListener('keydown', this.buttonSpace);
     this.continueButton.removeEventListener('click', this.resume);
@@ -44,8 +54,22 @@ export class EndlessPauseMenu {
     window.removeEventListener('keydown', this.keydown);
   }
 
-  private show = () => {
+  private fromButton = (event: MouseEvent) =>
+    this.show(event.currentTarget===this.skillOpener?this.skillOpener:this.opener);
+
+  private show = (invoker=this.opener) => {
     if (this.opened || this.opener.hidden || !this.actions.canPause()) return;
+    this.invoker=invoker;
+    const skills=this.actions.skills();
+    this.skillList.replaceChildren(...skills.map(({title,help})=>{
+      const row=document.createElement('div');
+      const name=document.createElement('dt');
+      const description=document.createElement('dd');
+      name.textContent=title;description.textContent=help;
+      row.append(name,description);
+      return row;
+    }));
+    this.skillSection.hidden=!skills.length;
     this.dialog.showModal();
     this.actions.onPause();
     this.continueButton.focus({preventScroll: true});
@@ -56,7 +80,8 @@ export class EndlessPauseMenu {
     this.dialog.close();
     if (restart) this.actions.onRestart();
     else this.actions.onContinue();
-    this.opener.focus({preventScroll: true});
+    const target=!restart&&this.invoker===this.skillOpener?this.skillOpener:this.opener;
+    target.focus({preventScroll:true});
   }
 
   private resume = () => this.finish(false);

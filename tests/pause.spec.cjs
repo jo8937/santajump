@@ -68,3 +68,62 @@ test('Endless Pause freezes the run, resumes and restarts, without replacing Cla
   await expect(opener).toBeHidden();
   expect(errors).toEqual([]);
 });
+
+test('Pause and the clickable skills open one guide restricted to the current run',async({page,isMobile},info)=>{
+  if(isMobile)await page.setViewportSize({width:320,height:550});
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,writable:true,configurable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...a){super(...a);window.guideGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  const opener=page.getByRole('button',{name:'Pause',exact:true});
+  const opener2=page.getByRole('button',{name:'Pause and view unlocked skills'});
+  const dialog=page.getByRole('dialog',{name:'Paused'});
+  const guide=dialog.getByRole('region',{name:'Unlocked skills'});
+  const visibleTitles=()=>guide.locator('dt').allTextContents();
+  const snapshot=()=>page.evaluate(()=>{
+    const s=window.guideGame.scene.getScene('EndlessScene');
+    return {frames:s.run.frames,started:s.started,x:s.run.player.x,y:s.run.player.y};
+  });
+  const stage=meters=>page.evaluate(m=>{
+    const s=window.guideGame.scene.getScene('EndlessScene');
+    s.run.highest=m*10;s.paint();
+  },meters);
+
+  await expect(opener).toBeVisible();
+  await expect(opener2).toBeHidden();
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await expect(guide).toBeHidden();
+  await dialog.getByRole('button',{name:'Continue'}).click();
+
+  await stage(600);
+  const before=await snapshot();
+  if(isMobile)await opener2.tap();else await opener2.press('Space');
+  await expect(dialog).toBeVisible();
+  await expect(guide).toBeVisible();
+  expect(await visibleTitles()).toEqual(['Wall jump']);
+  await expect(guide.getByText('Tap jump just as you bounce off a wall, even while falling.')).toBeVisible();
+  expect(await snapshot()).toEqual(before);
+  await dialog.getByRole('button',{name:'Continue'}).click();
+  await expect(opener2).toBeFocused();
+
+  await stage(2800);
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  expect(await visibleTitles()).toEqual(['Wall jump','Long hold jump','Double jump','Reverse dive']);
+  await expect(guide.getByText('Hold the second jump to turn back and dive.')).toBeVisible();
+  const flow=await dialog.evaluate(el=>({width:el.clientWidth,onScreen:el.getBoundingClientRect().bottom<=innerHeight,
+    usable:el.scrollWidth<=el.clientWidth+1}));
+  expect(flow.onScreen).toBe(true);
+  expect(flow.usable).toBe(true);
+  if(isMobile)await page.screenshot({path:info.outputPath('pause-unlocked-skill-guide.png'),scale:'css'});
+  await dialog.getByRole('button',{name:'Restart'}).click();
+  await expect(dialog).toBeHidden();
+  await expect(opener2).toBeHidden();
+  await opener.click();
+  await expect(dialog).toBeVisible();
+  await expect(guide).toBeHidden();
+});
