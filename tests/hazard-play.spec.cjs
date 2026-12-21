@@ -1,0 +1,54 @@
+const {test,expect}=require('@playwright/test');
+
+test('original icicles, phase-readable blink platforms and a real fast boost render in the game',async({page,isMobile},info)=>{
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.hazardGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const state=await page.evaluate(()=>{
+    const s=window.hazardGame.scene.getScene('EndlessScene'),r=s.run;
+    window.hazardGame.scene.pause('EndlessScene');
+    r.highest=160;r.heightCamera=0;
+    r.specials=[
+      {id:-77,x:272,y:278,width:65,kind:'spike'},
+      {id:-78,x:42,y:220,width:66,kind:'blink'},
+      {id:-79,x:278,y:154,width:77,kind:'moving-blink',originX:278,travel:12},
+      {id:-80,x:79,y:95,width:77,kind:'crumble-boost'},
+    ];
+    r.giftItems=[];
+    // At this frame the blink lane is visible only as a ghost.
+    r.frames=(170-78*37%246+246)%246;
+    s.paint();
+    const ghost=s.platforms.find(i=>i.visible&&i.x===42&&i.displayWidth===66);
+    const ghostAlpha=ghost.alpha;
+    const spikes=s.spikeTiles.filter(i=>i.visible).map(i=>i.texture.key);
+    const mixed=s.marks.filter(i=>i.visible).map(i=>i.text);
+    return {ghostAlpha,spikes,mixed};
+  });
+  expect(state.ghostAlpha).toBeLessThan(.3);
+  expect(state.spikes).toContain('icespear');
+  expect(state.mixed).toEqual(expect.arrayContaining(['◷','↔ ◷','⌁ ↑']));
+  if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('early-gimmicks.png'),scale:'css'});
+  const result=await page.evaluate(()=>{
+    const s=window.hazardGame.scene.getScene('EndlessScene'),r=s.run;
+    s.started=true;
+    r.highest=0;r.heightCamera=0;
+    r.specials=[{id:-82,x:112,y:60,width:115,kind:'boost'}];
+    r.player={x:170,y:60,direction:1,vy:0,ticks:0,cut:false,landed:true};
+    s.update(s.time.now,18);
+    const launch=r.boostLaunch;
+    const vy=r.player.vy;
+    for(let i=0;i<59;i++) s.update(s.time.now,1000/60);
+    return {launch,vy,highest:r.highest};
+  });
+  expect(result.launch.platformId).toBe(-82);
+  expect(result.vy).toBeGreaterThan(1300);
+  expect(result.highest).toBeGreaterThan(710);
+  expect(errors).toEqual([]);
+});

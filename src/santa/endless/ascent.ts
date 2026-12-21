@@ -1,4 +1,4 @@
-import {DEEP_SPACE_METERS} from './altitude.ts';
+import {DEEP_SPACE_METERS, ZONE_SPAN_METERS} from './altitude.ts';
 
 export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
@@ -29,15 +29,42 @@ export type Motion = {
   x: number; y: number; direction: Direction; vy: number;
   ticks: number; cut: boolean; landed: boolean;
 };
-export type Gimmick = 'moving' | 'crumble' | 'ice' | 'boost';
+export type Gimmick = 'moving' | 'crumble' | 'ice' | 'boost' | 'spike' | 'blink' |
+  'moving-ice' | 'crumble-boost' | 'moving-blink';
 export type Platform = {
   id: number; x: number; y: number; width: number;
   kind?: Gimmick; originX?: number; travel?: number; breakAt?: number;
 };
-const STAGGER: readonly Gimmick[] = ['moving', 'crumble', 'ice', 'boost'];
+const EARLY_OPTIONS: Partial<Record<number,Gimmick>> = {
+  2:'moving',3:'spike',4:'crumble',5:'ice',6:'spike',8:'moving',
+  10:'blink',11:'blink',12:'blink',13:'blink',
+  14:'boost',15:'boost',16:'boost',17:'boost',18:'boost',
+};
+export function routeMotif(id:number) {
+  return id<3?'tutorial':id<6?'short-short-long':id<10?'wall-rebound':
+    id<14?'blink-timing':id<19?'boost-bypass':'open';
+}
+const MIXED_OPTIONS: readonly Gimmick[] = ['moving','blink','crumble','ice','boost','spike',
+  'moving-ice','moving-blink','crumble-boost'];
+export const BOOST_SPEED = 1380;
+export const PLATFORM_WIDTHS = [56,74,94,114] as const;
+export const moves = (p:Platform) => p.kind==='moving'||p.kind==='moving-ice'||p.kind==='moving-blink';
+export const slips = (p:Platform) => p.kind==='ice'||p.kind==='moving-ice';
+export const crumbles = (p:Platform) => p.kind==='crumble'||p.kind==='crumble-boost';
+export const boosts = (p:Platform) => p.kind==='boost'||p.kind==='crumble-boost';
+export const blinks = (p:Platform) => p.kind==='blink'||p.kind==='moving-blink';
+const EASE = (t:number) => t*t*(3-2*t);
+export function blinkState(p:Platform,frame:number) {
+  if(!blinks(p)) return {solid:true,phase:'solid',alpha:1} as const;
+  const frameInCycle=(frame+Math.abs(p.id)*37)%246;
+  if(frameInCycle<112) return {solid:true,phase:'solid',alpha:1} as const;
+  if(frameInCycle<148) return {solid:true,phase:'fading',alpha:1-.40*EASE((frameInCycle-112)/36)} as const;
+  if(frameInCycle<207) return {solid:false,phase:'ghost',alpha:.28} as const;
+  return {solid:false,phase:'forming',alpha:.28+.29*EASE((frameInCycle-207)/39)} as const;
+}
 export type Gift = { id: number; x: number; y: number };
-export type Hint = { releaseAfter: number; landed: Motion; platform: Platform };
-type Anchor = {platform:Platform; pose:Motion};
+export type Hint = { releaseAfter: number; landed: Motion; platform: Platform; flightFrames:number };
+type Anchor = {platform:Platform; pose:Motion; flightFrames?:number};
 type Point = Pick<Motion,'x'|'y'>;
 type Flight = {
   start:Point; crest:Point; target:Anchor; alternate?:Anchor; tick:number;
@@ -63,14 +90,14 @@ function horizontal(s: Motion, speed = H_SPEED): [number, Direction] {
 
 export function step(s: Motion, held: boolean, platforms: readonly Platform[]): Motion {
   const support = s.landed && platforms.find(p => p.y === s.y && overlaps(s.x, p));
-  const boost = support && support.kind === 'boost';
-  const [x, direction] = horizontal(s, support && support.kind === 'ice' ? H_SPEED * 1.72 : H_SPEED);
+  const boost = support && boosts(support);
+  const [x, direction] = horizontal(s, support && slips(support) ? H_SPEED * 1.72 : H_SPEED);
   if (s.landed && !held && !boost && platforms.some(p => p.y === s.y && overlaps(x, p))) {
     return stand(x, s.y, direction);
   }
   const ticks = s.landed ? 1 : s.ticks + 1;
   const cut = s.landed ? Boolean(boost || !held) : s.cut || !held;
-  let vy = s.landed ? (boost ? 1020 : held ? 330 : 0) : s.vy;
+  let vy = s.landed ? (boost ? BOOST_SPEED : held ? 330 : 0) : s.vy;
   if (held && !cut && ticks <= 6) vy = Math.min(890, vy + 100);
   if (cut && !s.cut && !s.landed && vy > 0) vy *= 0.42;
   vy -= 1300 / 60;
@@ -111,17 +138,31 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
   const baseCenter = previous.x + previous.width / 2;
   let fallback: Hint | undefined;
   let widestStagger = -1;
+  const motif=routeMotif(id);
+  const short=motif==='short-short-long'&&id!==5;
+  const long=motif==='short-short-long'&&id===5;
+  const wall=motif==='wall-rebound';
+  const blink=motif==='blink-timing';
+  const early=motif!=='open'&&motif!=='tutorial';
   for (let tryNo = 0; tryNo < 9; tryNo++) {
-    const hold = tryNo === 8 ? 9 : 7 + Math.floor(random() * (7 + difficulty * 10));
+    const roll=random();
+    const hold=tryNo===8?9:short?7+Math.floor(roll*3):long||wall?13+Math.floor(roll*8):
+      blink?8+Math.floor(roll*4):7+Math.floor(roll*(7+difficulty*10));
     const course = trace(origin, hold);
     const apex = Math.max(...course.map(s => s.y));
-    const lo = Math.max(origin.y + MIN_GAP, apex - 67 + difficulty * 10);
-    const hi = apex - 19;
+    const lo = Math.max(origin.y + MIN_GAP, apex - (long?39:wall||short?68:blink?62:67) + difficulty * 10);
+    const hi = apex - (short?29:wall?43:blink?29:19);
     if (hi < lo) continue;
     const y = Math.floor(lo + (hi - lo) * random());
     const crossing = course.find(s => s.vy < 0 && s.y <= y);
     if (!crossing) continue;
-    const width = Math.round(131 - 39 * difficulty + random() * 19);
+    const sizeRoll=random();
+    const sizes=PLATFORM_WIDTHS;
+    const width=id<=2?132:tryNo===8?114:short?sizes[id===3?1:0]:long?sizes[3]:
+      wall?sizes[crossing.direction!==origin.direction?3:1+id%2]:
+      blink?sizes[[2,1,2,3][id-10]]:
+      early?sizes[[2,1,0,3,2][id-14]]:
+      sizes[Math.min(3,Math.floor(sizeRoll*(4-.9*difficulty))+Number(difficulty<.4&&sizeRoll<.15))];
     const offset = (random() - .5) * (width - 42);
     const x = Math.min(WIDTH - width, Math.max(0, Math.round(crossing.x - width / 2 + offset)));
     const platform = {id, x, y, width};
@@ -129,11 +170,13 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
     for (let i = 0; i < course.length; i++) {
       s = step(s, i < hold, [platform]);
       if (!s.landed) continue;
-      const hint = {releaseAfter: hold, landed: s, platform};
+      const hint = {releaseAfter: hold, landed: s, platform, flightFrames:i+1};
       const stagger = Math.abs(x + width / 2 - baseCenter);
-      if (stagger >= PREFERRED_STAGGER) return hint;
-      if (stagger > widestStagger) {
-        widestStagger = stagger;
+      const bounced=s.direction!==origin.direction;
+      if (stagger >= PREFERRED_STAGGER && (!wall||bounced)) return hint;
+      const score=stagger+(wall&&bounced?400:0);
+      if (score > widestStagger) {
+        widestStagger = score;
         fallback = hint;
       }
       break;
@@ -145,19 +188,25 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
 
 
 function optionalPlatform(from: Motion, base: Platform, main: Platform, index: number): Platform | undefined {
-  if (main.id < 4 || main.id % 2 !== 0) return;
-  const eligible = Math.min(4, 1 + Math.floor((main.id - 4) / 4));
-  const kind = STAGGER[index % eligible];
-  const width = kind === 'moving' ? 74 : 80;
-  const left = main.x - SIDE_BY_SIDE_GAP;
-  const right = WIDTH - (main.x + main.width + SIDE_BY_SIDE_GAP);
-  // The whole moving range is outside the primary takeoff and touchdown zones.
-  const onLeft = left > right;
-  const space = Math.max(left, right);
-  if (space < width + 10) return;
-  const travel = kind === 'moving' ? Math.min(25, (space - width) / 2) : 0;
-  const x = onLeft ? (space - width) / 2 : WIDTH - space / 2 - width / 2;
-  const option: Platform = {id: -main.id, x, y: main.y, width, kind, originX:x, travel};
+  const scripted=EARLY_OPTIONS[main.id];
+  if (!scripted && (main.id<10 || main.id%2!==0)) return;
+  const zone=Math.floor(main.y/(ZONE_SPAN_METERS*10));
+  const poolSize=Math.min(6+zone,MIXED_OPTIONS.length);
+  const kind=scripted??MIXED_OPTIONS[(main.id/2+Math.floor(index/7))%poolSize];
+  const sliding=kind==='moving'||kind==='moving-ice'||kind==='moving-blink';
+  const width=kind==='spike'?56:kind==='blink'?64:sliding?74:80;
+  const left=main.x-SIDE_BY_SIDE_GAP;
+  const right=WIDTH-(main.x+main.width+SIDE_BY_SIDE_GAP);
+  // A full moving envelope or static hazard leaves the same 56px gap.
+  const onLeft=left>right;
+  const space=Math.max(left,right);
+  if(space<width+8) return;
+  const travel=sliding?Math.min(25,(space-width)/2):0;
+  const x=onLeft?(space-width)/2:WIDTH-space/2-width/2;
+  const option:Platform={id:-main.id,x,y:main.y,width,kind,originX:x,travel};
+  // Deliberately troublesome, not a recommended route: the pad is visible
+  // and damaging from above, but outside the mandatory takeoff/landing lane.
+  if(kind==='spike') return option;
   let ground = from;
   // Seek a sampled alternate jump onto the neutral midpoint of the optional platform.
   for (let wait = 0; wait <= 32 && ground.landed; wait++) {
@@ -173,6 +222,70 @@ function optionalPlatform(from: Motion, base: Platform, main: Platform, index: n
       }
     }
     ground = step(ground, false, [base]);
+  }
+}
+
+function lowerBoost(origin:Motion,main:Platform,offset:number):Platform|undefined {
+  // This visible shelf is below the main landing, but higher than the
+  // previous canonical jump's apex above its own landing. The mandatory
+  // trajectory can neither hit it on the way up nor land on it before main.
+  const y=origin.y+72+offset*9;
+  if(main.y<y+25) return;
+  const cross=trace(origin,5+offset).find(s=>s.vy<0&&s.y<=y);
+  if(!cross||cross.y<=origin.y) return;
+  const width=60;
+  const x=Math.max(0,Math.min(WIDTH-width,cross.x-width/2+(offset-1)*15));
+  return {id:-main.id,x,y,width,kind:'boost'};
+}
+
+export function verifiedBoost(origin:Motion,base:Platform,option:Platform,required:readonly Platform[],
+  specials:readonly Platform[]=[],view=600,canonicalCost?:(id:number)=>number|undefined) {
+  const startId=-option.id;
+  const landingRow=required.find(p=>p.id===startId);
+  if(!landingRow) return;
+  // Cached conservative geometry: expanding moving envelopes can only remove
+  // a shortcut. Ghost/full states never create an untested landing.
+  const nearby=specials.filter(p=>p!==option&&p.y>=origin.y&&p.y<option.y+780).map(p=>
+    p.travel?{...p,x:(p.originX??p.x)-p.travel,width:p.width+2*p.travel}:p);
+  const ahead=required.filter(p=>p.y>=origin.y&&p.y<option.y+780);
+  const world=[...ahead,option,...nearby];
+  const initialCamera=Math.max(0,origin.y+69-view*.36);
+  const visible=(camera:number)=>world.filter(p=>screenY(p.y,camera,view)<view);
+  let start=origin;
+  for(let wait=0;wait<=32&&start.landed;wait++){
+    if(wait%2===0) for(const hold of [5,7,10,13,16,19,25,34,48]){
+      let motion=start,landedAt=0,camera=initialCamera;
+      for(let frame=0;frame<105;frame++){
+        motion=step(motion,frame<hold,visible(camera));
+        camera=Math.max(camera,motion.y-view*.36);
+        if(motion.landed){if(motion.y===option.y&&overlaps(motion.x,option))landedAt=frame+1;break;}
+        if(motion.y<origin.y-2) break;
+      }
+      if(!landedAt) continue;
+      for(let frame=0;frame<150;frame++){
+        motion=step(motion,false,visible(camera));
+        camera=Math.max(camera,motion.y-view*.36);
+        if(motion.landed){
+          const target=ahead.find(p=>p.y===motion.y&&overlaps(motion.x,p));
+          // Verify the bypass skips a full required platform instead of
+          // granting only a bigger-looking jump onto the adjacent row.
+          if(target&&target.id>=startId+2){
+            let baseline=0;
+            for(let id=base.id+1;id<=target.id;id++){
+              const cost=canonicalCost?.(id);
+              if(cost===undefined){baseline=canonicalCost?-1:Infinity;break;}
+              baseline+=cost;
+            }
+            if(wait+landedAt+frame+1<baseline){
+              return {wait,hold,approach:landedAt,flight:frame+1,targetId:target.id};
+            }
+          }
+          break;
+        }
+        if(motion.y<option.y-2)break;
+      }
+    }
+    start=step(start,false,[base]);
   }
 }
 
@@ -194,6 +307,8 @@ export class Run {
   public floor = 0;
   public meteor: MeteorNotice | undefined;
   public meteorImpact: MeteorImpact | undefined;
+  public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
+  public spikeHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public rescue: Rescue | undefined;
   private stock = 1;
   private lifeThreshold = 10;
@@ -215,6 +330,8 @@ export class Run {
   private tail = startingMotion();
   private previous = startingPlatform;
   private optionCount = 0;
+  private pendingBoosts:{option:Platform;from:Motion;base:Platform}[]=[];
+  public earlyShortcut: (NonNullable<ReturnType<typeof verifiedBoost>> & {platformId:number;fromId:number})|undefined;
   private nextId = 1;
   private random: () => number;
   private giftRandom: () => number;
@@ -229,13 +346,22 @@ export class Run {
   }
 
   private extend() {
-    while (this.tail.y < this.heightCamera + this.view * 1.25 || this.nextId <= LOOKAHEAD) {
+    const needsBoostLookahead=()=>!this.earlyShortcut&&
+      this.pendingBoosts.some(pending=>this.tail.y<pending.option.y+780);
+    while (this.tail.y < this.heightCamera + this.view * 1.25 || this.nextId <= LOOKAHEAD || needsBoostLookahead()) {
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
       const alternative = optionalPlatform(this.tail, this.previous, next.platform, this.optionCount);
-      if (alternative) {
+      if(routeMotif(next.platform.id)==='boost-bypass'){
+        if(!this.earlyShortcut){
+          for(const option of [alternative,lowerBoost(this.tail,next.platform,0),lowerBoost(this.tail,next.platform,1),lowerBoost(this.tail,next.platform,2)]){
+            if(option?.kind==='boost')this.pendingBoosts.push({option,from:this.tail,base:this.previous});
+          }
+        }
+      }else if (alternative) {
         this.specials.push(alternative);
         this.optionCount++;
-        if (alternative.y >= METEOR_ALTITUDE) {
+        if ((alternative.y >= METEOR_ALTITUDE && alternative.kind!=='spike') ||
+            (routeMotif(next.platform.id)==='blink-timing'&&alternative.kind==='blink')) {
           const {id,x,y,width} = alternative;
           // Separate bonus collectible; original gifts and route RNG are unchanged.
           this.giftItems.push({id,x:x+width/2,y:y+34});
@@ -244,12 +370,26 @@ export class Run {
       this.previous = next.platform;
       this.tail = next.landed;
       this.platforms.push(next.platform);
-      this.anchors.set(next.platform.id,{platform:next.platform,pose:next.landed});
+      this.anchors.set(next.platform.id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames});
       if (next.platform.id > 1 && this.giftRandom() < .43) {
         const {id, x, y, width} = next.platform;
         this.giftItems.push({id, x: x + width * (.2 + this.giftRandom() * .6), y: y + 34});
       }
     }
+    // Wait for enough real forward geometry to verify the advertised skip.
+    this.pendingBoosts=this.pendingBoosts.filter(pending=>{
+      const id=-pending.option.id;
+      if(this.earlyShortcut) return false;
+      if(this.tail.y<pending.option.y+780) return true;
+      if(!this.platforms.some(p=>p.id===id)) return false;
+      const recipe=verifiedBoost(pending.from,pending.base,pending.option,this.platforms,this.specials,this.view,
+        id=>this.anchors.get(id)?.flightFrames);
+      if(recipe){
+        this.specials.push(pending.option);
+        this.earlyShortcut={...recipe,platformId:pending.option.id,fromId:pending.base.id};
+      }
+      return false;
+    });
   }
 
   private pruneBelowView() {
@@ -375,6 +515,8 @@ export class Run {
   tick(held: boolean) {
     this.giftPickups.length = 0;
     this.rescue=undefined;
+    this.spikeHit=undefined;
+    this.boostLaunch=undefined;
     this.rescueLanding=undefined;
     if (this.over) return;
     if(this.flight){this.flyRescue(held);return;}
@@ -386,7 +528,7 @@ export class Run {
     const standing = prior.landed && this.specials.find(p => p.y === prior.y && overlaps(prior.x, p));
     this.specials = this.specials.filter(p => p.breakAt === undefined || p.breakAt > this.frames);
     for (const p of this.specials) {
-      if (p.kind !== 'moving') continue;
+      if (!moves(p)) continue;
       const next = moveX(p, this.frames);
       if (p === standing) this.player = {...this.player, x: this.player.x + next - p.x};
       p.x = next;
@@ -398,10 +540,25 @@ export class Run {
       if(p) g.x=p.x+p.width/2;
     }
     this.updateMeteor();
-    this.player = step(this.player, held, this.platforms.concat(this.specials));
-    if (this.player.landed) {
-      const landing = this.specials.find(p => p.kind === 'crumble' && p.y === this.player.y && overlaps(this.player.x, p));
-      if (landing && landing.breakAt === undefined) landing.breakAt = this.frames + 45;
+    if(standing&&(!this.specials.includes(standing)||(blinks(standing)&&!blinkState(standing,this.frames).solid))){
+      this.player={...this.player,landed:false,vy:0,ticks:0,cut:true};
+    }
+    const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
+    const launching=this.player.landed&&active.find(p=>boosts(p)&&p.y===this.player.y&&overlaps(this.player.x,p));
+    const lift=this.player;
+    this.player=step(this.player,held,this.platforms.concat(active));
+    if(launching&&this.player.vy>0&&!this.player.landed){
+      this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
+    }
+    if(this.player.landed){
+      const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
+      if(landing?.kind==='spike'){
+        this.highest=Math.max(this.highest,this.player.y);
+        this.spikeHit={frame:this.frames,platformId:landing.id,x:this.player.x,y:this.player.y};
+        if(!this.recover(held))this.over=true;
+        return;
+      }
+      if(landing&&crumbles(landing)&&landing.breakAt===undefined) landing.breakAt=this.frames+45;
     }
     this.giftItems = this.giftItems.filter(g => {
       if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
