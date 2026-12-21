@@ -58,3 +58,24 @@ test('a missed horizontal landing still falls: no teleport or free revive',()=>{
   assert.ok(run.player.x>source.x+source.width);
   assert.equal(run.rescue,undefined);
 });
+
+for(const view of [460,640,800])for(const speed of [1,2]){
+  test(`boost crest keeps Santa and the camera continuous at ${view}px /${speed}×`,()=>{
+    const {run}=fixture(view,speed);
+    let crossed=false;
+    for(let t=0;t<85;t++){
+      const before={...run.player},camera=run.heightCamera;
+      run.tick(false);
+      if(before.vy>0&&run.player.vy<=0){
+        crossed=true;
+        const drift=Math.abs(run.heightCamera-camera);
+        const beforeY=screenY(before.y,camera,view),afterY=screenY(run.player.y,run.heightCamera,view);
+        assert.ok(drift<8*speed,`camera jumped ${drift}px at the crest`);
+        assert.ok(Math.abs(afterY-beforeY)<8*speed);
+        assert.ok(Math.abs(run.player.y-before.y)<2);
+        break;
+      }
+    }
+    assert.ok(crossed);
+  });
+}
