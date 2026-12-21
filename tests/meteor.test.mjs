@@ -71,3 +71,14 @@ test('canonical paths still reach the secret-clear altitude through real meteor 
   assert.ok(impacts>10);
   assert.ok(involvedSeeds>=8);
 });
+
+test('an occupied target disappears before collision and does not grant a phantom jump',()=>{
+  const {run,target,stable}=fixture();
+  run.player={...startingMotion(),x:target.x+target.width/2,y:target.y};
+  run.meteor={platformId:target.id,started:0,impact:1,fromLeft:true};
+  run.tick(true);
+  assert.ok(run.meteorImpact);
+  assert.equal(run.player.landed,false);
+  assert.ok(run.player.vy<0);
+  assert.ok(run.platforms.includes(stable));
+});
