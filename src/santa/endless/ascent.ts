@@ -1,7 +1,7 @@
 import {PRACTICE_START_LIVES} from './practiceMode.ts';
 import {lowestLookbackY,trimLookback,LOOKBACK_REQUIRED_LIMIT,LOOKBACK_OPTIONAL_LIMIT} from './lookback.ts';
 import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
-import {ReverseDive,REVERSE_DIVE_SPEED} from './reverseDive.ts';
+import {ReverseDive} from './reverseDive.ts';
 import {FallingGift} from './fallingGift.ts';
 import {DEEP_SPACE_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.ts';
 import {WALL_BOOST_METERS, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
@@ -109,10 +109,12 @@ function horizontal(s: Motion, speed = H_SPEED): [number, Direction] {
   return [x, s.direction];
 }
 
-export function step(s: Motion, held: boolean, platforms: readonly Platform[]): Motion {
+export function step(s: Motion, held: boolean, platforms: readonly Platform[], xOverride?:number): Motion {
   const support = s.landed && platforms.find(p => p.y === s.y && overlaps(s.x, p));
   const boost = support && boosts(support);
-  const [x, direction] = horizontal(s, support && slips(support) ? H_SPEED * 1.72 : H_SPEED);
+  const [x, direction] = xOverride===undefined
+    ? horizontal(s,support&&slips(support)?H_SPEED*1.72:H_SPEED)
+    : [Math.max(LOW_X,Math.min(HIGH_X,s.x+s.direction*xOverride)),s.direction];
   if (s.landed && !held && !boost && platforms.some(p => p.y === s.y && overlaps(x, p))) {
     return stand(x, s.y, direction);
   }
@@ -1254,7 +1256,9 @@ export class Run {
     const lift=this.player;
     const world=this.platforms.concat(active);
     const used=lift.landed&&world.find(p=>p.meltBreakAt!==undefined&&p.y===lift.y&&overlaps(lift.x,p));
-    this.player=step(this.player,held,world);
+    const steer=lift.landed?undefined:this.diveCharge.horizontal(held);
+    this.player=step(steer?{...lift,direction:steer.direction}:lift,held,world,steer?.speed);
+    if(this.player.landed)this.diveCharge.reset();
     if(used&&(!this.player.landed||this.player.y!==used.y||!overlaps(this.player.x,used)))
       this.removeFragileFooting(used);
     if(this.player.landed&&(!lift.landed||this.player.y!==lift.y)){
@@ -1275,7 +1279,7 @@ export class Run {
       this.longJump={frame:this.frames,x:this.player.x,y:this.player.y};
       this.lookbackWide=true;
     }
-    const bounced=!lift.landed&&!this.player.landed&&lift.direction!==this.player.direction;
+    const bounced=!steer&&!lift.landed&&!this.player.landed&&lift.direction!==this.player.direction;
     const descending=lift.vy<0&&this.player.vy<0;
     const wall=this.wallBoost.update({
       frame:this.frames,peak:Math.max(this.skillPeak,this.player.y),held,
@@ -1301,12 +1305,13 @@ export class Run {
       this.wallBoost.spend();
       this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
       this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
+      this.diveCharge.arm(Math.max(this.skillPeak,this.player.y),this.player.direction);
       this.lookbackWide=true;
     }
-    if(this.diveCharge.update(Math.max(this.skillPeak,this.player.y),held,
-      !this.player.landed&&screenY(this.player.y,this.heightCamera,this.view)<this.view,airLaunch)){
-      const direction=this.player.direction===1?-1:1;
-      this.player={...this.player,direction,vy:Math.min(this.player.vy,REVERSE_DIVE_SPEED),cut:true};
+    const diveDirection=this.diveCharge.beginDescent(held,!this.player.landed&&
+      screenY(this.player.y,this.heightCamera,this.view)<this.view,this.player.vy);
+    if(diveDirection){
+      this.player={...this.player,direction:diveDirection};
       this.reverseDive={frame:this.frames,x:this.player.x,y:this.player.y};
     }
     if(this.player.landed){
