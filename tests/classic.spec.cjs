@@ -334,3 +334,27 @@ test('hidden finale locks the record, shows the original CG, then returns to the
   await expect(page.getByRole('heading',{name:'Run over'})).toHaveCount(0);
   expect(errors).toEqual([]);
 });
+
+test('modern engine still reaches and restarts the original Classic ending', async ({page})=>{
+  await observeGame(page);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/?mode=classic');
+  await expect.poll(()=>page.evaluate(()=>window.classicTestGame?.scene.getScene('MainScene')?.stage?.santa!=null)).toBe(true);
+  expect(await page.evaluate(()=>window.Phaser.VERSION)).toBe('4.3.0');
+  await page.evaluate(()=>{
+    const main=window.classicTestGame.scene.getScene('MainScene');
+    const gift=main.stage.objects.getChildren()[0];
+    const santa=main.stage.santa;
+    gift.body.setAllowGravity(false);
+    gift.body.reset(155,240);
+    santa.body.reset(155,240);
+  });
+  await expect.poll(()=>page.evaluate(()=>{
+    const end=window.classicTestGame.scene.getScene('EndingScene');
+    return Boolean(end?.sys.isActive()&&end?.infoText?.some(line=>line.text==='C L E A R'));
+  }),{timeout:9000}).toBe(true);
+  await page.locator('canvas').click({position:{x:115,y:230}});
+  await expect.poll(()=>page.evaluate(()=>window.classicTestGame.scene.getScene('MainScene').sys.isActive())).toBe(true);
+  expect(errors).toEqual([]);
+});
