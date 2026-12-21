@@ -57,6 +57,7 @@ export class EndlessScene extends Phaser.Scene {
   private stageBanner: Phaser.GameObjects.Text;
   private meteorGraphic: Phaser.GameObjects.Graphics;
   private gimmickGraphic: Phaser.GameObjects.Graphics;
+  private priorMelting=new Map<number,{x:number;y:number;width:number}>();
   private spikeTiles: Phaser.GameObjects.Image[] = [];
   private outerWalkerBody: Phaser.GameObjects.Sprite;
   private outerWalkerGlow: Phaser.GameObjects.Graphics;
@@ -538,6 +539,7 @@ export class EndlessScene extends Phaser.Scene {
     this.giftTrail.slice(trailCount).forEach(star=>star.setVisible(false));
     const visible = this.run.platforms.concat(this.run.specials).filter(p => this.screenY(p.y) > -20 && this.screenY(p.y) < this.heightPx);
     this.gimmickGraphic.clear();
+    this.paintNewMeltBreaks(visible);
     let usedSpikes=0;
     const glyph = {moving:'↔', crumble:'⌁', ice:'◇', boost:'↑', 'moving-ice':'↔ ◇',
       'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'','long-shelf':'','wall-shelf':'','walker-ledge':''};
@@ -569,6 +571,12 @@ export class EndlessScene extends Phaser.Scene {
           g.lineStyle(1,0xe0d8ff,.83);
           for(let x=p.x;x<p.x+p.width;x+=11) g.lineBetween(x,y+3,Math.min(x+6,p.x+p.width),y+3);
         }
+      }
+      if(p.melt){
+        const worn=p.melt>=2;
+        if(!p.kind||shortcut)img.setTint(worn?0xadddf2:0xd4edfa);
+        img.setAlpha(img.alpha*(worn?.53:.82));
+        this.paintMeltedEdge(p.id,p.x,y+img.displayHeight,p.width,worn,now);
       }
       const mark = this.marks[i] || (this.marks[i] = this.add.text(0,0,'', {
         fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#081052'
@@ -675,6 +683,45 @@ export class EndlessScene extends Phaser.Scene {
     }
   }
 
+  private paintNewMeltBreaks(visible:readonly {id:number;x:number;y:number;width:number;melt?:number}[]){
+    if(!this.priorMelting.size&&!visible.some(p=>(p.melt??0)>=2))return;
+    const live=new Set([...this.run.platforms,...this.run.specials].map(p=>p.id));
+    let played=0;
+    for(const [id,p] of this.priorMelting){
+      const y=this.screenY(p.y);
+      if(played>=3||live.has(id)||y<0||y>=this.heightPx)continue;
+      played++;
+      const count=this.reduceMotion?1:5;
+      for(let i=0;i<count;i++){
+        const x=p.x+p.width*(i+1)/(count+1),r=1.3+(i%3)*.65;
+        const drop=this.add.circle(x,y+15,r,i%2?0xcceefe:0x89d9f0,.68).setDepth(1.2);
+        drop.name='melt-drop';
+        this.tweens.add({targets:drop,x:x+(this.reduceMotion?0:(i-2)*2),
+          y:drop.y+(this.reduceMotion?0:14+i*3),alpha:0,duration:210+i*18,
+          onComplete:()=>drop.destroy()});
+      }
+    }
+    this.priorMelting.clear();
+    for(const p of visible)if((p.melt??0)>=2)this.priorMelting.set(p.id,{x:p.x,y:p.y,width:p.width});
+  }
+
+  private paintMeltedEdge(id:number,x:number,bottom:number,width:number,worn:boolean,now:number){
+    const g=this.gimmickGraphic,count=worn?3:2;
+    for(let i=0;i<count;i++){
+      const lane=(i+1)/(count+1);
+      const seed=Math.abs(id*31+i*68)%17;
+      const sx=x+width*(lane+(seed-8)*.004);
+      const wave=this.reduceMotion?0:Math.sin(now*.003+i*1.7+seed)*1.6;
+      const length=(worn?13:6)+seed*(worn?.6:.29)+wave;
+      const dropWidth=(worn?3:2)+seed*.085;
+      g.fillStyle(worn?0x70b9df:0x96cee7,worn?.32:.37)
+        .fillRoundedRect(sx-dropWidth/2,bottom-3,dropWidth,length,dropWidth/2);
+      g.fillStyle(0xd7f4ff,worn?.27:.41)
+        .fillRoundedRect(sx-dropWidth*.26,bottom-4,Math.max(1,dropWidth*.31),length*.64,1);
+      if(worn)g.fillStyle(0xa1dbf2,.32).fillCircle(sx,bottom+length+1,dropWidth*.36);
+    }
+  }
+
   private paintOuterWalker() {
     const state=this.run.outerWalker.state,glow=this.outerWalkerGlow.clear();
     const body=this.outerWalkerBody;
@@ -768,6 +815,7 @@ export class EndlessScene extends Phaser.Scene {
     this.skillJumpPresentation.reset();
     this.santa.setOrigin(.5,.92).setAngle(0);
     this.gimmickGraphic.clear();
+    this.priorMelting.clear();
     this.parcelMarker.clear();
     this.outerWalkerBody.setVisible(false);
     this.outerWalkerGlow.clear();
@@ -959,6 +1007,11 @@ export class EndlessScene extends Phaser.Scene {
     this.run.santaSpeed=speed;
     this.paintSantaSpeed();
     this.wasSpikeStunned=false;
+    this.priorMelting.clear();
+    for(const drop of this.children.list.filter(o=>o.name==='melt-drop')){
+      this.tweens.killTweensOf(drop);
+      drop.destroy();
+    }
     this.lifeAward.reset();
     this.boostPresentation.reset();
     this.skillJumpPresentation.reset();
