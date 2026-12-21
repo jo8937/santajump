@@ -6,7 +6,13 @@ const HIGH_X = WIDTH - LOW_X;
 const H_SPEED = 150 / 60;
 const MIN_GAP = 76;
 const LOOKAHEAD = 7;
-const KEEP_BELOW = 420;
+export const CAMERA_START = .8;
+export const SIDE_BY_SIDE_GAP = 56;
+const PREFERRED_STAGGER = 54;
+
+export function screenY(height: number, camera: number, view: number): number {
+  return view * CAMERA_START + camera - height;
+}
 
 type Direction = 1 | -1;
 export type Motion = {
@@ -81,8 +87,11 @@ function trace(origin: Motion, hold: number): Motion[] {
   return course;
 }
 
-export function planNext(origin: Motion, id: number, random: () => number): Hint {
+export function planNext(origin: Motion, id: number, random: () => number, previous: Platform): Hint {
   const difficulty = Math.min(1, origin.y / 14000);
+  const baseCenter = previous.x + previous.width / 2;
+  let fallback: Hint | undefined;
+  let widestStagger = -1;
   for (let tryNo = 0; tryNo < 9; tryNo++) {
     const hold = tryNo === 8 ? 9 : 7 + Math.floor(random() * (7 + difficulty * 10));
     const course = trace(origin, hold);
@@ -100,9 +109,18 @@ export function planNext(origin: Motion, id: number, random: () => number): Hint
     let s = origin;
     for (let i = 0; i < course.length; i++) {
       s = step(s, i < hold, [platform]);
-      if (s.landed) return {releaseAfter: hold, landed: s, platform};
+      if (!s.landed) continue;
+      const hint = {releaseAfter: hold, landed: s, platform};
+      const stagger = Math.abs(x + width / 2 - baseCenter);
+      if (stagger >= PREFERRED_STAGGER) return hint;
+      if (stagger > widestStagger) {
+        widestStagger = stagger;
+        fallback = hint;
+      }
+      break;
     }
   }
+  if (fallback) return fallback;
   throw new Error('Generator invariant: no reachable platform');
 }
 
@@ -112,8 +130,8 @@ function optionalPlatform(from: Motion, base: Platform, main: Platform, index: n
   const eligible = Math.min(4, 1 + Math.floor((main.id - 4) / 4));
   const kind = STAGGER[index % eligible];
   const width = kind === 'moving' ? 74 : 80;
-  const left = main.x - 33;
-  const right = WIDTH - (main.x + main.width + 33);
+  const left = main.x - SIDE_BY_SIDE_GAP;
+  const right = WIDTH - (main.x + main.width + SIDE_BY_SIDE_GAP);
   // The whole moving range is outside the primary takeoff and touchdown zones.
   const onLeft = left > right;
   const space = Math.max(left, right);
@@ -151,6 +169,7 @@ export class Run {
   public highest = 0;
   public gifts = 0;
   public giftItems: Gift[] = [];
+  public giftPickups: Gift[] = [];
   public heightCamera = 0;
   public over = false;
   public floor = 0;
@@ -171,7 +190,7 @@ export class Run {
 
   private extend() {
     while (this.tail.y < this.heightCamera + this.view * 1.25 || this.nextId <= LOOKAHEAD) {
-      const next = planNext(this.tail, this.nextId++, this.random);
+      const next = planNext(this.tail, this.nextId++, this.random, this.previous);
       const alternative = optionalPlatform(this.tail, this.previous, next.platform, this.optionCount);
       if (alternative) {
         this.specials.push(alternative);
@@ -187,9 +206,19 @@ export class Run {
     }
   }
 
+  private pruneBelowView() {
+    const onOrAboveBottom = (p: Platform) => screenY(p.y, this.heightCamera, this.view) < this.view;
+    this.platforms = this.platforms.filter(onOrAboveBottom);
+    this.specials = this.specials.filter(onOrAboveBottom);
+  }
+
   tick(held: boolean) {
+    this.giftPickups.length = 0;
     if (this.over) return;
     this.frames++;
+    // Cull before collision as well as after the camera rises. The renderer
+    // shares this boundary, so no invisible platform can support Santa.
+    this.pruneBelowView();
     const prior = this.player;
     const standing = prior.landed && this.specials.find(p => p.y === prior.y && overlaps(prior.x, p));
     this.specials = this.specials.filter(p => p.breakAt === undefined || p.breakAt > this.frames);
@@ -205,14 +234,17 @@ export class Run {
       if (landing && landing.breakAt === undefined) landing.breakAt = this.frames + 45;
     }
     this.giftItems = this.giftItems.filter(g => {
+      if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
       if (Math.abs(this.player.x - g.x) <= 25 && Math.abs(this.player.y + 28 - g.y) <= 22) {
         this.gifts++;
+        this.giftPickups.push(g);
         return false;
       }
-      return g.y >= this.heightCamera - this.view - KEEP_BELOW;
+      return true;
     });
     this.highest = Math.max(this.highest, this.player.y);
     this.heightCamera = Math.max(this.heightCamera, this.player.y - this.view * .36);
+    this.pruneBelowView();
     if (this.player.landed) {
       const p = this.platforms.find(p => p.y === this.player.y && overlaps(this.player.x, p));
       if (p) this.floor = Math.max(p.id, this.floor);
@@ -222,8 +254,5 @@ export class Run {
       return;
     }
     this.extend();
-    const first = this.platforms.findIndex(p => p.y >= this.heightCamera - this.view - KEEP_BELOW);
-    if (first > 0) this.platforms.splice(0, first);
-    this.specials = this.specials.filter(p => p.y >= this.heightCamera - this.view - KEEP_BELOW);
   }
 }

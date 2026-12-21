@@ -1,23 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planNext, Run, seedRandom, startingMotion, step} from '../src/santa/endless/ascent.ts';
+import {planNext, Run, seedRandom, startingMotion, startingPlatform, step} from '../src/santa/endless/ascent.ts';
 
 test('seeded routes introduce all four optional gimmicks without crossing primary platforms', () => {
   const found = new Set();
   const run = new Run(2026);
   let last = startingMotion();
+  let base = startingPlatform;
   const rng = seedRandom(2026);
   for (let id = 1; id <= 80; id++) {
-    const next = planNext(last, id, rng);
+    const next = planNext(last, id, rng, base);
     for (let frame = 0; frame < 115 && run.floor < id; frame++) run.tick(frame < next.releaseAfter);
     assert.equal(run.floor, id);
     for (const p of run.specials) {
       found.add(p.kind);
       const main = run.platforms.find(m => m.id === -p.id);
       if (!main) continue;
-      assert.ok(p.x + p.width + 31 <= main.x || p.x >= main.x + main.width + 31);
+      assert.ok(p.x + p.width + 55.99 <= main.x || p.x >= main.x + main.width + 55.99);
     }
     last = next.landed;
+    base = next.platform;
   }
   assert.deepEqual([...found].sort(), ['boost', 'crumble', 'ice', 'moving']);
 });
