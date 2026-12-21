@@ -71,7 +71,7 @@ test('when only melting pads are visible, star rescue smoothly pans to the next 
     const g=window.viewportRescueGame,s=g.scene.getScene('EndlessScene'),r=s.run,v=s.heightPx;
     g.scene.pause('EndlessScene');s.started=true;r.extend=()=>{};
     const start=3400,top=start+v*.8;
-    const p={id:35,x:50,y:top-v*.55,width:100,melt:2,meltFragile:true};
+    const p={id:35,x:50,y:top-v*.55,width:100,melt:1};
     const gone={id:36,x:40,y:top-v*.2,width:115,melt:3};
     const above={id:37,x:145,y:top+20,width:105};const following={id:38,x:237,y:top+120,width:85};
     const farther={id:39,x:204,y:top+230,width:102};
