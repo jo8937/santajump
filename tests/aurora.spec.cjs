@@ -41,7 +41,9 @@ test('the photographic aurora drifts in two layers behind unchanged game objects
     const pixels=sky.getImageData(0,0,sky.canvas.width,sky.canvas.height).data;
     let greenPixels=0;
     for(let i=0;i<pixels.length;i+=4) if(pixels[i+1]>pixels[i]+20&&pixels[i+1]>pixels[i+2]+16) greenPixels++;
-    return {x:curtain.x,y:curtain.y,echo:curtainEcho.x,tilt:curtain.rotation,greenPixels,visible:curtain.visible&&curtainEcho.visible,
+    const ctx=curtain.texture.context;
+    const probe=(x,y)=>Array.from(ctx.getImageData(x,y,1,1).data);
+    return {matte:{small:probe(49,70),core:probe(74,89),gap:probe(124,83)},x:curtain.x,y:curtain.y,echo:curtainEcho.x,tilt:curtain.rotation,greenPixels,visible:curtain.visible&&curtainEcho.visible,
       label:s.stageBanner.text,front:[s.santa.x,s.santa.y,s.platforms[0].x,s.platforms[0].y,s.run.frames],
       depths:[s.scenery.layers[0].sky.depth,curtain.depth,s.santa.depth]};
   },ms);
@@ -57,6 +59,12 @@ test('the photographic aurora drifts in two layers behind unchanged game objects
   expect(after.y).toBeGreaterThan(before.y);
   expect(after.echo).toBeLessThan(before.echo);
   expect(after.tilt).toBeGreaterThan(before.tilt);
+  // The photographed core used to contain a near-transparent pinhole.
+  expect(before.matte.core[3]).toBeGreaterThan(175);
+  expect(before.matte.core[1]-before.matte.core[0]).toBeGreaterThan(30);
+  expect(before.matte.small[3]).toBeGreaterThan(175);
+  expect(before.matte.gap[3]).toBeLessThan(20);
+  expect(after.matte).toEqual(before.matte);
   expect(before.greenPixels).toBe(0);
   expect(after.greenPixels).toBe(0);
   expect(after.front).toEqual(before.front);
