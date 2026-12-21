@@ -1,4 +1,5 @@
 import {auroraMotion,clamp01,weatherAt} from '../endless/skyBands';
+import {buildAuroraMatte} from './auroraMatte';
 
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 const KEY = 'santajump-atmo-';
@@ -72,13 +73,8 @@ export class AtmosphereVfx {
         // Isolate green and violet light from the atlas. The backdrop uses no
         // aurora photograph: every colored curtain lives in this effect.
         ctx.drawImage(img,3,3,img.width/2-6,img.height/2-6,0,0,210,330);
-        const im=ctx.getImageData(0,0,210,330),p=im.data;
-        for(let i=0;i<p.length;i+=4){
-          const y=Math.floor(i/4/210)/330;
-          const green=clamp01((p[i+1]-Math.max(p[i]+7,p[i+2]-15))/91);
-          const violet=clamp01((p[i+2]-p[i+1]-28)/78)*clamp01((p[i]-25)/58);
-          p[i+3]=255*Math.max(green,violet*.65)*clamp01((.69-y)/.27);
-        }
+        const im=ctx.getImageData(0,0,210,330);
+        buildAuroraMatte(im.data,210,330);
         ctx.putImageData(im,0,0);
         t.refresh();
       }
