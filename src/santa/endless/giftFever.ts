@@ -13,7 +13,7 @@ const PARCEL_RADIUS=12.5;
 export type FeverDrop={id:number;x:number;y:number};
 type Drop=FeverDrop&{expires:number;speed:number};
 type Player={x:number;y:number;direction:1|-1};
-type FeverStep={frame:number;highest:number;top:number;bottom:number;player:Player};
+type FeverStep={frame:number;highest:number;top:number;bottom:number;player:Player;midpoint?:Player};
 const NONE:readonly FeverDrop[]=[];
 const clamp=(n:number,min:number,max:number)=>Math.max(min,Math.min(max,n));
 
@@ -56,7 +56,7 @@ export class GiftFever {
       d.y-=d.speed;
       if(i.frame>=d.expires||d.y+PARCEL_RADIUS<i.bottom){
         this.parcels.splice(j,1);
-      }else if(d.y-PARCEL_RADIUS<=i.top&&touchesGift(d,i.player)){
+      }else if(d.y-PARCEL_RADIUS<=i.top&&(touchesGift(d,i.player)||(i.midpoint&&touchesGift(d,i.midpoint)))){
         this.parcels.splice(j,1);
         caught.push({id:d.id,x:d.x,y:d.y});
       }

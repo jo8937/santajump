@@ -42,6 +42,7 @@ export class EndlessScene extends Phaser.Scene {
   private soundGift: Phaser.Sound.BaseSound;
   private audioMode: AudioMode;
   private audioButton: HTMLButtonElement;
+  private speedButton: HTMLButtonElement;
   private pauseMenu: EndlessPauseMenu;
   private audioUnlocked = false;
   private reduceMotion = false;
@@ -122,6 +123,9 @@ export class EndlessScene extends Phaser.Scene {
     this.resultSanta = this.add.image(this.widthPx / 2, 0, 'scg', 2).setDepth(7).setVisible(false);
     this.audioButton = document.getElementById('endless-audio') as HTMLButtonElement;
     this.audioButton.hidden = false;
+    this.speedButton=document.getElementById('santa-speed') as HTMLButtonElement;
+    this.speedButton.hidden=false;
+    this.paintSantaSpeed();
     this.pauseMenu = new EndlessPauseMenu({
       canPause: () => !this.run.over && this.resultAt === undefined && this.endingAt === undefined,
       onPause: () => {
@@ -174,6 +178,18 @@ export class EndlessScene extends Phaser.Scene {
     same.addEventListener('click', sameClick);
     fresh.addEventListener('click', freshClick);
     window.addEventListener('keydown', resultSpace);
+    const changeSpeed=(event:MouseEvent)=>{
+      if(this.pauseMenu.opened||this.run.over||this.resultAt!==undefined||this.endingAt!==undefined)return;
+      this.run.santaSpeed=this.run.santaSpeed===1?2:1;
+      this.paintSantaSpeed();
+      if(event.detail>0)this.speedButton.blur();
+    };
+    const isolateSpeedSpace=(event:KeyboardEvent)=>{
+      if(event.code==='Space')event.stopPropagation();
+    };
+    this.speedButton.addEventListener('keydown',isolateSpeedSpace);
+    this.speedButton.addEventListener('keyup',isolateSpeedSpace);
+    this.speedButton.addEventListener('click',changeSpeed);
     this.audioButton.addEventListener('click', changeSound);
     this.input.on('pointerdown', startInput);
     this.input.keyboard.on('keydown-SPACE', keyboardStart);
@@ -184,6 +200,10 @@ export class EndlessScene extends Phaser.Scene {
       this.pauseMenu.destroy();
       this.audioButton.removeEventListener('click', changeSound);
       this.audioButton.hidden = true;
+      this.speedButton.removeEventListener('keydown',isolateSpeedSpace);
+      this.speedButton.removeEventListener('keyup',isolateSpeedSpace);
+      this.speedButton.removeEventListener('click',changeSpeed);
+      this.speedButton.hidden=true;
       this.input.off('pointerdown', startInput);
       this.input.keyboard.off('keydown-SPACE', keyboardStart);
       this.soundBgm.destroy();
@@ -303,7 +323,13 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private hudHasFocus() {
-    return document.activeElement === this.audioButton || document.activeElement?.id === 'pause-open';
+    return document.activeElement===this.audioButton||document.activeElement===this.speedButton||document.activeElement?.id==='pause-open';
+  }
+
+  private paintSantaSpeed(){
+    const speed=this.run.santaSpeed;
+    this.speedButton.textContent=speed===2?'2×':'1×';
+    this.speedButton.setAttribute('aria-pressed',String(speed===2));
   }
 
   private continueFromPause(restart: boolean) {
@@ -313,7 +339,7 @@ export class EndlessScene extends Phaser.Scene {
       if (restart) {
         this.soundBgm.stop();
         for (const effect of this.children.list.slice()) {
-          if (effect.name === 'gift-sparkle' || effect.name === 'rescue-star' || effect.name === 'spike-impact' || effect.name === 'wall-skill-spark' || effect.name === 'air-skill-spark') {
+          if (effect.name === 'gift-sparkle' || effect.name === 'rescue-star' || effect.name === 'spike-impact' || effect.name === 'wall-skill-spark' || effect.name === 'air-skill-spark' || effect.name === 'wall-recovery-spark') {
             this.tweens.killTweensOf(effect);
             effect.destroy();
           }
@@ -472,6 +498,7 @@ export class EndlessScene extends Phaser.Scene {
     }else{
       this.santa.clearTint();
       this.santa.anims.play(player.direction>0?'endless-right':'endless-left',true);
+      this.santa.anims.timeScale=this.run.santaSpeed;
       if(this.wasSpikeStunned) this.portrait.setFrame(0);
       this.wasSpikeStunned=false;
     }
@@ -719,6 +746,7 @@ export class EndlessScene extends Phaser.Scene {
     this.best=saveScoredBest(this.run.isPractice,()=>window.localStorage,
       {height:Math.floor(this.run.highest),gifts:this.run.gifts},this.best).best;
     this.audioButton.hidden=true;
+    this.speedButton.hidden=true;
     this.pauseMenu.setAvailable(false);
     this.portrait.setVisible(false);
     this.paintLife(true,false);
@@ -781,6 +809,7 @@ export class EndlessScene extends Phaser.Scene {
     this.best = saved.best;
     this.paintScore();
     this.audioButton.inert = true;
+    this.speedButton.inert=true;
     this.pauseMenu.setAvailable(false);
     report.textContent = Math.floor(score.height / 10) + ' m · Gifts ' + score.gifts;
     document.getElementById('run-record')!.textContent = this.run.isPractice ? 'Practice · Score not saved' :
@@ -864,6 +893,8 @@ export class EndlessScene extends Phaser.Scene {
     this.rescueNoticeUntil = 0;
     this.audioButton.hidden = false;
     this.audioButton.inert = false;
+    this.speedButton.inert=false;
+    this.speedButton.hidden=false;
     this.pauseMenu.setAvailable(true);
     this.resultAt = this.retryAt = this.retrySeed = this.endingAt = undefined;
     this.endingDone = false;
@@ -874,7 +905,10 @@ export class EndlessScene extends Phaser.Scene {
     const url = new URL(location.href);
     url.searchParams.set('seed', String(seed));
     history.replaceState(history.state, '', url);
+    const speed=this.run.santaSpeed;
     this.run = new Run(seed, this.heightPx,this.run.isPractice);
+    this.run.santaSpeed=speed;
+    this.paintSantaSpeed();
     this.wasSpikeStunned=false;
     this.lifeAward.reset();
     this.boostPresentation.reset();

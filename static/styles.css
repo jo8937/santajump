@@ -18,6 +18,12 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 .result { position: absolute; z-index: 2; inset: 0; display: grid; align-items: center; padding: 25px; background: #080b24b8; }
 .result > div { display: grid; gap: 13px; padding: 22px; background: #081052; border: 1px solid #7eb4c8; border-radius: 9px; }
 
+#santa-speed { position:absolute; z-index:3; top:10px; right:20%; min-width:44px; min-height:44px;
+  padding:4px; color:#e9f5ff; background:#081052dd; border:1px solid #7eb4c8;
+  border-radius:8px; font:700 14px system-ui,sans-serif; cursor:pointer; touch-action:manipulation; }
+#santa-speed[aria-pressed="true"] { color:#231932; background:#ffdb7d; border-color:#fff0b1; }
+#santa-speed:focus-visible { outline:3px solid #fbde88; outline-offset:2px; }
+
 #endless-audio { position: absolute; z-index: 3; top: 7px; left: 8px; min-width: 50px; min-height: 50px;
   padding: 2px 5px; display:grid; place-items:center; border: 1px solid #7eb4c8; border-radius: 6px;
   background: #081052; color: #fefefe; font-size:0; cursor: pointer; }

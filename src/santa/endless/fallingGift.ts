@@ -6,7 +6,7 @@ const WARNING_FRAMES = 39;
 const DROP_SPEED = 2.15;
 const PARCEL_RADIUS = 12.5;
 export type FallingParcel = {id:number;x:number;y:number};
-type GiftFrame = {frame:number;highest:number;top:number;bottom:number;player:{x:number;y:number}};
+type GiftFrame = {frame:number;highest:number;top:number;bottom:number;player:{x:number;y:number};midpoint?:{x:number;y:number}};
 
 /** One optional parcel at a time on its own seeded schedule. No platforms or collisions. */
 export class FallingGift {
@@ -23,7 +23,7 @@ export class FallingGift {
       this.parcel.y-=DROP_SPEED;
       const p=this.parcel;
       if(p.y+PARCEL_RADIUS<input.bottom) this.parcel=undefined;
-      else if(p.y-PARCEL_RADIUS<=input.top&&touchesGift(p,input.player)){
+      else if(p.y-PARCEL_RADIUS<=input.top&&(touchesGift(p,input.player)||(input.midpoint&&touchesGift(p,input.midpoint)))){
         this.parcel=undefined;
         return p;
       }
