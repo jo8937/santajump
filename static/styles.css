@@ -49,6 +49,7 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 .skill-wall { --skill-tone:#a0effe; }
 .skill-air { --skill-tone:#dfc4ff; }
 .skill-dive { --skill-tone:#ffbc73; }
+.skill-kick { --skill-tone:#b2fff0; }
 .skill-chip.skill-unlocking { animation:skill-unlock-badge 510ms ease-out both; }
 @keyframes skill-unlock-badge {
   0% { background:var(--skill-tone); color:#10152c; box-shadow:0 0 8px var(--skill-tone); }
