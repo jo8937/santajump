@@ -195,7 +195,7 @@ export class Run {
   public meteor: MeteorNotice | undefined;
   public meteorImpact: MeteorImpact | undefined;
   public rescue: Rescue | undefined;
-  private stock = 0;
+  private stock = 1;
   private lifeThreshold = 10;
   public rescueLanding: {frame:number;platformId:number} | undefined;
   private flight: Flight | undefined;

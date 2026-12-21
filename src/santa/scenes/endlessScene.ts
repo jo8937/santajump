@@ -10,15 +10,12 @@ export class EndlessScene extends Phaser.Scene {
   public run: Run;
   private santa: Phaser.GameObjects.Sprite;
   private portrait: Phaser.GameObjects.Image;
-  private lifeHat: Phaser.GameObjects.Image;
+  private lifeHats: Phaser.GameObjects.Image[];
   private progressGift: Phaser.GameObjects.Image;
   private lifeCount: Phaser.GameObjects.Text;
-  private lifeWord: Phaser.GameObjects.Text;
   private rescueNoticeUntil = 0;
   private nextLifeText: Phaser.GameObjects.Text;
   private nextLifeBar: Phaser.GameObjects.Graphics;
-  private lifeFlash: Phaser.GameObjects.Text;
-  private lifeFlashUntil = 0;
   private rescueTarget: Phaser.GameObjects.Graphics;
   private rescueHint: Phaser.GameObjects.Text;
   private stats: Phaser.GameObjects.Text;
@@ -176,42 +173,38 @@ export class EndlessScene extends Phaser.Scene {
 
   private addLifeGauge(x: number) {
     this.nextLifeBar = this.add.graphics().setDepth(8.5);
-    this.progressGift = this.add.image(x-35,86,'hukuro',0).setDisplaySize(13,13).setDepth(9);
-    this.nextLifeText = this.add.text(x+5,79,'', {
+    this.lifeHats = [-21, 0, 21].map(dx =>
+      this.add.image(x+dx, 89, 'hat', 0).setDisplaySize(20,20).setDepth(9));
+    this.lifeCount = this.add.text(x-2,89,'', {
+      fontFamily:'system-ui, sans-serif', fontSize:'15px', fontStyle:'bold',color:'#fefefe',
+      stroke:'#081052', strokeThickness:3
+    }).setOrigin(0,.5).setDepth(9);
+    this.progressGift = this.add.image(x-33,114,'hukuro',0).setDisplaySize(15,15).setDepth(9);
+    this.nextLifeText = this.add.text(x+6,107,'', {
       fontFamily:'system-ui, sans-serif', fontSize:'11px', fontStyle:'bold',color:'#fff3cd'
     }).setOrigin(.5,0).setDepth(9);
-    this.lifeHat = this.add.image(x-27,110,'hat',0).setDisplaySize(17,17).setDepth(9);
-    this.lifeWord = this.add.text(x-16,110,'Bonus', {
-      fontFamily:'system-ui, sans-serif',fontSize:'10px',fontStyle:'bold',color:'#dce9ff'
-    }).setOrigin(0,.5).setDepth(9);
-    this.lifeCount = this.add.text(x+30,110,'0', {
-      fontFamily:'system-ui, sans-serif', fontSize:'13px', fontStyle:'bold',color:'#fefefe'
-    }).setOrigin(1,.5).setDepth(9);
-    this.lifeFlash = this.add.text(x,128,'LIFE +1', {
-      fontFamily:'system-ui, sans-serif', fontStyle:'bold', fontSize:'13px',
-      color:'#ffe599', backgroundColor:'#191840', padding:{x:5,y:3}
-    }).setOrigin(.5,0).setDepth(9).setVisible(false);
   }
 
   private paintLife(alive: boolean, visible: boolean) {
     const stock = alive ? this.run.extraLives : 0;
-    this.lifeHat.setVisible(visible).setAlpha(stock ? 1 : .43);
-    this.lifeWord.setVisible(visible);
+    const overflow = stock >= this.lifeHats.length + 1;
+    this.lifeHats.forEach((hat, i) => hat.setVisible(visible && (!overflow || i===0))
+      .setAlpha(i<stock ? 1 : .28)
+      .setX(this.portrait.x+(overflow ? -15 : (i-1)*21)));
+    this.lifeCount.setVisible(visible && overflow).setText(overflow ? '+'+stock : '');
     this.progressGift.setVisible(visible);
-    this.lifeCount.setVisible(visible).setText(String(stock));
     const goal=this.run.nextLifeAt;
     const active=Number.isFinite(goal)&&goal>0;
     this.nextLifeText.setVisible(visible).setText(active ? this.run.gifts + '/' + goal + '  →  +1' : 'All bonuses earned');
     const bars=this.nextLifeBar.clear().setVisible(visible);
     if (visible) {
-      const x=this.widthPx-86,y=95,width=76;
-      bars.fillStyle(0x081052,.90).fillRoundedRect(x-4,76,width+8,48,6);
-      bars.lineStyle(1,0x7eb4c8,.72).strokeRoundedRect(x-4,76,width+8,48,6);
+      const x=this.widthPx-86,y=127,width=76;
+      bars.fillStyle(0x081052,.93).fillRoundedRect(x-4,104,width+8,32,6);
+      bars.lineStyle(1,0x7eb4c8,.72).strokeRoundedRect(x-4,104,width+8,32,6);
       bars.fillStyle(0x293759,.98).fillRoundedRect(x,y,width,4,2);
       const filled=active?Math.min(width,width*this.run.gifts/goal):width;
       if (filled>1) bars.fillStyle(0xffd983,.96).fillRoundedRect(x,y,filled,4,2);
     }
-    this.lifeFlash.setVisible(visible && alive && this.time.now < this.lifeFlashUntil);
   }
 
   private paintRescue() {
@@ -363,10 +356,8 @@ export class EndlessScene extends Phaser.Scene {
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
       const current = this.run.player;
-      const previousLives = this.run.extraLives;
       this.run.tick(held || this.pendingJump);
       this.pendingJump = false;
-      if (this.run.extraLives > previousLives) this.lifeFlashUntil = this.time.now + 1350;
       if (this.run.rescue) this.burstRescue(this.run.rescue.x,this.run.rescue.y);
       if (this.run.rescueLanding) this.rescueNoticeUntil = this.time.now + 720;
       const jump = VOLUME[this.audioMode].jump;
@@ -628,7 +619,7 @@ export class EndlessScene extends Phaser.Scene {
     (panel.firstElementChild as HTMLElement).inert = false;
     this.resultSanta.setVisible(false);
     this.portrait.setVisible(true).setFrame(0).setAngle(0);
-    this.lifeFlashUntil = this.rescueNoticeUntil = 0;
+    this.rescueNoticeUntil = 0;
     this.audioButton.hidden = false;
     this.audioButton.inert = false;
     this.pauseMenu.setAvailable(true);

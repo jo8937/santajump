@@ -50,15 +50,15 @@ test('10, 20, 40, 80 cumulative gifts add one stored life each and never spend s
   const run=new Run(42);
   for(const [count,stock,goal] of [[9,0,10],[1,1,20],[9,1,20],[1,2,40],[19,2,40],[1,3,80],[39,3,80],[1,4,160]]){
     award(run,count);
-    assert.equal(run.extraLives,stock);
+    assert.equal(run.extraLives,stock+1);
     assert.equal(run.nextLifeAt,goal);
   }
   const event=fall(run);
-  assert.equal(event.remainingLives,3);
+  assert.equal(event.remainingLives,4);
   assert.equal(run.gifts,80);
   assert.equal(run.nextLifeAt,160);
   finishFlight(run);
-  assert.equal(run.extraLives,3);
+  assert.equal(run.extraLives,4);
 });
 
 test('rescue starts visibly at the bottom, reaches near the top, and lands on a canonical required platform',()=>{
@@ -68,7 +68,7 @@ test('rescue starts visibly at the bottom, reaches near the top, and lands on a 
   assert.ok(event);
   assert.ok(screenY(event.y,run.heightCamera,640)>610);
   assert.equal(run.rescueFlight?.phase,'rise');
-  assert.equal(run.extraLives,0);
+  assert.equal(run.extraLives,1);
   const target=run.platforms.find(p=>p.id===event.platformId);
   const heightBefore=run.highest;
   assert.ok(target&&target.id>=0&&!target.kind);
@@ -87,14 +87,14 @@ test('one fresh descent press chooses another real platform without consuming an
   const run=new Run(14);
   award(run,20);
   const event=fall(run,true);
-  assert.equal(run.extraLives,1);
+  assert.equal(run.extraLives,2);
   const alternate=run.rescueFlight?.alternateId;
   assert.ok(alternate&&alternate!==event.platformId);
   finishFlight(run,true);
   const platform=run.platforms.find(p=>p.id===alternate);
   assert.equal(run.player.y,platform.y);
   assert.deepEqual(run.player,canonicalNext(14,alternate).landed);
-  assert.equal(run.extraLives,1);
+  assert.equal(run.extraLives,2);
   assert.equal(run.gifts,20);
   assert.equal(run.rescue,undefined);
 });
@@ -118,16 +118,19 @@ test('a culled checkpoint is made visible again with its original next platform,
   for(let i=0;i<115&&run.floor<1;i++) run.tick(i<resume.releaseAfter);
   assert.deepEqual(run.player,resume.landed);
   assert.equal(run.gifts,10);
-  assert.equal(run.extraLives,0);
+  assert.equal(run.extraLives,1);
   assert.equal(run.nextLifeAt,20);
 });
 
 test('the last stored life is spent once, and a later unprotected fall is actual game over',()=>{
   const run=new Run(7);
+  assert.equal(run.extraLives,1);
+  assert.equal(fall(run).remainingLives,0);
+  finishFlight(run);
+  assert.equal(run.gifts,0);
   assert.equal(fall(run),undefined);
   assert.equal(run.over,true);
   const saved=new Run(7);
-  award(saved,10);
   fall(saved);
   finishFlight(saved);
   const frame = saved.frames;
@@ -136,7 +139,7 @@ test('the last stored life is spent once, and a later unprotected fall is actual
   assert.equal(saved.rescueLanding,undefined);
   assert.equal(fall(saved),undefined);
   assert.equal(saved.over,true);
-  assert.equal(saved.gifts,10);
+  assert.equal(saved.gifts,0);
 });
 
 test('a late fall at meteor altitude still restores a real seeded continuation',()=>{
@@ -160,5 +163,17 @@ test('a late fall at meteor altitude still restores a real seeded continuation',
     const next=canonicalNext(seed,event.platformId+1);
     for(let i=0;i<115&&run.player.y!==next.platform.y;i++) run.tick(i<next.releaseAfter);
     assert.deepEqual(run.player,next.landed);
+  }
+});
+
+
+test('the initial rescue works across seeds and short or tall viewports without collecting gifts',()=>{
+  for(const view of [360, 640, 800]) for(let seed=0;seed<24;seed++){
+    const run=new Run(seed,view);
+    const event=fall(run);
+    assert.equal(event?.remainingLives,0);
+    assert.equal(run.over,false);
+    finishFlight(run);
+    assert.equal(run.player.y,run.platforms.find(p=>p.id===event.platformId)?.y);
   }
 });
