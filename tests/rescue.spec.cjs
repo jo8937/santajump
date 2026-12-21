@@ -32,7 +32,7 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     const tick=r.tick.bind(r);
     r.tick=held=>{
       tick(held);
-      if (r.rescueLanding) window.rescueLanding={...r.rescueLanding};
+      if (r.rescueLanding) window.rescueLanding={...r.rescueLanding,bgm:s.soundBgm.isPlaying,stock:r.extraLives,over:r.over};
     };
     s.paint();
   });
@@ -72,8 +72,10 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
   await expect.poll(async()=>(await scene()).f).toBeGreaterThan(landed.landing.frame+2);
   await fall(false);
   await expect.poll(async()=>((await scene()).landing?.frame ?? 0)).toBeGreaterThan(landed.landing.frame);
-  await expect.poll(scene).toMatchObject({gifts:10,count:0,bgm:true});
-  await fall(false);
+  expect((await scene()).landing).toMatchObject({stock:0,bgm:true,over:false});
+  // The run is intentionally not paused on landing, so Santa may already
+  // walk off the ledge while browser polling is idle.
+  if(!(await page.getByRole('heading',{name:'Run over'}).isVisible())) await fall(false);
   await expect(page.getByRole('heading',{name:'Run over'})).toBeVisible();
   await expect.poll(scene).toMatchObject({gifts:10,count:0,bgm:false});
   expect(errors).toEqual([]);
