@@ -632,6 +632,7 @@ export class Run {
   public platforms: Platform[] = [startingPlatform];
   public specials: Platform[] = [];
   public frames = 0;
+  public santaSpeed:1|2=1;
   public highest = 0;
   public gifts = 0;
   public giftItems: Gift[] = [];
@@ -1002,13 +1003,13 @@ export class Run {
     return proposals;
   }
 
-  private hitWalker(top:number,bottom:number){
+  private hitWalker(top:number,bottom:number,advanceWorld:boolean){
     const highest=Math.max(this.highest,this.player.y);
-    const looking=!this.outerWalker.triggered&&highest>=OUTER_WALKER_METERS*10&&highest<OUTER_WALKER_END_METERS*10;
+    const looking=advanceWorld&&!this.outerWalker.triggered&&highest>=OUTER_WALKER_METERS*10&&highest<OUTER_WALKER_END_METERS*10;
     if(!this.outerWalker.state&&(!looking||this.frames%5!==0))return false;
     const proposals=looking?this.walkerLedges(top,bottom):[];
     const path=looking?this.walkerPath(top,bottom):[];
-    this.outerWalker.tick({highest,top,bottom,ledges:proposals.length?[...this.specials,...proposals]:this.specials,
+    if(advanceWorld)this.outerWalker.tick({highest,top,bottom,ledges:proposals.length?[...this.specials,...proposals]:this.specials,
       path,unavailableId:this.meteor?.platformId});
     const encounter=this.outerWalker.state;
     if(!encounter)return false;
@@ -1020,6 +1021,70 @@ export class Run {
     this.highest=highest;
     this.walkerHit={frame:this.frames,platformId:encounter.platformId,x:this.player.x,y:this.player.y};
     this.spikeStun={...this.walkerHit,totalTicks:SPIKE_STUN_TICKS,ticksLeft:SPIKE_STUN_TICKS,cause:'walker'};
+    return true;
+  }
+
+  // Keep scenery/hazards at 60 Hz; only repeat the player's collision-sized step.
+  private moveSanta(held:boolean,active:Platform[],wasOnGround:boolean,advanceWorld:boolean){
+    const launching=this.player.landed&&active.find(p=>boosts(p)&&p.y===this.player.y&&overlaps(this.player.x,p));
+    const lift=this.player;
+    this.player=step(this.player,held,this.platforms.concat(active));
+    if(launching&&this.player.vy>0&&!this.player.landed){
+      this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
+    }
+    if(this.sustainedJump.update({
+      peak:Math.max(this.highest,this.player.y),held,airborne:!this.player.landed,
+      fromGround:lift.landed,ordinary:!launching,upwardVelocity:this.player.vy,
+    })){
+      this.player={...this.player,vy:Math.max(this.player.vy,LONG_JUMP_SPEED),cut:true};
+      this.longJump={frame:this.frames,x:this.player.x,y:this.player.y};
+    }
+    const bounced=!lift.landed&&!this.player.landed&&lift.direction!==this.player.direction;
+    const wall=this.wallBoost.update({
+      frame:this.frames,peak:Math.max(this.highest,this.player.y),held,
+      airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
+      descending:lift.vy<0&&this.player.vy<0&&
+        screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view,
+      contact:bounced?(this.player.direction===1?'left':'right'):undefined,
+    });
+    if(wall.armed){
+      this.wallContact={frame:this.frames,x:wall.armed==='left'?LOW_X:HIGH_X,y:this.player.y,side:wall.armed,recovery:wall.recovery};
+    }
+    if(wall.launch){
+      this.player={...this.player,vy:wallBoostVelocity(this.player.vy),cut:true};
+      this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch,recovery:wall.recovery};
+    }
+    if(this.deepSpaceJump.update({
+      peak:Math.max(this.highest,this.player.y),held,wallLaunch:Boolean(wall.launch),
+      airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
+      fromGround:lift.landed||wasOnGround,upwardVelocity:this.player.vy,
+    })){
+      this.wallBoost.spend();
+      this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
+      this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
+    }
+    if(this.player.landed){
+      const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
+      if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
+        this.highest=Math.max(this.highest,this.player.y);
+        this.spikeHit={frame:this.frames,platformId:landing.id,x:this.player.x,y:this.player.y};
+        this.spikeStun={...this.spikeHit,ticksLeft:SPIKE_STUN_TICKS,totalTicks:SPIKE_STUN_TICKS};
+        return false;
+      }
+      if(landing&&crumbles(landing)&&landing.breakAt===undefined) landing.breakAt=this.frames+45;
+    }
+    const walkerTop=screenY(0,Math.max(this.heightCamera,this.player.y-this.view*.36),this.view);
+    if(this.hitWalker(walkerTop,walkerTop-this.view,advanceWorld))return false;
+    this.giftItems = this.giftItems.filter(g => {
+      if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
+      if (touchesGift(g,this.player)) {
+        this.pickUpGift(g);
+        return false;
+      }
+      return true;
+    });
+    this.highest = Math.max(this.highest, this.player.y);
+    this.heightCamera = Math.max(this.heightCamera, this.player.y - this.view * .36);
     return true;
   }
 
@@ -1067,68 +1132,22 @@ export class Run {
       this.player={...this.player,landed:false,vy:0,ticks:0,cut:true};
     }
     const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
-    const launching=this.player.landed&&active.find(p=>boosts(p)&&p.y===this.player.y&&overlaps(this.player.x,p));
-    const lift=this.player;
-    this.player=step(this.player,held,this.platforms.concat(active));
-    if(launching&&this.player.vy>0&&!this.player.landed){
-      this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
-    }
-    if(this.sustainedJump.update({
-      peak:Math.max(this.highest,this.player.y),held,airborne:!this.player.landed,
-      fromGround:lift.landed,ordinary:!launching,upwardVelocity:this.player.vy,
-    })){
-      this.player={...this.player,vy:Math.max(this.player.vy,LONG_JUMP_SPEED),cut:true};
-      this.longJump={frame:this.frames,x:this.player.x,y:this.player.y};
-    }
-    const bounced=!lift.landed&&!this.player.landed&&lift.direction!==this.player.direction;
-    const wall=this.wallBoost.update({
-      frame:this.frames,peak:Math.max(this.highest,this.player.y),held,
-      airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
-      descending:lift.vy<0&&this.player.vy<0&&
-        screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view,
-      contact:bounced?(this.player.direction===1?'left':'right'):undefined,
-    });
-    if(wall.armed){
-      this.wallContact={frame:this.frames,x:wall.armed==='left'?LOW_X:HIGH_X,y:this.player.y,side:wall.armed,recovery:wall.recovery};
-    }
-    if(wall.launch){
-      this.player={...this.player,vy:wallBoostVelocity(this.player.vy),cut:true};
-      this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch,recovery:wall.recovery};
-    }
-    if(this.deepSpaceJump.update({
-      peak:Math.max(this.highest,this.player.y),held,wallLaunch:Boolean(wall.launch),
-      airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
-      fromGround:lift.landed||prior.landed,upwardVelocity:this.player.vy,
-    })){
-      this.wallBoost.spend();
-      this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
-      this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
-    }
-    if(this.player.landed){
-      const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
-      if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
-        this.highest=Math.max(this.highest,this.player.y);
-        this.spikeHit={frame:this.frames,platformId:landing.id,x:this.player.x,y:this.player.y};
-        this.spikeStun={...this.spikeHit,ticksLeft:SPIKE_STUN_TICKS,totalTicks:SPIKE_STUN_TICKS};
-        return;
+    let midpoint:Motion|undefined;
+    for(let i=0;i<this.santaSpeed;i++){
+      if(!this.moveSanta(held,active,i===0?prior.landed:this.player.landed,i===0))return;
+      if(this.player.y<this.heightCamera-this.view*.83)break;
+      if(i===0&&this.santaSpeed===2){
+        midpoint=this.player;
+        if(midpoint.landed){
+          const p=this.platforms.find(p=>p.y===midpoint!.y&&overlaps(midpoint!.x,p));
+          if(p)this.floor=Math.max(p.id,this.floor);
+        }
+        this.pruneBelowView();
       }
-      if(landing&&crumbles(landing)&&landing.breakAt===undefined) landing.breakAt=this.frames+45;
     }
-    const walkerTop=screenY(0,Math.max(this.heightCamera,this.player.y-this.view*.36),this.view);
-    if(this.hitWalker(walkerTop,walkerTop-this.view))return;
-    this.giftItems = this.giftItems.filter(g => {
-      if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
-      if (touchesGift(g,this.player)) {
-        this.pickUpGift(g);
-        return false;
-      }
-      return true;
-    });
-    this.highest = Math.max(this.highest, this.player.y);
-    this.heightCamera = Math.max(this.heightCamera, this.player.y - this.view * .36);
     const top=screenY(0,this.heightCamera,this.view);
     if(!this.giftCapReached){
-      const giftFrame={frame:this.frames,highest:this.highest,top,bottom:top-this.view,player:this.player};
+      const giftFrame={frame:this.frames,highest:this.highest,top,bottom:top-this.view,player:this.player,midpoint};
       const falling=this.fallingGift.tick(giftFrame);
       if(falling)this.pickUpGift(falling);
       if(!this.giftCapReached)for(const gift of this.giftFever.tick(giftFrame))this.pickUpGift(gift);
