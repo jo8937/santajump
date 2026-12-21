@@ -36,6 +36,14 @@ export class WallBoost {
     this.recent=undefined;
   }
 
+  available(peak:number):boolean {
+    return peak>=WALL_BOOST_METERS*10&&!this.spent;
+  }
+
+  inputWindow(frame:number):WallSide|undefined {
+    return this.recent&&frame<this.recent.until?this.recent.side:undefined;
+  }
+
   update(input:WallBoostInput):{armed?:WallSide;launch?:WallSide;recovery?:true}{
     const fresh=input.held&&!this.priorHeld;
     this.priorHeld=input.held;
@@ -43,8 +51,7 @@ export class WallBoost {
       this.reset(input.held);
       return {};
     }
-    if(input.peak<WALL_BOOST_METERS*10)return {};
-    if(this.spent){this.recent=undefined;return {};}
+    if(!this.available(input.peak)){this.recent=undefined;return {};}
     if(this.recent&&input.frame>=this.recent.until)this.recent=undefined;
     if(input.contact)this.recent={side:input.contact,until:input.frame+WALL_BOOST_FRAMES,
       ...(input.descending?{recovery:true as const}:{})};

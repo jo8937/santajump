@@ -665,6 +665,17 @@ export class Run {
   private diveCharge=new ReverseDive();
   public airJump: {frame:number;x:number;y:number}|undefined;
   private deepSpaceJump=new AirJump();
+  public get wallHint():{side:WallSide;ready:boolean}|undefined {
+    const p=this.player;
+    const screen=screenY(p.y,this.heightCamera,this.view);
+    if(this.over||this.flight||this.spikeStun||p.landed||screen<0||
+      screen-RADIUS*2>=this.view||!this.wallBoost.available(Math.max(this.skillPeak,p.y)))return;
+    const ready=this.wallBoost.inputWindow(this.frames+1);
+    if(ready)return {side:ready,ready:true};
+    const distance=p.direction===1?HIGH_X-p.x:p.x-LOW_X;
+    if(distance>58)return;
+    return {side:p.direction===1?'right':'left',ready:false};
+  }
   public get airJumpReady(){return !this.flight&&this.deepSpaceJump.available(this.skillPeak);}
   private wallBoost=new WallBoost();
   public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
