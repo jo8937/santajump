@@ -1,5 +1,7 @@
 import {saveBest,type Score} from './records.ts';
 
+export const PRACTICE_START_LIVES=99;
+
 /** The private host enables this client feature after authenticating the owner. */
 export function isPracticeMode(doc: Pick<Document,'querySelector'>, location: Pick<Location,'search'>) {
   const options=new URLSearchParams(location.search);

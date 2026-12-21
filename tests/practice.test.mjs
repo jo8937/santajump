@@ -33,14 +33,14 @@ test('practice result never accesses the records store but ordinary scores still
   assert.deepEqual(JSON.parse(raw),score);
 });
 
-test('repeat rescues never consume practice lives',()=>{
+test('repeat practice rescues consume exactly one of the 99 starting lives',()=>{
   const viewport=600,run=new Run(77,viewport,true);
   for(let i=0;i<5;i++){
     run.player={...startingMotion(),y:run.heightCamera-viewport,vy:-200,landed:false};
     run.tick(false);
     assert.ok(run.rescue);
-    assert.equal(run.rescue.remainingLives,Infinity);
-    assert.equal(run.extraLives,Infinity);
+    assert.equal(run.rescue.remainingLives,98-i);
+    assert.equal(run.extraLives,98-i);
     assert.equal(run.over,false);
     for(let tick=0;run.rescueFlight&&tick<100;tick++)run.tick(false);
     assert.equal(run.player.landed,true);

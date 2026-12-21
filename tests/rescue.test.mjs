@@ -287,3 +287,18 @@ test('the temporary chase does not count as a platform leaving the world',()=>{
   assert.equal(atEdge.melt,undefined);
   assert.equal(r.heightCamera,1000);
 });
+
+test('practice starts at 99, spends stock, and does not silently revive from zero',()=>{
+  const r=new Run(77,640,true);
+  assert.equal(r.extraLives,99);
+  award(r,10);
+  assert.equal(r.extraLives,100);
+  assert.equal(fall(r)?.remainingLives,99);
+  finishFlight(r);
+  r.stock=1;
+  assert.equal(fall(r)?.remainingLives,0);
+  finishFlight(r);
+  assert.equal(fall(r),undefined);
+  assert.equal(r.over,true);
+  assert.equal(r.extraLives,0);
+});
