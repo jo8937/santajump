@@ -8,6 +8,9 @@ export class EndlessScene extends Phaser.Scene {
   public run: Run;
   private santa: Phaser.GameObjects.Sprite;
   private portrait: Phaser.GameObjects.Image;
+  private lifeHat: Phaser.GameObjects.Image;
+  private lifeCount: Phaser.GameObjects.Text;
+  private stats: Phaser.GameObjects.Text;
   private resultSanta: Phaser.GameObjects.Image;
   private resultAt: number | undefined;
   private retryAt: number | undefined;
@@ -69,7 +72,9 @@ export class EndlessScene extends Phaser.Scene {
     this.soundJump = this.sound.add('jump');
     this.soundGift = this.sound.add('gift-chime');
     this.soundBgm = this.sound.add('bgm', {loop: true, volume: .35});
-    this.portrait = this.add.image(this.widthPx - 38, 30, 'icon', 0).setDisplaySize(52, 52).setDepth(6);
+    const portraitX = this.widthPx - 43;
+    this.portrait = this.add.image(portraitX, 40, 'icon', 0).setDisplaySize(72, 72).setDepth(9);
+    this.addLifeGauge(portraitX);
     this.resultSanta = this.add.image(this.widthPx / 2, 0, 'scg', 2).setDepth(7).setVisible(false);
     this.audioButton = document.getElementById('endless-audio') as HTMLButtonElement;
     this.audioButton.hidden = false;
@@ -126,15 +131,32 @@ export class EndlessScene extends Phaser.Scene {
       this.soundJump.destroy();
       this.soundGift.destroy();
     });
-    this.label = this.add.text(16, 13, '', {
-      fontFamily: 'system-ui, sans-serif', fontSize: '16px', color: '#fefefe',
-      padding: {x: 9, y: 5}, backgroundColor: '#081052'
-    }).setDepth(3);
+    this.label = this.add.text(this.widthPx/2, 7, '', {
+      fontFamily: 'system-ui, sans-serif', fontSize: '23px', fontStyle: 'bold', color: '#fefefe',
+      padding: {x: 10, y: 2}, backgroundColor: '#081052'
+    }).setOrigin(.5,0).setDepth(8);
+    this.stats = this.add.text(this.widthPx/2, 39, '', {
+      fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: '#e5f3ff',
+      padding: {x: 6, y: 4}, backgroundColor: '#081052'
+    }).setOrigin(.5,0).setDepth(8);
     this.stageBanner = this.add.text(this.widthPx/2, 118, '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '16px', color: '#f5fbff',
       backgroundColor: '#101d3b', padding: {x: 13, y: 7},
     }).setOrigin(.5).setDepth(5);
     this.paint();
+  }
+
+  private addLifeGauge(x: number) {
+    this.lifeHat = this.add.image(x-10, 91, 'hat', 0).setDisplaySize(22,22).setDepth(9);
+    this.lifeCount = this.add.text(x+5,91,'1', {
+      fontFamily:'system-ui, sans-serif', fontSize:'14px', fontStyle:'bold', color:'#fefefe',
+      padding:{x:4,y:2}, backgroundColor:'#081052'
+    }).setOrigin(0,.5).setDepth(9);
+  }
+
+  private paintLife(alive: boolean, visible: boolean) {
+    this.lifeHat.setVisible(visible).setAlpha(alive ? 1 : .37);
+    this.lifeCount.setVisible(visible).setText(alive ? '1' : '0');
   }
 
   private screenY(height: number) {
@@ -270,8 +292,8 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private paintScore() {
-    this.label.setText(Math.floor(this.run.highest / 10) + ' m  ·  Gifts ' + this.run.gifts
-      + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
+    this.label.setText(Math.floor(this.run.highest / 10) + ' m');
+    this.stats.setText('Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
   }
 
   private paintMeteor() {
@@ -336,9 +358,11 @@ export class EndlessScene extends Phaser.Scene {
     this.best=saveBest(()=>window.localStorage,{height:Math.floor(this.run.highest),gifts:this.run.gifts}).best;
     this.audioButton.hidden=true;
     this.portrait.setVisible(false);
+    this.paintLife(true,false);
     this.stageBanner.setVisible(false);
     this.meteorGraphic.clear();
     this.label.setVisible(false);
+    this.stats.setVisible(false);
     [this.platforms,this.marks,this.giftPool,this.giftTrail].forEach(pool=>pool.forEach(x=>x.setVisible(false)));
     this.santa.setVisible(false);
     this.scenery.paint(HOME_STAR_METERS*10,HOME_STAR_METERS*10,time);
@@ -396,6 +420,7 @@ export class EndlessScene extends Phaser.Scene {
     panel.toggleAttribute('data-clear', clear);
     panel.hidden = false;
     if (!clear) {
+      this.paintLife(false,true);
       this.santa.anims.stop();
       this.santa.setVisible(false);
       for (const star of this.giftTrail) star.setVisible(false);
@@ -421,8 +446,10 @@ export class EndlessScene extends Phaser.Scene {
   private paintResult(now: number) {
     if (this.endingDone) return;
     const elapsed = Math.max(0, now - this.resultAt!);
-    const scale = Math.min(306, this.heightPx * .45) / 800;
-    const y = this.heightPx * .32;
+    // Use most of the viewport behind the translucent card; keep the face in
+    // the upper portion even on a short mobile viewport.
+    const scale = Math.min(this.widthPx * 1.6, this.heightPx * .94) / 800;
+    const y = this.heightPx * .52;
     if (this.retryAt === undefined) {
       const beat = this.reduceMotion ? 4 : Math.min(4, Math.floor(elapsed / 150));
       this.portrait.setFrame([3, 5, 8, 4, 5][beat]).setAngle(beat < 4 ? [0, -9, 13, -6][beat] : 0);
@@ -433,7 +460,7 @@ export class EndlessScene extends Phaser.Scene {
           * Math.max(0, 1 - (elapsed - 300) / 1300);
         this.resultSanta.setTexture('santa-dizzy').setAngle(sway);
       }
-      this.resultSanta.setScale(scale)
+      this.resultSanta.setScale(scale * 800 / this.resultSanta.height)
         .setPosition(this.widthPx / 2, y - Math.max(0, 1 - elapsed / 190) * (this.reduceMotion ? 0 : 17));
       return;
     }
@@ -449,7 +476,7 @@ export class EndlessScene extends Phaser.Scene {
       const t = (retry - 180) / 580;
       this.portrait.setFrame(0);
       this.resultSanta.setFrame(this.retrySeed === this.seed ? 0 : 1).setScale(scale * (1 - .42 * t))
-        .setPosition(this.widthPx / 2 + 24 * t, y + 21 - (y + 201) * (1 - (1 - t) ** 3));
+        .setPosition(this.widthPx / 2 + 24 * t, y + 21 - (y + this.resultSanta.displayHeight/2 + 48) * (1 - (1 - t) ** 3));
     } else this.resetRun(this.retrySeed!);
   }
 
@@ -461,6 +488,7 @@ export class EndlessScene extends Phaser.Scene {
     (panel.firstElementChild as HTMLElement).inert = false;
     this.resultSanta.setVisible(false);
     this.portrait.setVisible(true).setFrame(0).setAngle(0);
+    this.paintLife(true,true);
     this.audioButton.hidden = false;
     this.audioButton.inert = false;
     document.getElementById('mode-back')!.hidden = false;
@@ -479,6 +507,7 @@ export class EndlessScene extends Phaser.Scene {
     this.started = this.pendingJump = false;
     this.waitForRelease = this.space.isDown || this.input.activePointer.isDown;
     this.label.setVisible(true);
+    this.stats.setVisible(true);
     this.santa.setVisible(true);
     this.paint();
     this.applyAudioMode();

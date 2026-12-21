@@ -18,7 +18,7 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 .result { position: absolute; z-index: 2; inset: 0; display: grid; align-items: center; padding: 25px; background: #080b24b8; }
 .result > div { display: grid; gap: 13px; padding: 22px; background: #081052; border: 1px solid #7eb4c8; border-radius: 9px; }
 
-#endless-audio { position: absolute; z-index: 3; top: 58px; right: 9px; min-height: 44px;
+#endless-audio { position: absolute; z-index: 3; top: 7px; left: 8px; min-height: 44px;
   padding: 0 9px; border: 1px solid #7eb4c8; border-radius: 6px; background: #081052;
   color: #fefefe; font: 600 13px system-ui, sans-serif; cursor: pointer; }
 #endless-audio:focus-visible { outline: 3px solid #fbde88; outline-offset: 2px; }
@@ -56,10 +56,16 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 /* The original full-body Santa stays on the canvas in front of the scenery.
    Keep the result text down low, fading it away during the launch. */
 .result { z-index: 4; }
-.result:not([data-clear]) { align-items: end; padding: 14px clamp(14px, 5vw, 24px); background: linear-gradient(transparent 38%, #080b24a6 63%, #080b24e8); }
-.result:not([data-clear]) > div { gap: 8px; padding: 12px 16px; }
+.result:not([data-clear]) { align-items: end; padding: 14px clamp(14px, 5vw, 24px); background: linear-gradient(#080b2412, transparent 31%, #080b2444); }
+.result:not([data-clear]) > div { gap: 8px; padding: 12px 16px;
+  background: #081052b5; border-color: #a7e7f9a8; backdrop-filter: blur(2px); }
 .result:not([data-clear]) h1 { font-size: clamp(28px, 9vw, 38px); }
 .result:not([data-clear]) p:not(.eyebrow) { font-size: 14px; }
 .result.retrying { background: transparent; }
 .result.retrying > div { opacity: 0; pointer-events: none; transition: opacity 160ms ease-out; }
 @media (prefers-reduced-motion: reduce) { .result.retrying > div { transition: none; } }
+
+@media (max-height:580px) {
+  .result:not([data-clear]) { padding-bottom:8px; }
+  .result:not([data-clear]) > div { gap:5px; padding:8px 14px; }
+}
