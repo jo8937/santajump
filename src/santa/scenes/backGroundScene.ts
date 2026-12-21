@@ -30,15 +30,14 @@ export class BackGroundScene extends Phaser.Scene {
   }
 
   public createSnows():void{
-    let particles = this.add.particles('snowflakes');
-    particles.createEmitter({
+    this.add.particles(0, 0, 'snowflakes', {
         x: { min: 0, max: 400 },
         y: { min: 0, max: 20 },
         lifespan: 5000,
         speedY: { min: 100, max: 200 },
         speedX: { min: -50, max: 50 },
         scale: { start: 0.2, end: 1 },
-        quantity: 0.1,
+        quantity: 1,
         gravityY: 11,
         blendMode: Phaser.BlendModes.LUMINOSITY,
         rotate: { min: 0, max: 100 },

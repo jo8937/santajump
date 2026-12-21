@@ -124,9 +124,10 @@ export class Santa extends Phaser.GameObjects.Sprite {
   }
 
   initAnimation() : void {
-    this.anims.animationManager.create({
+    if (this.scene.anims.get("left")) return;
+    this.scene.anims.create({
         key: "left",
-        frames: this.anims.animationManager.generateFrameNumbers("santa", {
+        frames: this.scene.anims.generateFrameNumbers("santa", {
           start: 0,
           end: 3
         }),
@@ -134,15 +135,15 @@ export class Santa extends Phaser.GameObjects.Sprite {
         repeat: -1
       });
   
-      this.anims.animationManager.create({
+      this.scene.anims.create({
         key: "turn",
         frames: [{ key: "santa", frame: 4 }],
         frameRate: 10
       });
   
-      this.anims.animationManager.create({
+      this.scene.anims.create({
         key: "right",
-        frames: this.anims.animationManager.generateFrameNumbers("santa", {
+        frames: this.scene.anims.generateFrameNumbers("santa", {
           start: 5,
           end: 8
         }),

@@ -24,9 +24,9 @@ export class Enermy extends Phaser.GameObjects.Sprite {
   }
 
   initAnimation() : void {
-    this.anims.animationManager.create({
+    if (!this.scene.anims.get("nurunuru")) this.scene.anims.create({
         key: "nurunuru",
-        frames: this.anims.animationManager.generateFrameNumbers(this.key, {
+        frames: this.scene.anims.generateFrameNumbers(this.key, {
           start: 0,
           end: 2
         }),

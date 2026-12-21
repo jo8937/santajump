@@ -240,7 +240,7 @@ test('live gift feedback sparks once and respects quiet and mute', async ({page}
     const run = scene.run;
     run.heightCamera = 0;
     run.player = {x:205,y:70,vy:0,landed:true,ticks:0,cut:false,direction:1};
-    run.platforms = [{id:0,x:65,y:70,width:245}];
+    run.platforms = [{id:0,x:0,y:70,width:400}];
     run.specials = [];
     run.giftItems = [{id:77000,x:205,y:98}];
     if (!window.giftAudioCalls) {
@@ -332,5 +332,29 @@ test('hidden finale locks the record, shows the original CG, then returns to the
   }
   await expect(page.getByRole('heading',{name:'My Star reached'})).toBeVisible({timeout:8500});
   await expect(page.getByRole('heading',{name:'Run over'})).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('modern engine still reaches and restarts the original Classic ending', async ({page})=>{
+  await observeGame(page);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/?mode=classic');
+  await expect.poll(()=>page.evaluate(()=>window.classicTestGame?.scene.getScene('MainScene')?.stage?.santa!=null)).toBe(true);
+  expect(await page.evaluate(()=>window.Phaser.VERSION)).toBe('4.3.0');
+  await page.evaluate(()=>{
+    const main=window.classicTestGame.scene.getScene('MainScene');
+    const gift=main.stage.objects.getChildren()[0];
+    const santa=main.stage.santa;
+    gift.body.setAllowGravity(false);
+    gift.body.reset(155,240);
+    santa.body.reset(155,240);
+  });
+  await expect.poll(()=>page.evaluate(()=>{
+    const end=window.classicTestGame.scene.getScene('EndingScene');
+    return Boolean(end?.sys.isActive()&&end?.infoText?.some(line=>line.text==='C L E A R'));
+  }),{timeout:9000}).toBe(true);
+  await page.locator('canvas').click({position:{x:115,y:230}});
+  await expect.poll(()=>page.evaluate(()=>window.classicTestGame.scene.getScene('MainScene').sys.isActive())).toBe(true);
   expect(errors).toEqual([]);
 });
