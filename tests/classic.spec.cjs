@@ -240,7 +240,7 @@ test('live gift feedback sparks once and respects quiet and mute', async ({page}
     const run = scene.run;
     run.heightCamera = 0;
     run.player = {x:205,y:70,vy:0,landed:true,ticks:0,cut:false,direction:1};
-    run.platforms = [{id:0,x:65,y:70,width:245}];
+    run.platforms = [{id:0,x:0,y:70,width:400}];
     run.specials = [];
     run.giftItems = [{id:77000,x:205,y:98}];
     if (!window.giftAudioCalls) {
