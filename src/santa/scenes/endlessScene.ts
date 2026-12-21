@@ -53,6 +53,8 @@ export class EndlessScene extends Phaser.Scene {
   private meteorGraphic: Phaser.GameObjects.Graphics;
   private gimmickGraphic: Phaser.GameObjects.Graphics;
   private spikeTiles: Phaser.GameObjects.Image[] = [];
+  private outerWalkerBody: Phaser.GameObjects.Sprite;
+  private outerWalkerGlow: Phaser.GameObjects.Graphics;
   private parcelMarker: Phaser.GameObjects.Graphics;
   private feverGlow: Phaser.GameObjects.Graphics;
   private feverBanner: Phaser.GameObjects.Text;
@@ -86,6 +88,10 @@ export class EndlessScene extends Phaser.Scene {
     this.scenery = new EndlessScenery(this, this.widthPx, this.heightPx, this.reduceMotion);
     this.meteorGraphic=this.add.graphics().setDepth(1.7);
     this.gimmickGraphic=this.add.graphics().setDepth(.6);
+    this.outerWalkerGlow=this.add.graphics().setDepth(1.1);
+    this.outerWalkerBody=this.add.sprite(0,0,'outer-walker',0)
+      .setOrigin(.5,91/96).setDisplaySize(54,54).setDepth(1.55).setVisible(false);
+    this.outerWalkerBody.name='outer-walker-body';
     this.parcelMarker=this.add.graphics().setDepth(1.4);
     this.feverGlow=this.add.graphics().setDepth(1.1);
     this.feverBanner=this.add.text(this.widthPx/2,145,'',{
@@ -416,6 +422,7 @@ export class EndlessScene extends Phaser.Scene {
         this.flashAirJump(this.run.player.x,this.run.player.y,false);
       }
       if (this.run.spikeHit) this.flashSpike(this.run.spikeHit.x,this.run.spikeHit.y);
+      if (this.run.walkerHit) this.flashSpike(this.run.walkerHit.x,this.run.walkerHit.y,0xcc9cff);
       const wallJump=this.run.wallJump, wallCue=this.run.wallContact;
       if(wallJump) this.flashWall(wallJump,true);
       else if(wallCue) this.flashWall(wallCue,false);
@@ -425,7 +432,7 @@ export class EndlessScene extends Phaser.Scene {
         const run=this.run, {x,y,remainingLives,cause}=run.rescue!;
         if(!run.isPractice)this.lifeAward.spend(this.lifeEffectX(remainingLives+1),89);
         // Let the HUD register the spent charge first. The simulation never waits.
-        const cueDelay=cause==='spike'?65:(this.reduceMotion?65:115);
+        const cueDelay=cause==='spike'||cause==='walker'?65:(this.reduceMotion?65:115);
         this.time.delayedCall(cueDelay,()=>{
           if(this.run===run&&!run.over&&this.endingAt===undefined) this.burstRescue(x,y);
         });
@@ -480,7 +487,7 @@ export class EndlessScene extends Phaser.Scene {
     this.gimmickGraphic.clear();
     let usedSpikes=0;
     const glyph = {moving:'↔', crumble:'⌁', ice:'◇', boost:'↑', 'moving-ice':'↔ ◇',
-      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'↟','long-shelf':'⇧','wall-shelf':'⤴'};
+      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'↟','long-shelf':'⇧','wall-shelf':'⤴','walker-ledge':''};
     visible.forEach((p, i) => {
       const y=this.screenY(p.y);
       const img = this.platforms[i] || (this.platforms[i] = this.add.image(0, 0, 'panel').setOrigin(0, 0));
@@ -532,6 +539,7 @@ export class EndlessScene extends Phaser.Scene {
     });
     this.giftPool.slice(visibleGifts.length).forEach(img => img.setVisible(false));
     this.paintMeteor();
+    this.paintOuterWalker();
     this.paintParcelCue();
     this.paintFever();
     this.paintRescue();
@@ -609,8 +617,30 @@ export class EndlessScene extends Phaser.Scene {
     }
   }
 
-  private flashSpike(x:number,y:number) {
-    const impact=this.add.image(x,this.screenY(y)-10,'gift-spark').setDepth(5).setTint(0xffa49d);
+  private paintOuterWalker() {
+    const state=this.run.outerWalker.state,glow=this.outerWalkerGlow.clear();
+    const body=this.outerWalkerBody;
+    body.setVisible(false);
+    if(!state||this.run.over||this.endingAt!==undefined) return;
+    const {x,direction,phase,phaseFrame}=state,y=this.screenY(state.y);
+    if(y< -16||y>=this.heightPx+12) return;
+    if(phase==='arrival'){
+      const radius=this.reduceMotion?12:11+Math.min(7,phaseFrame/3);
+      glow.lineStyle(1.5,0xc381ff,.85).strokeEllipse(x,y-2,radius*2,8);
+      glow.fillStyle(0x88f5ed,.82).fillCircle(x,y-12,2);
+      return;
+    }
+    const walkingFrame=[0,1,2,1][Math.floor(phaseFrame/7)%4];
+    const falling=phase==='falling';
+    body.setPosition(x,y).setFlipX(direction<0).setFrame(falling?3:walkingFrame).setVisible(true)
+      .setAngle(this.reduceMotion||!falling?0:direction*Math.min(13,phaseFrame*.45));
+    // Tiny violet rim light differentiates the solid body from the dark sky.
+    glow.fillStyle(0xab76e5,.13).fillEllipse(x,y-21,49,45);
+    if(!falling)glow.lineStyle(1,0xb86bec,.55).strokeEllipse(x,y,34,6);
+  }
+
+  private flashSpike(x:number,y:number,tint=0xffa49d) {
+    const impact=this.add.image(x,this.screenY(y)-10,'gift-spark').setDepth(5).setTint(tint);
     impact.name='spike-impact';
     impact.setDisplaySize(this.reduceMotion?17:32,this.reduceMotion?17:32);
     this.tweens.add({targets:impact,alpha:0,duration:220,onComplete:()=>impact.destroy()});
@@ -676,6 +706,8 @@ export class EndlessScene extends Phaser.Scene {
     this.boostPresentation.reset();
     this.gimmickGraphic.clear();
     this.parcelMarker.clear();
+    this.outerWalkerBody.setVisible(false);
+    this.outerWalkerGlow.clear();
     this.feverGlow.clear();
     this.feverBanner.setVisible(false);
     this.spikeTiles.forEach(spike=>spike.setVisible(false));
@@ -734,6 +766,8 @@ export class EndlessScene extends Phaser.Scene {
     this.boostPresentation.reset();
     this.lifeAward.reset();
     this.resultAt = this.time.now;
+    this.outerWalkerBody.setVisible(false);
+    this.outerWalkerGlow.clear();
     this.feverGlow.clear();
     this.feverBanner.setVisible(false);
     this.pendingJump = false;
