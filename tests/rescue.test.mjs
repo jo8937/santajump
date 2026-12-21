@@ -99,27 +99,80 @@ test('one fresh descent press chooses another real platform without consuming an
   assert.equal(run.rescue,undefined);
 });
 
-test('a culled checkpoint is made visible again with its original next platform, never its old gifts',()=>{
-  const run=new Run(61,360);
+test('an offscreen checkpoint is skipped instead of dragging the camera back',()=>{
+  const seed=61,view=360,run=new Run(seed,view);
   award(run,10);
-  const originalNext=run.platforms.find(p=>p.id===1);
-  run.highest=Math.min(originalNext.y-1,110);
+  const first=run.platforms.find(p=>p.id===1);
+  run.highest=Math.min(first.y-1,110);
   run.heightCamera=95;
-  const oldY=screenY(startingPlatform.y,run.heightCamera,360);
-  assert.ok(oldY>=360);
-  const event=fall(run);
-  assert.equal(event.platformId,0);
-  assert.ok(run.platforms.includes(startingPlatform));
-  assert.ok(run.platforms.includes(originalNext));
-  assert.ok(screenY(startingPlatform.y,run.heightCamera,360)<360);
-  assert.equal(run.giftItems.some(g=>g.id>=10000),false);
+  assert.ok(screenY(startingPlatform.y,run.heightCamera,view)>=view);
+  const camera=run.heightCamera,score=run.highest,event=fall(run);
+  const local=run.platforms.find(p=>p.id===event.platformId);
+  assert.ok(local&&local.id>0);
+  assert.ok(screenY(local.y,camera,view)>=0&&screenY(local.y,camera,view)<view);
+  assert.equal(run.heightCamera,camera);
+  assert.ok(!run.platforms.includes(startingPlatform));
   finishFlight(run);
-  const resume=canonicalNext(61,1);
-  for(let i=0;i<115&&run.floor<1;i++) run.tick(i<resume.releaseAfter);
-  assert.deepEqual(run.player,resume.landed);
+  assert.equal(run.heightCamera,camera);
+  assert.deepEqual(run.player,canonicalNext(seed,local.id).landed);
+  assert.equal(run.highest,score);
   assert.equal(run.gifts,10);
   assert.equal(run.extraLives,1);
   assert.equal(run.nextLifeAt,20);
+});
+
+for(const view of [360,640,800]) for(const speed of [1,2]){
+  test(`falling after a pan retains its exact viewport during star rescue at ${view}px/${speed}×`,()=>{
+    const seed=77,run=new Run(seed,view);
+    let from=startingMotion(),base=startingPlatform,random=seedRandom(seed);
+    for(let id=1;id<=16;id++){
+      const h=planNext(from,id,random,base);
+      for(let t=0;t<115&&run.floor<id;t++)run.tick(t<h.releaseAfter);
+      assert.equal(run.floor,id);
+      from=h.landed;base=h.platform;
+    }
+    run.heightCamera=Math.max(0,run.heightCamera-view*.42);
+    run.santaSpeed=speed;
+    const camera=run.heightCamera,highest=run.highest;
+    const result=fall(run);
+    assert.ok(result);
+    const flight=run.rescueFlight;
+    for(const id of [flight.targetId,flight.alternateId]){
+      if(id===undefined)continue;
+      const p=run.platforms.find(p=>p.id===id);
+      assert.ok(p);
+      assert.ok(screenY(p.y,camera,view)>=0&&screenY(p.y,camera,view)<view);
+    }
+    assert.equal(run.heightCamera,camera);
+    finishFlight(run,flight.alternateId!==undefined);
+    assert.equal(run.heightCamera,camera);
+    assert.equal(run.highest,highest);
+    assert.ok(screenY(run.player.y,camera,view)>=0&&screenY(run.player.y,camera,view)<view);
+  });
+}
+
+test('a high on-screen landing eases back into normal camera following without a first-frame snap',()=>{
+  const run=new Run(77,640);
+  const platform={id:30,x:90,y:1340,width:110},next={id:31,x:105,y:1430,width:110};
+  run.heightCamera=960;
+  run.highest=1400;
+  run.platforms=[platform,next];
+  run.specials=[];
+  run.extend=()=>{};
+  for(const p of [platform,next])run.anchors.set(p.id,{platform:p,pose:{...startingMotion(),x:142,y:p.y}});
+  const camera=run.heightCamera,event=fall(run);
+  assert.equal(event?.platformId,platform.id);
+  finishFlight(run);
+  assert.equal(run.heightCamera,camera);
+  let advanced=false;
+  for(let i=0;i<6;i++){
+    const before=run.heightCamera;
+    run.tick(false);
+    const delta=run.heightCamera-before;
+    assert.ok(delta<=run.view*.022+.001);
+    if(delta>0)advanced=true;
+  }
+  assert.ok(advanced);
 });
 
 test('the last stored life is spent once, and a later unprotected fall is actual game over',()=>{
