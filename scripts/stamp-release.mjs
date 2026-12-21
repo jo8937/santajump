@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {PRACTICE_START_LIVES} from '../src/santa/endless/practiceMode.ts';
 
 export const releaseAssetId = bytes => createHash('sha256').update(bytes).digest('hex').slice(0,12);
 
@@ -19,7 +20,7 @@ export function stampRelease(html,{bundle,styles,privatePreview=false}) {
     if(!output.includes(PRACTICE_SLOT)||!output.includes('</head>'))
       throw new Error('Missing private preview practice slots');
     output=output.replace('</head>','  <meta name="santajump-private-preview" content="1" />\n  </head>')
-      .replace(PRACTICE_SLOT,'<a class="practice-option" href="?mode=endless&amp;practice=1" aria-label="Developer practice: infinite lives">Developer practice · ∞</a>');
+      .replace(PRACTICE_SLOT,`<a class="practice-option" href="?mode=endless&amp;practice=1" aria-label="Developer practice: ${PRACTICE_START_LIVES} lives">Developer practice · ${PRACTICE_START_LIVES}</a>`);
   }else output=output.replace(PRACTICE_SLOT,'');
   return output;
 }

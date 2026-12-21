@@ -1,3 +1,4 @@
+import {PRACTICE_START_LIVES} from './practiceMode.ts';
 import {lowestLookbackY,trimLookback,LOOKBACK_REQUIRED_LIMIT,LOOKBACK_OPTIONAL_LIMIT} from './lookback.ts';
 import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
 import {FallingGift} from './fallingGift.ts';
@@ -681,9 +682,9 @@ export class Run {
   public rescueLanding: {frame:number;platformId:number} | undefined;
   private flight: Flight | undefined;
   private settleRescueCamera=false;
-  public get extraLives() {return this.infiniteRescues?Infinity:this.stock;}
-  public get isPractice() {return this.infiniteRescues;}
-  private readonly infiniteRescues:boolean;
+  public get extraLives() {return this.stock;}
+  public get isPractice() {return this.practice;}
+  private readonly practice:boolean;
   public get nextLifeAt() {return this.lifeThreshold<=MAX_LIFE_GIFT_TARGET?this.lifeThreshold:undefined;}
   public get giftCapReached(){return this.gifts>=MAX_RUN_GIFTS;}
   public get rescueFlight():RescueFlight|undefined {
@@ -719,9 +720,10 @@ export class Run {
 
   private readonly seed:number;
 
-  constructor(seed:number, viewport = 600, infiniteRescues=false) {
+  constructor(seed:number, viewport = 600, practice=false) {
     this.seed=seed;
-    this.infiniteRescues=infiniteRescues;
+    this.practice=practice;
+    if(practice)this.stock=PRACTICE_START_LIVES;
     this.random = seedRandom(seed);
     this.giftRandom = seedRandom(seed ^ 0x2c9277b5);
     this.fallingGift = new FallingGift(seedRandom(seed ^ 0x8cc72949));
@@ -735,7 +737,7 @@ export class Run {
 
   nextSky():Run{
     if(this.highest<HOME_STAR_METERS*10)throw new Error('Cannot continue before reaching My Star');
-    const next=new Run((this.seed+0x9e3779b9)>>>0,this.view,this.infiniteRescues);
+    const next=new Run((this.seed+0x9e3779b9)>>>0,this.view,this.practice);
     next.carriedHeight=Math.floor(this.scoreHeight);
     next.gifts=this.gifts;
     next.stock=this.stock;
@@ -1031,7 +1033,7 @@ export class Run {
 
   private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
     this.boostCameraLead=false;
-    if(!this.infiniteRescues&&!this.stock) return false;
+    if(!this.stock) return false;
     const unspent=(p:Platform)=>(p.melt??0)<MELT_LIMIT&&p.meltBreakAt===undefined;
     const hasNext=(p:Platform)=>unspent(p)&&!p.meltFragile&&this.platforms.some(next=>
       next.id===p.id+1&&unspent(next)&&this.anchors.get(next.id)?.platform===next);
@@ -1098,7 +1100,7 @@ export class Run {
     const chaseRoom=Math.max(0,Math.min(this.view*.16,this.view*.95-lastTargetY));
     this.flight={start,crest,target:anchor,alternate,tick:0,
       descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,steadyCamera:!impact,homeCamera,chaseRoom,cameraPan};
-    if(!this.infiniteRescues)this.stock--;
+    this.stock--;
     this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.extraLives};
     if(impact)this.rescue.cause=cause;
     this.sustainedJump.reset();

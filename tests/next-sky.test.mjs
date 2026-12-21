@@ -52,12 +52,12 @@ test('carried skills are usable at ground level without confusing local altitude
   assert.ok(launched);
 });
 
-test('gift cap and unlimited practice lives survive, but the fresh map has no active rescue or gifts at the cap',()=>{
+test('gift cap and finite practice lives survive, but the fresh map has no active rescue or gifts at the cap',()=>{
   const first=new Run(901,460,true);
   give(first,300);first.highest=clear;
   const second=first.nextSky();
   assert.equal(second.isPractice,true);
-  assert.equal(second.extraLives,Infinity);
+  assert.equal(second.extraLives,104);
   assert.equal(second.giftCapReached,true);
   assert.equal(second.gifts,300);
   assert.equal(second.nextLifeAt,undefined);

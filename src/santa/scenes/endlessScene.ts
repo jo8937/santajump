@@ -266,11 +266,11 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private paintLife(alive: boolean, visible: boolean) {
+    const stock = alive ? this.run.extraLives : 0;
     if(this.run.isPractice){
-      this.lifeHats.forEach((hat,i)=>hat.setVisible(visible&&i===0).setAlpha(1).setX(this.portrait.x-15));
-      this.lifeCount.setVisible(visible).setText('∞');
+      this.lifeHats.forEach((hat,i)=>hat.setVisible(visible&&i===0).setAlpha(stock>0?1:.09).setX(this.portrait.x-15));
+      this.lifeCount.setVisible(visible).setText(String(stock));
     }else{
-      const stock = alive ? this.run.extraLives : 0;
       const overflow = stock >= this.lifeHats.length + 1;
       this.lifeHats.forEach((hat, i) => hat.setVisible(visible && (!overflow || i===0))
         .setAlpha(i<stock ? 1 : .09)
@@ -293,7 +293,7 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private lifeEffectX(displayedStock:number) {
-    return this.portrait.x+(displayedStock>=4 ? -15 : (Math.max(0,displayedStock-1)-1)*21);
+    return this.portrait.x+(this.run.isPractice||displayedStock>=4 ? -15 : (Math.max(0,displayedStock-1)-1)*21);
   }
 
   private paintRescue() {
@@ -481,7 +481,7 @@ export class EndlessScene extends Phaser.Scene {
         this.boostPresentation.reset();
         this.skillJumpPresentation.reset();
         const run=this.run, {x,y,remainingLives,cause}=run.rescue!;
-        if(!run.isPractice)this.lifeAward.spend(this.lifeEffectX(remainingLives+1),89);
+        this.lifeAward.spend(this.lifeEffectX(remainingLives+1),89);
         // Let the HUD register the spent charge first. The simulation never waits.
         const cueDelay=cause==='spike'||cause==='walker'?65:(this.reduceMotion?65:115);
         this.time.delayedCall(cueDelay,()=>{
@@ -496,7 +496,6 @@ export class EndlessScene extends Phaser.Scene {
       for (const gift of this.run.giftPickups) this.showGiftPickup(gift,!award);
       if (reachedHomeStar(this.run.highest)) { this.startHomeStar(_time); return; }
       if (this.run.over) {
-        if(this.run.isPractice){this.resetRun(this.seed);return;}
         this.paint(delta);
         this.showResult();
         return;
