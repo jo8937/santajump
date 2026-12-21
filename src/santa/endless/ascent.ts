@@ -1033,7 +1033,7 @@ export class Run {
     this.boostCameraLead=false;
     if(!this.infiniteRescues&&!this.stock) return false;
     const unspent=(p:Platform)=>(p.melt??0)<MELT_LIMIT&&p.meltBreakAt===undefined;
-    const hasNext=(p:Platform)=>unspent(p)&&this.platforms.some(next=>
+    const hasNext=(p:Platform)=>unspent(p)&&!p.meltFragile&&this.platforms.some(next=>
       next.id===p.id+1&&unspent(next)&&this.anchors.get(next.id)?.platform===next);
     const playable=()=>this.platforms.flatMap(p=>{
       const a=this.anchors.get(p.id);
@@ -1041,21 +1041,33 @@ export class Run {
     });
     const viewY=(a:Anchor)=>screenY(a.platform.y,this.heightCamera,this.view);
     const notYetReached=(a:Anchor)=>Number(a.platform.y>this.highest);
-    const fragile=(a:Anchor)=>Number(Boolean(a.platform.meltFragile));
+    let cameraPan:Flight['cameraPan'];
     let anchor:Anchor|undefined;
     let alternate:Anchor|undefined;
     if(!impact){
       // A miss should keep the camera that was just on screen. Prefer a
       // reached platform in the middle of that view, near Santa's lane.
-      const local=playable().filter(a=>viewY(a)>=0&&viewY(a)<this.view);
+      const safe=playable();
+      const local=safe.filter(a=>viewY(a)>=0&&viewY(a)<this.view);
       const fitness=(a:Anchor)=>Math.abs(viewY(a)-this.view*.56)+Math.abs(a.pose.x-this.player.x)*.24;
-      local.sort((a,b)=>fragile(a)-fragile(b)||notYetReached(a)-notYetReached(b)||fitness(a)-fitness(b)||b.platform.y-a.platform.y);
+      local.sort((a,b)=>notYetReached(a)-notYetReached(b)||fitness(a)-fitness(b)||b.platform.y-a.platform.y);
       [anchor]=local;
-      if(!anchor)return false;
-      alternate=local.find(a=>a!==anchor&&viewY(a)>=this.view*.12&&viewY(a)<this.view*.93);
+      if(anchor){
+        alternate=local.find(a=>a!==anchor&&viewY(a)>=this.view*.12&&viewY(a)<this.view*.93);
+      }else{
+        // No safe anchor in this viewport: rise to the nearest intact one
+        // above it, not an expiring shelf or the old high-water position.
+        anchor=safe.filter(a=>viewY(a)<0).sort((a,b)=>a.platform.y-b.platform.y)[0];
+        if(!anchor)return false;
+        const to=anchor.platform.y-this.view*(CAMERA_START-.28);
+        cameraPan={from:this.heightCamera,to};
+        const canLand=(a:Anchor)=>screenY(a.platform.y,to,this.view);
+        alternate=safe.filter(a=>a!==anchor&&canLand(a)>=this.view*.12&&canLand(a)<this.view*.93)
+          .sort((a,b)=>Math.abs(canLand(a)-this.view*.54)-Math.abs(canLand(b)-this.view*.54))[0];
+      }
     }else{
       // Contact damage still starts the boost at the actual point of impact.
-      anchor=playable().filter(a=>!notYetReached(a)).sort((a,b)=>fragile(a)-fragile(b)||b.platform.y-a.platform.y)[0];
+      anchor=playable().filter(a=>!notYetReached(a)).sort((a,b)=>b.platform.y-a.platform.y)[0];
       if(!anchor&&this.lastRetiredAnchor&&hasNext(this.lastRetiredAnchor.platform)){
         anchor=this.lastRetiredAnchor;
         this.platforms.unshift(anchor.platform);
@@ -1065,10 +1077,10 @@ export class Run {
       const y=viewY(anchor);
       if(y<this.view*.14||y>this.view*.77)this.heightCamera=Math.max(0,anchor.platform.y-this.view*.11);
       alternate=playable().filter(a=>a!==anchor&&viewY(a)>this.view*.19&&viewY(a)<this.view*.85).sort((a,b)=>
-        fragile(a)-fragile(b)||notYetReached(a)-notYetReached(b)||Math.abs(a.platform.y-anchor!.platform.y)-Math.abs(b.platform.y-anchor!.platform.y))[0];
+        notYetReached(a)-notYetReached(b)||Math.abs(a.platform.y-anchor!.platform.y)-Math.abs(b.platform.y-anchor!.platform.y))[0];
     }
     const start=impact??{x:this.player.x,y:this.heightCamera+this.view*(CAMERA_START-.97)};
-    const ordinaryCrest=this.heightCamera+this.view*(CAMERA_START-.09);
+    const ordinaryCrest=(cameraPan?.to??this.heightCamera)+this.view*(CAMERA_START-.09);
     const crestY=impact?Math.max(start.y+this.view*.23,ordinaryCrest):
       Math.max(ordinaryCrest,anchor.pose.y+5,(alternate?.pose.y??-Infinity)+5);
     if(impact){
@@ -1081,7 +1093,7 @@ export class Run {
     const crest={x:(start.x+anchor.pose.x)/2,y:crestY};
     this.player={...this.player,...start,vy:0,ticks:0,cut:true,landed:false};
     this.flight={start,crest,target:anchor,alternate,tick:0,
-      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,steadyCamera:!impact};
+      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,steadyCamera:!impact,cameraPan};
     if(!this.infiniteRescues)this.stock--;
     this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.extraLives};
     if(impact)this.rescue.cause=cause;
@@ -1103,7 +1115,15 @@ export class Run {
       const t=f.tick/RESCUE_RISE;
       const rise=1-(1-t)*(1-t);
       x=f.start.x+(f.crest.x-f.start.x)*rise;
-      y=f.start.y+(f.crest.y-f.start.y)*rise;
+      if(f.cameraPan){
+        const {from,to}=f.cameraPan,travel=to-from;
+        const smooth=t*t*(3-2*t);
+        this.heightCamera=from+travel*smooth;
+        // Interpolate within the moving screen as well as in world space,
+        // so Santa cannot outrun the camera during the recovery.
+        y=f.start.y+(f.crest.y-f.start.y-travel)*rise+travel*smooth;
+        this.pruneBelowView();
+      }else y=f.start.y+(f.crest.y-f.start.y)*rise;
     }else{
       if(held&&!f.wasHeld&&f.alternate&&f.tick<RESCUE_LENGTH-10){
         // One fresh tap on descent lifts/brakes the drop and retargets

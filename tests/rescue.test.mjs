@@ -231,3 +231,36 @@ test('the initial rescue works across seeds and short or tall viewports without 
     assert.equal(run.player.y,run.platforms.find(p=>p.id===event.platformId)?.y);
   }
 });
+
+test('if the viewport contains only melting footing, rescue eases to the nearest intact anchor above it',()=>{
+  const view=640,run=new Run(77,view);
+  run.heightCamera=1000;run.highest=1590;
+  run.extend=()=>{};
+  const fragile={id:7,x:110,y:1180,width:100,melt:2,meltFragile:true};
+  const vanished={id:8,x:112,y:1370,width:100,melt:3};
+  const above={id:9,x:145,y:1550,width:105};
+  const next={id:10,x:195,y:1660,width:105};
+  const beyond={id:11,x:210,y:1770,width:105};
+  run.platforms=[fragile,vanished,above,next,beyond];run.specials=[];run.anchors.clear();
+  for(const p of run.platforms)run.anchors.set(p.id,{platform:p,pose:{...startingMotion(),x:p.x+45,y:p.y}});
+  const original=run.heightCamera,event=fall(run);
+  assert.equal(event?.platformId,above.id);
+  assert.equal(run.heightCamera,original,'no instant reframe on the rescue frame');
+  assert.equal(fragile.meltBreakAt,undefined);
+  let prior=original;
+  for(let i=0;run.rescueFlight&&i<120;i++){
+    run.tick(false);
+    assert.ok(run.heightCamera>=prior);
+    assert.ok(run.heightCamera-prior<view*.04);
+    assert.ok(screenY(run.player.y,run.heightCamera,view)>=0);
+    assert.ok(screenY(run.player.y,run.heightCamera,view)<view);
+    prior=run.heightCamera;
+  }
+  assert.ok(run.heightCamera>original);
+  assert.equal(run.rescueLanding?.platformId,above.id);
+  assert.equal(run.player.y,above.y);
+  assert.equal(run.extraLives,0);
+  assert.equal(run.highest,1590);
+  assert.ok(!run.platforms.includes(vanished));
+  assert.equal(fragile.meltBreakAt,undefined);
+});
