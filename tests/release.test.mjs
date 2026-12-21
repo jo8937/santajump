@@ -13,3 +13,13 @@ test('the release HTML uses independent cache keys for JS and CSS',()=>{
   assert.ok(b.includes('static/styles.css?v='+releaseAssetId(styles)));
   assert.notEqual(a,b);
 });
+
+test('stage chooser is private and exposes every nondefault zone',()=>{
+  const template='<head></head><script src="build/bundle.js"></script><link href="static/styles.css"><!-- PRIVATE_PRACTICE_CONTROL -->';
+  const assets={bundle:Buffer.from('js'),styles:Buffer.from('css')};
+  const publicHtml=stampRelease(template,assets);
+  const privateHtml=stampRelease(template,{...assets,privatePreview:true});
+  assert.doesNotMatch(publicHtml,/practice-stage-form|Developer practice|santajump-private-preview/);
+  assert.match(privateHtml,/<option value="deep">Deep Space · 4400 m<\/option>/);
+  assert.equal((privateHtml.match(/<option value="[^"]+">/g)??[]).length,13);
+});

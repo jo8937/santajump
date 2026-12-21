@@ -1,0 +1,82 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {HOME_STAR_Y,Run,startingMotion} from '../src/santa/endless/ascent.ts';
+import {SKY_BANDS,stageAt} from '../src/santa/endless/skyBands.ts';
+import {andromedaLaunchFrame,ANDROMEDA_LAUNCH_MS} from '../src/santa/scenes/andromedaLaunch.ts';
+
+for(const speed of [1,2])test(`passing 5600m while rising does not clear; landing on the last pad does at ${speed}×`,()=>{
+  for(const x of [24,195,376]){
+    const r=new Run(77,640,false,true);
+    r.extend=()=>{};r.platforms=[];r.specials=[];
+    r.highest=HOME_STAR_Y-30;r.heightCamera=HOME_STAR_Y-270;r.santaSpeed=speed;
+    r.player={...startingMotion(),x,y:HOME_STAR_Y-3,vy:310,landed:false,cut:true};
+    r.tick(false);
+    assert.equal(r.highest,HOME_STAR_Y);
+    assert.equal(r.homeStarLanded,false);
+    assert.throws(()=>r.nextSky(),/landing/);
+    assert.ok(r.summitPlatform);
+    r.player={...r.player,x,y:HOME_STAR_Y+2,vy:-340,landed:false};
+    r.tick(false);
+    assert.equal(r.homeStarLanded,true);
+    assert.equal(r.player.y,HOME_STAR_Y);
+    assert.equal(r.player.landed,true);
+    const next=r.nextSky();
+    assert.equal(next.highest,0);
+    assert.equal(next.scoreHeight,HOME_STAR_Y);
+    assert.notEqual(next.mapSeed,r.mapSeed);
+  }
+});
+
+test('practice stage checkpoints have real seeded footing, nearby continuation, and fresh stock',()=>{
+  for(const b of SKY_BANDS.slice(1)){
+    const r=new Run(77,640,true,true);
+    assert.equal(r.startPracticeAt(b.at),true,b.id);
+    assert.ok(r.player.landed,b.id);
+    assert.ok(r.platforms.some(p=>p.id===r.floor&&p.y===r.player.y),b.id);
+    assert.ok(r.platforms.some(p=>p.id>r.floor&&p.y>r.player.y),b.id);
+    assert.equal(stageAt(r.highest/10).id,b.id);
+    assert.equal(r.frames,0);
+    assert.equal(r.extraLives,99);
+    assert.equal(r.gifts,0);
+    assert.equal(r.homeStarLanded,false);
+  }
+  const publicRun=new Run(77,640,false,true);
+  assert.equal(publicRun.startPracticeAt(4400),false);
+  assert.equal(publicRun.highest,0);
+});
+
+test('cinematic starts at Santa, accelerates the sky and shrinks into a single star',()=>{
+  const origin={x:188,y:510},w=400,h=640,at=t=>andromedaLaunchFrame(t*ANDROMEDA_LAUNCH_MS,w,h,origin);
+  assert.deepEqual([at(0).x,at(0).y],[origin.x,origin.y]);
+  assert.ok(at(.4).y<origin.y);
+  assert.ok(at(.4).travel-at(.2).travel>at(.2).travel-at(0).travel);
+  assert.ok(at(.75).rotation>360);
+  const end=at(1);
+  assert.deepEqual([end.x,end.y],[end.portal.x,end.portal.y]);
+  assert.ok(end.scale<.05);
+  assert.equal(end.alpha,0);
+});
+
+test('the canonical path actually connects the final Andromeda segment to the summit pad',()=>{
+  for(const [seed,view,speed] of [[1,460,1],[77,640,2],[2019,800,1]]){
+    const r=new Run(seed,view,true,true);
+    assert.ok(r.startPracticeAt(5200));
+    let moved=0;
+    while(!r.homeStarLanded&&moved<65){
+      const next=r.anchors.get(r.floor+1);
+      assert.ok(next,`${seed}: successor ${r.floor+1}`);
+      const from=r.floor;
+      const terminal=next.platform.y>=HOME_STAR_Y;
+      if(terminal)r.santaSpeed=speed;
+      for(let i=0;i<125&&r.floor===from&&!r.homeStarLanded;i++){
+        // Canonical odd input lengths are authored at 1×. The final pad
+        // spans the playfield, so a held launch at either speed reaches it.
+        r.tick(terminal?i<50:i<next.releaseAfter);
+      }
+      assert.ok(r.floor>from||r.homeStarLanded,`${seed}: contact after ${from}`);
+      moved++;
+    }
+    assert.equal(r.homeStarLanded,true);
+    assert.equal(r.highest,HOME_STAR_Y);
+  }
+});
