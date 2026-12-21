@@ -85,7 +85,7 @@ export function routeMotif(id:number) {
 }
 const MIXED_OPTIONS: readonly Gimmick[] = ['moving','blink','crumble','ice','boost','spike',
   'moving-ice','moving-blink','crumble-boost'];
-export const BOOST_SPEED = 1380;
+export const BOOST_SPEED = 1620;
 export const PLATFORM_WIDTHS = [56,74,94,114] as const;
 export const SPIKE_RUNWAY_METERS=1100;
 export const REST_PLATFORM_WIDTH=182;
@@ -450,16 +450,17 @@ function lowerBoost(origin:Motion,main:Platform,offset:number):Platform|undefine
   return {id:-main.id,x,y,width,kind:'boost'};
 }
 
+type BoostRecipe={wait:number;hold:number;approach:number;flight:number;targetId:number;exitId?:number;exitWait?:number;exitHold?:number};
 export function verifiedBoost(origin:Motion,base:Platform,option:Platform,required:readonly Platform[],
-  specials:readonly Platform[]=[],view=600,canonicalCost?:(id:number)=>number|undefined,largeOnly=false) {
+  specials:readonly Platform[]=[],view=600,canonicalCost?:(id:number)=>number|undefined,largeOnly=false,acceptApproach?:(r:BoostRecipe)=>boolean):BoostRecipe|undefined {
   const startId=-option.id;
   const landingRow=required.find(p=>p.id===startId);
   if(!landingRow) return;
   // Cached conservative geometry: expanding moving envelopes can only remove
   // a shortcut. Ghost/full states never create an untested landing.
-  const nearby=specials.filter(p=>p!==option&&p.y>=origin.y&&p.y<option.y+(largeOnly?1000:780)).map(p=>
+  const nearby=specials.filter(p=>p!==option&&p.y>=origin.y&&p.y<option.y+1320).map(p=>
     p.travel?{...p,x:(p.originX??p.x)-p.travel,width:p.width+2*p.travel}:p);
-  const ahead=required.filter(p=>p.y>=origin.y&&p.y<option.y+(largeOnly?1000:780));
+  const ahead=required.filter(p=>p.y>=origin.y&&p.y<option.y+1320);
   const world=[...ahead,option,...nearby];
   const initialCamera=Math.max(0,origin.y+69-view*.36);
   const visible=(camera:number)=>world.filter(p=>screenY(p.y,camera,view)<view);
@@ -474,7 +475,12 @@ export function verifiedBoost(origin:Motion,base:Platform,option:Platform,requir
         if(motion.y<origin.y-2) break;
       }
       if(!landedAt) continue;
-      for(let frame=0;frame<150;frame++){
+      if(acceptApproach){
+        const approach={wait,hold,approach:landedAt,flight:0,targetId:0};
+        if(acceptApproach(approach))return approach;
+        continue;
+      }
+      for(let frame=0;frame<164;frame++){
         motion=step(motion,false,visible(camera));
         camera=Math.max(camera,motion.y-view*.36);
         if(motion.landed){
@@ -787,6 +793,9 @@ export class Run {
   public earlyShortcut: (NonNullable<ReturnType<typeof verifiedBoost>> & {platformId:number;fromId:number})|undefined;
   private pendingLateBoosts:{option:Platform;from:Motion;base:Platform;placed:boolean}[]=[];
   private lastLargeBoostRow=-Infinity;
+  private boostShelvesAbove=0;
+  private boostShelvesBelow=0;
+  public recentBoostChain: NonNullable<ReturnType<Run['planBoostChain']>>|undefined;
   public recentLargeBoost: Run['earlyShortcut'];
   private pendingWallRows:Platform[]=[];
   public recentWallShortcut:SkillShelfRecipe|undefined;
@@ -863,6 +872,10 @@ export class Run {
     return next;
   }
 
+  private keepsBoostCorridor(y:number) {
+    return y>=this.boostShelvesBelow&&y<=this.boostShelvesAbove;
+  }
+
   private planLongShelf(){
     if(this.highest<LONG_JUMP_METERS*10-850||this.highest>=AIR_JUMP_METERS*10)return;
     if(this.recentLongShortcut&&this.specials.includes(this.recentLongShortcut.platform))return;
@@ -871,6 +884,7 @@ export class Run {
       if(row.id<=this.consideredLongRow||row.y<LONG_JUMP_METERS*10+LONG_SHELF_MIN_RISE)continue;
       if(this.tail.y<row.y+302)break;
       this.consideredLongRow=row.id;
+      if(this.keepsBoostCorridor(row.y))continue;
       const starts=this.platforms.filter(p=>p.id>=this.floor&&row.y-p.y>=LONG_SHELF_MIN_RISE&&row.y-p.y<=LONG_SHELF_MAX_RISE);
       for(const base of starts){
         const anchor=this.anchors.get(base.id);
@@ -886,14 +900,78 @@ export class Run {
     }
   }
 
+  private planBoostChain(origin:Motion,first:Platform,base:Platform,
+      recipe:NonNullable<ReturnType<typeof verifiedBoost>>,maxPads:number) {
+    const ahead=this.platforms.filter(p=>p.y>=origin.y);
+    const world=[...ahead,...this.specials.filter(p=>p!==first).map(p=>p.travel?
+      {...p,x:(p.originX??p.x)-p.travel,width:p.width+2*p.travel}:p),first];
+    let motion=origin,camera=Math.max(0,origin.y+69-this.view*.36);
+    const advance=(held:boolean,boost=false)=>{
+      motion=step(motion,held,visibleAt(world,camera,this.view));
+      const follow=.36+(boost?.18*Math.max(0,Math.min(1,motion.vy/850)):0);
+      camera=Math.max(camera,motion.y-this.view*follow);
+    };
+    for(let i=0;i<recipe.wait;i++)advance(false);
+    for(let i=0;i<recipe.approach;i++)advance(i<recipe.hold);
+    if(!motion.landed||motion.y!==first.y||!overlaps(motion.x,first))return;
+    const pads=[first],flights:number[]=[];
+    let branches=0;
+    const search=(leg:number): (typeof recipe&{fromId:number;padIds:number[];pads:Platform[];flights:number[]})|undefined=>{
+      if(++branches>18)return;
+      const startY=motion.y;
+      for(let frames=1;frames<=150;frames++){
+        const prior=motion;
+        advance(false,true);
+        if(motion.landed){
+          const target=ahead.find(p=>p.y===motion.y&&overlaps(motion.x,p));
+          if(!target||pads.length!==maxPads||target.y<startY+430)return;
+          const exit=shelfExit(motion,target,target,ahead,world,camera,this.view);
+          if(!exit)return;
+          return {...recipe,...exit,targetId:target.id,fromId:base.id,padIds:pads.map(p=>p.id),
+            pads:pads.slice(1),flights:[...flights,frames]};
+        }
+        if(motion.y<startY)return;
+        if(motion.vy>0||leg===maxPads||motion.y-startY<480||motion.y-startY>990)continue;
+        if(frames%3!==0)continue;
+        const y=Math.ceil(motion.y);
+        if(y>prior.y||!ahead.some(p=>p.y>y+1100))continue;
+        const width=68,x=Math.max(8,Math.min(WIDTH-width-8,motion.x-width/2));
+        const pad:Platform={id:-5_000_000-(-first.id)*3-leg,x,y,width,kind:'boost'};
+        if(!overlaps(motion.x,pad)||world.some(p=>Math.abs(p.y-y)<40&&p.x<x+width+SIDE_BY_SIDE_GAP&&p.x+p.width>x-SIDE_BY_SIDE_GAP))continue;
+        // Require every overlapping canonical jump to reach its exact original landing, never the pad.
+        const intercept=ahead.some(p=>{
+          if(p.y>y||y-p.y>310)return false;
+          const anchor=this.anchors.get(p.id),next=this.anchors.get(p.id+1);
+          if(!anchor||!next)return true;
+          let sample=anchor.pose;
+          for(let i=0;i<(next.flightFrames??0);i++){
+            const previous=sample;
+            sample=step(sample,i<(next.releaseAfter??0),[next.platform]);
+            if(sample.vy<=0&&previous.y>=pad.y&&sample.y<=pad.y&&overlaps(sample.x,pad))return true;
+          }
+          return false;
+        });
+        if(intercept)continue;
+        const saved=motion,savedCamera=camera;
+        motion=stand(motion.x,pad.y,motion.direction);
+        world.push(pad);pads.push(pad);flights.push(frames);
+        const result=search(leg+1);
+        if(result)return result;
+        world.pop();pads.pop();flights.pop();
+        motion=saved;camera=savedCamera;
+      }
+    };
+    return search(1);
+  }
+
   private extend() {
     this.planLongShelf();
     const longLookAhead=this.highest>=LONG_JUMP_METERS*10-850?940:0;
     const needsBoostLookahead=()=>!this.earlyShortcut&&
-      this.pendingBoosts.some(pending=>this.tail.y<pending.option.y+780);
+      this.pendingBoosts.some(pending=>this.tail.y<pending.option.y+1320);
     const skillLookAhead=this.highest>=AIR_JUMP_METERS*10-850?850:
       this.highest>=WALL_BOOST_METERS*10-1090?1090:0;
-    const lateBoostLookAhead=this.highest>=5750&&this.highest<METEOR_ALTITUDE-500?1510:0;
+    const lateBoostLookAhead=this.highest>=5750&&this.highest<METEOR_ALTITUDE-500?3800:0;
     const lookAhead=Math.max(this.view*1.25,skillLookAhead,longLookAhead,lateBoostLookAhead);
     while (this.tail.y < this.heightCamera + lookAhead || this.nextId <= LOOKAHEAD || needsBoostLookahead()) {
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
@@ -952,7 +1030,7 @@ export class Run {
     this.pendingBoosts=this.pendingBoosts.filter(pending=>{
       const id=-pending.option.id;
       if(this.earlyShortcut) return false;
-      if(this.tail.y<pending.option.y+780) return true;
+      if(this.tail.y<pending.option.y+1320) return true;
       if(!this.platforms.some(p=>p.id===id)) return false;
       const recipe=verifiedBoost(pending.from,pending.base,pending.option,this.platforms,this.specials,this.view,
         id=>this.anchors.get(id)?.flightFrames);
@@ -966,19 +1044,33 @@ export class Run {
       const id=-pending.option.id;
       if(id-this.lastLargeBoostRow<30||this.floor>pending.base.id||
           !this.platforms.some(p=>p.id===id))return false;
-      if(this.tail.y<pending.option.y+995)return true;
+      if(this.tail.y<pending.option.y+1320)return true;
       const recipe=verifiedBoost(pending.from,pending.base,pending.option,this.platforms,this.specials,this.view,
         aid=>this.anchors.get(aid)?.flightFrames,true);
-      if(recipe){
+      let chain:Run['recentBoostChain'];
+      if((id%70>=50||id%70<=26)&&pending.option.y+3650<METEOR_ALTITUDE){
+        verifiedBoost(pending.from,pending.base,pending.option,this.platforms,this.specials,this.view,
+          undefined,true,approach=>{
+            chain=this.planBoostChain(pending.from,pending.option,pending.base,approach,3)??
+              this.planBoostChain(pending.from,pending.option,pending.base,approach,2);
+            return Boolean(chain);
+          });
+      }
+      if(recipe||chain){
         if(!pending.placed)this.specials.push(pending.option);
         this.lastLargeBoostRow=id;
-        this.recentLargeBoost={...recipe,platformId:pending.option.id,fromId:pending.base.id};
+        this.boostShelvesBelow=pending.option.y;
+        this.boostShelvesAbove=(chain?.pads.at(-1)?.y??pending.option.y)+1320;
+        if(chain){
+          this.specials.push(...chain.pads);
+          this.recentBoostChain=chain;
+        }else if(recipe)this.recentLargeBoost={...recipe,platformId:pending.option.id,fromId:pending.base.id};
       }
       return false;
     });
     this.pendingWallRows=this.pendingWallRows.filter(row=>{
       if(this.tail.y<row.y+295)return true;
-      if(!this.platforms.includes(row))return false;
+      if(!this.platforms.includes(row)||this.keepsBoostCorridor(row.y))return false;
       const starts=this.platforms.filter(p=>row.y-p.y>=WALL_SHELF_MIN_RISE&&row.y-p.y<=WALL_SHELF_MAX_RISE);
       for(const base of starts.slice(-4)){
         const anchor=this.anchors.get(base.id);
@@ -995,7 +1087,7 @@ export class Run {
     });
     this.pendingAirRows=this.pendingAirRows.filter(row=>{
       if(this.tail.y<row.y+295)return true;
-      if(!this.platforms.includes(row))return false;
+      if(!this.platforms.includes(row)||this.keepsBoostCorridor(row.y))return false;
       const starts=this.platforms.filter(p=>row.y-p.y>=AIR_SHELF_MIN_RISE&&row.y-p.y<=AIR_SHELF_MAX_RISE);
       for(const base of starts.slice(-3)){
         const anchor=this.anchors.get(base.id);

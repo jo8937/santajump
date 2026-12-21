@@ -39,3 +39,34 @@ test('occasional late boost routes exceed normal and charged jump height, then r
     assert.equal(played,true,`seed ${seed}, viewport ${view}`);
   }
 });
+
+for(const [seed,view,count] of [[1,640,2],[6,460,3],[77,460,3]])test(`generated ${count}-pad relay replays every automatic bounce (seed ${seed})`,()=>{
+  const run=new Run(seed,view),random=seedRandom(seed);
+  let pose=startingMotion(),base=startingPlatform;
+  for(let id=1;id<=110;id++) {
+    const route=run.recentBoostChain;
+    if(route?.fromId===run.floor&&route.padIds.length===count){
+      for(let j=0;j<route.wait;j++)run.tick(false);
+      for(let j=0;j<route.approach;j++)run.tick(j<route.hold);
+      for(const [leg,padId] of route.padIds.entries()){
+        assert.equal(run.player.y,run.specials.find(p=>p.id===padId)?.y);
+        assert.equal(run.player.landed,true);
+        run.tick(false);
+        assert.equal(run.boostLaunch?.platformId,padId);
+        assert.ok(run.player.vy>1500);
+        for(let j=1;j<route.flights[leg];j++)run.tick(false);
+      }
+      assert.equal(run.floor,route.targetId);
+      for(let j=0;j<route.exitWait;j++)run.tick(false);
+      for(let j=0;j<100&&run.floor<route.exitId;j++)run.tick(j<route.exitHold);
+      assert.equal(run.floor,route.exitId);
+      return;
+    }
+    const next=planNext(pose,id,random,base);
+    for(let frame=0;frame<115&&run.floor<id;frame++)run.tick(frame<next.releaseAfter);
+    assert.equal(run.floor,id);
+    assert.deepEqual(run.player,next.landed);
+    pose=next.landed;base=next.platform;
+  }
+  assert.fail('no generated relay');
+});
