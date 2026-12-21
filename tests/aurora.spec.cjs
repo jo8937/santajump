@@ -37,7 +37,11 @@ test('the photographic aurora drifts in two layers behind unchanged game objects
     const s=window.auroraTestGame.scene.getScene('EndlessScene');
     s.scenery.paint(17400,17170,time);
     const {curtain,curtainEcho}=s.scenery.vfx;
-    return {x:curtain.x,y:curtain.y,echo:curtainEcho.x,visible:curtain.visible&&curtainEcho.visible,
+    const sky=s.scenery.layers[0].sky.texture.context;
+    const pixels=sky.getImageData(0,0,sky.canvas.width,sky.canvas.height).data;
+    let greenPixels=0;
+    for(let i=0;i<pixels.length;i+=4) if(pixels[i+1]>pixels[i]+20&&pixels[i+1]>pixels[i+2]+16) greenPixels++;
+    return {x:curtain.x,y:curtain.y,echo:curtainEcho.x,tilt:curtain.rotation,greenPixels,visible:curtain.visible&&curtainEcho.visible,
       label:s.stageBanner.text,front:[s.santa.x,s.santa.y,s.platforms[0].x,s.platforms[0].y,s.run.frames],
       depths:[s.scenery.layers[0].sky.depth,curtain.depth,s.santa.depth]};
   },ms);
@@ -52,6 +56,9 @@ test('the photographic aurora drifts in two layers behind unchanged game objects
   expect(after.x-before.x).toBeLessThan(30);
   expect(after.y).toBeGreaterThan(before.y);
   expect(after.echo).toBeLessThan(before.echo);
+  expect(after.tilt).toBeGreaterThan(before.tilt);
+  expect(before.greenPixels).toBe(0);
+  expect(after.greenPixels).toBe(0);
   expect(after.front).toEqual(before.front);
   expect(after.depths[0]).toBeLessThan(after.depths[1]);
   expect(after.depths[1]).toBeLessThan(after.depths[2]);

@@ -6,7 +6,7 @@ export const SKY_BANDS = [
   {id:'mountains', title:'Snowcap Ridge', at:1*ZONE_SPAN_METERS, blend:235, colors:['#233353','#5a7f99','#a7c1cb']},
   {id:'glacier', title:'Glacier Valley', at:2*ZONE_SPAN_METERS, blend:235, colors:['#243657','#49718a','#8daebd']},
   {id:'clouds', title:'Snowcloud Belt', at:3*ZONE_SPAN_METERS, blend:245, colors:['#212e53','#506784','#a2b6cb']},
-  {id:'aurora', title:'Aurora Arc', at:4*ZONE_SPAN_METERS, blend:255, colors:['#060d23','#102b45','#31556a']},
+  {id:'aurora', title:'Aurora Arc', at:4*ZONE_SPAN_METERS, blend:255, colors:['#060d23','#101b36','#253452']},
   {id:'moon', title:'Lunar Reach', at:5*ZONE_SPAN_METERS, blend:250, colors:['#04091c','#0d1733','#202e51']},
   {id:'mars', title:'Red Dust', at:6*ZONE_SPAN_METERS, blend:255, colors:['#170f23','#3a1e35','#773c48']},
   {id:'jupiter', title:'Jupiter Storm', at:7*ZONE_SPAN_METERS, blend:255, colors:['#100c1c','#2c2439','#514357']},
@@ -105,8 +105,10 @@ export function auroraMotion(milliseconds: number, still: boolean) {
   return {
     x:.065*Math.sin(phase), y:.028*Math.sin(phase),
     spread:1.17+.045*Math.sin(phase),
-    glow:.59+.08*Math.sin(phase),
+    glow:.91+.06*Math.sin(phase),
+    depth:1.14+.07*Math.sin(phase), tilt:.031*Math.sin(phase),
     echoX:-.055*Math.sin(.68*phase), echoY:.038+.018*Math.sin(.68*phase),
-    echoGlow:still?0:.21+.045*Math.sin(.68*phase),
+    echoGlow:still?0:.35+.046*Math.sin(.68*phase),
+    echoTilt:-.026*Math.sin(.68*phase),
   };
 }

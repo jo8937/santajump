@@ -69,8 +69,8 @@ export class AtmosphereVfx {
       if(!scene.textures.exists(glow)) {
         const t=scene.textures.createCanvas(glow,210,330),ctx=t.context;
         const img=scene.textures.get(texture).getSourceImage() as HTMLImageElement;
-        // Isolate the real atlas's luminous green and violet clouds of light;
-        // no replacement ribbon shapes over the photograph.
+        // Isolate green and violet light from the atlas. The backdrop uses no
+        // aurora photograph: every colored curtain lives in this effect.
         ctx.drawImage(img,3,3,img.width/2-6,img.height/2-6,0,0,210,330);
         const im=ctx.getImageData(0,0,210,330),p=im.data;
         for(let i=0;i<p.length;i+=4){
@@ -99,12 +99,12 @@ export class AtmosphereVfx {
     this.last=time;
     if(this.curtain){
       const motion=auroraMotion(time,this.still);
-      this.curtain.setVisible(aurora>.005).setDisplaySize(this.width*motion.spread,this.height*1.06)
+      this.curtain.setVisible(aurora>.005).setDisplaySize(this.width*motion.spread,this.height*motion.depth)
         .setPosition(this.width*(.5+motion.x),this.height*(-.045+motion.y))
-        .setAlpha(aurora*motion.glow);
+        .setRotation(motion.tilt).setAlpha(aurora*motion.glow);
       this.curtainEcho?.setVisible(aurora>.005).setDisplaySize(this.width*1.22,this.height*1.12)
         .setPosition(this.width*(.5+motion.echoX),this.height*(-.057+motion.echoY))
-        .setAlpha(aurora*motion.echoGlow);
+        .setRotation(motion.echoTilt).setAlpha(aurora*motion.echoGlow);
     }
     this.staticSnow.clear();
     if(this.still){

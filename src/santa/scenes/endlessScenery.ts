@@ -41,16 +41,19 @@ function makeOrbitalBridge(scene:Phaser.Scene){
   return key;
 }
 
-const PHOTOS: Record<Band,[sheet:'earth'|'space',tile:number,weight:number]> = {
+const PHOTOS: Partial<Record<Band,[sheet:'earth'|'space',tile:number,weight:number]>> = {
   snowfield:['earth',0,.94], mountains:['earth',1,.93], glacier:['earth',2,.91],
-  clouds:['earth',3,.94], aurora:['space',0,.94],
+  // The aurora atlas is used only by AtmosphereVfx, never by the sky backdrop.
+  clouds:['earth',3,.94],
   moon:['space',1,.9], mars:['space',2,.53], jupiter:['space',2,.61],
   saturn:['space',2,.59], uranus:['space',2,.59], neptune:['space',2,.55],
   deep:['space',2,.72], galaxies:['space',2,.69], andromeda:['space',3,.88],
 };
 
 function photograph(scene:Phaser.Scene,ctx:CanvasRenderingContext2D,band:Band){
-  const [sheet,tile,weight]=PHOTOS[band];
+  const asset=PHOTOS[band];
+  if(!asset) return;
+  const [sheet,tile,weight]=asset;
   const key='scenery-'+sheet+'-photo';
   if(!scene.textures.exists(key)) return;
   const img=scene.textures.get(key).getSourceImage() as HTMLImageElement;
@@ -414,8 +417,9 @@ export class EndlessScenery {
       const offset=this.still?{far:0,near:0}:scenicOffsets(height,camera,at,this.height);
       const scale=id==='andromeda'?1+clamp01((meters-at+270)/650)*.105:1;
       const photographedPlanet=['mars','jupiter','saturn','uranus','neptune'].includes(id);
-      const loadedPhoto=this.scene.textures.exists('scenery-'+PHOTOS[id][0]+'-photo');
-      const emphasis=hasGround&&index<=2?0:loadedPhoto?(photographedPlanet?.88:id==='moon'||id==='andromeda'?0:id==='aurora'?.25:.26):1;
+      const photo=PHOTOS[id];
+      const loadedPhoto=!!photo&&this.scene.textures.exists('scenery-'+photo[0]+'-photo');
+      const emphasis=hasGround&&index<=2?0:loadedPhoto?(photographedPlanet?.88:id==='moon'||id==='andromeda'?0:.26):1;
       slot.far.setVisible(slotVisible&&opacity>0&&emphasis>0).setAlpha(opacity*emphasis)
         .setPosition((1-scale)*this.width/2,travel.far+entry+offset.far+(1-scale)*this.height*.36)
         .setDisplaySize(this.width*scale,this.height*scale);
