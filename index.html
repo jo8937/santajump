@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>SantaJump</title>
-    <link rel="stylesheet" href="static/styles.css?v=fd43e48cd121">
-    <script defer src="build/bundle.js?v=ec4ee49386c2"></script>
+    <link rel="stylesheet" href="static/styles.css?v=c399e8682559">
+    <script defer src="build/bundle.js?v=7651229c6550"></script>
   </head>
   <body>
     <main class="shell">
@@ -34,6 +34,8 @@
         <span class="skill-chip skill-dive" role="img" aria-label="Reverse dive" data-skill="dive" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6h-4a7 7 0 0 0-7 7v6m-4-4 4 4 4-4"/></svg>
         </span>
+        <button id="skill-pause-open" type="button" aria-label="Pause and view unlocked skills"
+                aria-haspopup="dialog" aria-controls="pause-dialog"></button>
       </div>
       <button id="santa-speed" type="button" aria-label="Double Santa speed" aria-pressed="false" hidden>1×</button>
       <a class="mode-back" id="mode-back" href="?" hidden>Mode select</a>
@@ -42,6 +44,10 @@
       <dialog class="pause-dialog" id="pause-dialog" aria-labelledby="pause-title">
         <p class="eyebrow">SantaJump / Endless</p>
         <h1 id="pause-title">Paused</h1>
+        <section class="pause-skills" id="pause-skills" aria-labelledby="pause-skills-title" hidden>
+          <h2 id="pause-skills-title">Unlocked skills</h2>
+          <dl id="pause-skill-list"></dl>
+        </section>
         <div class="pause-options">
           <button type="button" class="action primary" id="pause-continue" autofocus>Continue</button>
           <button type="button" class="action" id="pause-restart">Restart</button>
