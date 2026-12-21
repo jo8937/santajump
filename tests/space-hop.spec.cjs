@@ -33,7 +33,7 @@ test('fresh airborne input at 2800m lights the aerial jump and marks an optional
   await (isMobile?canvas.tap({position:{x:145,y:320}}):page.keyboard.press('Space'));
   await expect.poll(()=>page.evaluate(()=>{
     const s=window.spaceHopGame.scene.getScene('EndlessScene');
-    return {event:window.spaceHopLaunch,shelf:s.marks.some(m=>m.visible&&m.text==='↟'),stars:s.children.list.filter(o=>o.name==='air-skill-spark').length,last:s.run.airJumpReady};
+    return {event:window.spaceHopLaunch,shelf:s.platforms.some(p=>p.visible&&p.x===245&&p.tintTopLeft===0xf3f7fc)&&!s.marks.some(m=>m.visible&&m.text==='↟'),stars:s.children.list.filter(o=>o.name==='air-skill-spark').length,last:s.run.airJumpReady};
   })).toMatchObject({event:{velocity:858},shelf:true,last:false});
   if(isMobile) await canvas.screenshot({path:info.outputPath('space-hop.png'),scale:'css'});
   expect(errors).toEqual([]);
