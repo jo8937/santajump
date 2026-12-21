@@ -270,3 +270,38 @@ test('live gift feedback sparks once and respects quiet and mute', async ({page}
   await expect(button).toHaveText('Sound: Muted');
   expect(errors).toEqual([]);
 });
+
+test('altitude backdrops, title cards and the gift trail render in the live canvas', async ({page,isMobile},info)=>{
+  await observeGame(page);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/?mode=endless&seed=2019');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  await page.evaluate(()=>window.classicTestGame.scene.pause('EndlessScene'));
+  const stages=[[0,'Snowfields'],[40,'Snowcap Ridge'],[100,'Glacier Valley'],[175,'Snowcloud Belt'],
+    [270,'Starline'],[410,'Aurora Arc'],[560,'Lunar Reach'],[740,'Andromeda']];
+  for (const [m,title] of stages) {
+    const view=await page.evaluate(({m})=>{
+      const scene=window.classicTestGame.scene.getScene('EndlessScene');
+      const y=m*10;
+      scene.run.highest=y;
+      scene.run.heightCamera=Math.max(0,y-scene.heightPx*.36);
+      scene.run.player={...scene.run.player,x:210,y};
+      scene.run.platforms=[{id:12,x:160,y,width:112},{id:13,x:14,y:y+125,width:105},{id:14,x:225,y:y+248,width:115}];
+      scene.run.specials=[];
+      scene.run.giftItems=[];
+      scene.run.gifts=m>=175?25:m>=100?12:m>=40?5:0;
+      scene.paint();
+      return {
+        title:scene.stageBanner.text,
+        sky:scene.scenery.layers.filter(l=>l.sky.visible).map(l=>l.sky.texture.key),
+        trail:scene.giftTrail.filter(s=>s.visible).length,
+      };
+    },{m});
+    expect(view.title).toContain(title);
+    expect(view.sky).toHaveLength(1);
+    expect(view.trail).toBe(m>=175?3:m>=100?2:m>=40?1:0);
+    if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('sky-'+m+'.png'),scale:'css'});
+  }
+  expect(errors).toEqual([]);
+});

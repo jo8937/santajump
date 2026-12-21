@@ -1,3 +1,5 @@
+import {giftTrailCount, stageAt} from '../endless/skyBands';
+import {EndlessScenery} from './endlessScenery';
 import {Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, saveBest, Score} from '../endless/records';
@@ -18,6 +20,11 @@ export class EndlessScene extends Phaser.Scene {
   private audioButton: HTMLButtonElement;
   private audioUnlocked = false;
   private reduceMotion = false;
+  private scenery: EndlessScenery;
+  private stageBanner: Phaser.GameObjects.Text;
+  private stageId = '';
+  private bannerUntil = 0;
+  private giftTrail: Phaser.GameObjects.Image[] = [];
   private accumulator = 0;
   private started = false;
   private pendingJump = false;
@@ -36,7 +43,8 @@ export class EndlessScene extends Phaser.Scene {
       ? Number(raw) : (Math.random() * 0x100000000) >>> 0;
     this.run = new Run(this.seed, this.heightPx);
     this.best = readBest(() => window.localStorage);
-    this.add.image(0, 0, 'bg').setOrigin(0, 0).setDisplaySize(this.widthPx, this.heightPx);
+    this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.scenery = new EndlessScenery(this, this.widthPx, this.heightPx, this.reduceMotion);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
 
     for (const [key, start, end] of [['endless-left', 0, 3], ['endless-right', 5, 8]] as const) {
@@ -51,7 +59,6 @@ export class EndlessScene extends Phaser.Scene {
     this.audioButton = document.getElementById('endless-audio') as HTMLButtonElement;
     this.audioButton.hidden = false;
     this.audioMode = readAudioMode(() => window.localStorage);
-    this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.updateSoundButton();
     const startBgm = () => {
       this.audioUnlocked = true;
@@ -85,6 +92,10 @@ export class EndlessScene extends Phaser.Scene {
       fontFamily: 'system-ui, sans-serif', fontSize: '16px', color: '#fefefe',
       padding: {x: 9, y: 5}, backgroundColor: '#081052'
     }).setDepth(3);
+    this.stageBanner = this.add.text(this.widthPx/2, 72, '', {
+      fontFamily: 'system-ui, sans-serif', fontSize: '16px', color: '#f5fbff',
+      backgroundColor: '#101d3b', padding: {x: 13, y: 7},
+    }).setOrigin(.5).setDepth(5);
     this.paint();
   }
 
@@ -134,7 +145,7 @@ export class EndlessScene extends Phaser.Scene {
     const held = this.input.activePointer.isDown
       || (this.space.isDown && document.activeElement !== this.audioButton);
     if (!this.started) {
-      if (!held && !this.pendingJump) return;
+      if (!held && !this.pendingJump) { this.paintBanner(); return; }
       this.started = true;
     }
     this.accumulator += Math.min(delta, STEP_MS * 5);
@@ -155,9 +166,19 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private paint() {
+    this.scenery.paint(this.run.highest, this.run.heightCamera, this.time.now);
+    this.paintBanner();
     const {player} = this.run;
     this.santa.setPosition(player.x, this.screenY(player.y));
     this.santa.anims.play(player.direction > 0 ? 'endless-right' : 'endless-left', true);
+    const trailCount=giftTrailCount(this.run.gifts);
+    for (let i=0;i<trailCount;i++) {
+      const star=this.giftTrail[i] || (this.giftTrail[i]=this.add.image(0,0,'gift-spark').setDepth(1.5));
+      const wave=this.reduceMotion?0:Math.sin(this.time.now*.005+i*1.7)*3;
+      star.setPosition(player.x-player.direction*(28+i*8), this.screenY(player.y)-26+i*6+wave)
+        .setAlpha(.65-i*.12).setDisplaySize(8-i,8-i).setVisible(true);
+    }
+    this.giftTrail.slice(trailCount).forEach(star=>star.setVisible(false));
     const visible = this.run.platforms.concat(this.run.specials).filter(p => this.screenY(p.y) > -20 && this.screenY(p.y) < this.heightPx);
     visible.forEach((p, i) => {
       const img = this.platforms[i] || (this.platforms[i] = this.add.image(0, 0, 'panel').setOrigin(0, 0));
@@ -181,6 +202,18 @@ export class EndlessScene extends Phaser.Scene {
     this.giftPool.slice(gifts.length).forEach(img => img.setVisible(false));
     this.label.setText(Math.floor(this.run.highest / 10) + ' m  ·  Gifts ' + this.run.gifts
       + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
+  }
+
+  private paintBanner() {
+    const zone=stageAt(this.run.highest/10);
+    const now=this.time.now;
+    if(zone.id!==this.stageId) {
+      this.stageId=zone.id;
+      this.bannerUntil=now+2200;
+      this.stageBanner.setText(zone.at+' m  ·  '+zone.title);
+    }
+    const remaining=this.bannerUntil-now;
+    this.stageBanner.setVisible(remaining>0).setAlpha(this.reduceMotion?1:Math.max(0,Math.min(1,remaining/460)));
   }
 
   private showResult() {
