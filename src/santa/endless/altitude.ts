@@ -6,3 +6,6 @@ export const FINAL_ASCENT_METERS=14*ZONE_SPAN_METERS;
 export const ANDROMEDA_RIFT_METERS=6200;
 export const LAST_ORBIT_METERS=6750;
 export const HOME_STAR_METERS=7000;
+
+// Skill pacing is independent of scenic stage boundaries.
+export const SKILL_UNLOCK_METERS={wall:400,hold:900,air:1500,dive:2100,kick:2700} as const;

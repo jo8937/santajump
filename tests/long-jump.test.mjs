@@ -7,7 +7,7 @@ const threshold=LONG_JUMP_METERS*10;
 const charge=(p,overrides={})=>p.update({peak:threshold,held:true,airborne:true,fromGround:false,
   ordinary:true,upwardVelocity:290,...overrides});
 
-test('continuous ground hold triggers once on tick 28 at 1200m; the canonical input window does not',()=>{
+test('continuous ground hold triggers once on tick 28 at 900m; the canonical input window does not',()=>{
   const p=new LongJump;
   assert.equal(LONG_JUMP_HOLD_FRAMES,28);
   assert.equal(charge(p,{fromGround:true}),false);

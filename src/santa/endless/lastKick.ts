@@ -1,6 +1,6 @@
-import {ZONE_SPAN_METERS} from './altitude.ts';
+import {SKILL_UNLOCK_METERS} from './altitude.ts';
 
-export const LAST_KICK_METERS=9*ZONE_SPAN_METERS;
+export const LAST_KICK_METERS=SKILL_UNLOCK_METERS.kick;
 export const LAST_KICK_SPEED=625;
 export const LAST_KICK_TAP_WINDOW=20; // world ticks, also at 2× avatar speed
 

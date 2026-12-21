@@ -1,6 +1,6 @@
-import {ZONE_SPAN_METERS} from './altitude.ts';
+import {SKILL_UNLOCK_METERS} from './altitude.ts';
 
-export const REVERSE_DIVE_METERS=7*ZONE_SPAN_METERS;
+export const REVERSE_DIVE_METERS=SKILL_UNLOCK_METERS.dive;
 export const DIVEBACK_START_SPEED=.36;
 export const DIVEBACK_ACCELERATION=.13;
 export const DIVEBACK_MAX_SPEED=5.3;
