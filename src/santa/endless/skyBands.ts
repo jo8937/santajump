@@ -1,4 +1,4 @@
-import {DEEP_SPACE_METERS,HOME_STAR_METERS,ZONE_SPAN_METERS} from './altitude.ts';
+import {DEEP_SPACE_METERS,FINAL_ASCENT_METERS,HOME_STAR_METERS,ZONE_SPAN_METERS} from './altitude.ts';
 export {HOME_STAR_METERS};
 
 export const SKY_BANDS = [
@@ -16,6 +16,7 @@ export const SKY_BANDS = [
   {id:'deep', title:'Deep Space', at:DEEP_SPACE_METERS, blend:255, colors:['#050719','#0b1026','#16223d']},
   {id:'galaxies', title:'Distant Galaxies', at:12*ZONE_SPAN_METERS, blend:255, colors:['#09091c','#17112e','#30284a']},
   {id:'andromeda', title:'Andromeda', at:13*ZONE_SPAN_METERS, blend:255, colors:['#07091f','#141633','#252947']},
+  {id:'andromeda-core',title:'Andromeda Core',at:FINAL_ASCENT_METERS,blend:235,colors:['#09081d','#1c153f','#392854']},
 ] as const;
 
 export function skyAt(meters: number) {

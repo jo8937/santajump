@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {METEOR_ALTITUDE, METEOR_WARNING_FRAMES, planNext, Run, seedRandom, startingMotion, startingPlatform} from '../src/santa/endless/ascent.ts';
+import {METEOR_ALTITUDE, METEOR_WARNING_FRAMES, meteorCooldownFrames, planNext, Run, seedRandom, startingMotion, startingPlatform} from '../src/santa/endless/ascent.ts';
 
 import {HOME_STAR_METERS} from '../src/santa/endless/altitude.ts';
 
@@ -50,8 +50,8 @@ test('meteors are disabled before deep space',()=>{
   assert.equal(run.meteor,undefined);
 });
 
-test('canonical paths still reach the secret-clear altitude through real meteor impacts',()=>{
-  let impacts=0, involvedSeeds=0;
+test('canonical paths reach 6000m through real meteor impacts, including the fastest band',()=>{
+  let impacts=0,involvedSeeds=0,finalBandWarnings=0;
   for(let seed=1;seed<=14;seed++){
     const run=new Run(seed),random=seedRandom(seed);
     let prev=startingMotion(),previous=startingPlatform,seen=0;
@@ -60,6 +60,7 @@ test('canonical paths still reach the secret-clear altitude through real meteor 
       for(let tick=0;tick<115&&run.floor<id;tick++){
         run.tick(tick<next.releaseAfter);
         if(run.meteorImpact?.frame===run.frames)seen++;
+        if(run.highest>=59000&&run.meteor?.started===run.frames)finalBandWarnings++;
       }
       assert.equal(run.floor,id,'canonical landing seed '+seed);
       assert.deepEqual(run.player,next.landed);
@@ -72,6 +73,7 @@ test('canonical paths still reach the secret-clear altitude through real meteor 
   }
   assert.ok(impacts>10);
   assert.ok(involvedSeeds>=8);
+  assert.ok(finalBandWarnings>=5,'regular routes encounter final-cadence warnings');
 });
 
 test('an occupied target disappears before collision and does not grant a phantom jump',()=>{
@@ -83,4 +85,58 @@ test('an occupied target disappears before collision and does not grant a phanto
   assert.equal(run.player.landed,false);
   assert.ok(run.player.vy<0);
   assert.ok(run.platforms.includes(stable));
+});
+
+
+test('meteor rest steps down with altitude without overlapping the full warning',()=>{
+  const bands=[[4400,110,200],[4800,85,140],[5200,64,104],[5600,45,76],[5900,26,48],[6000,26,48]];
+  const intervals=[];
+  for(const [meters,min,max] of bands){
+    assert.equal(meteorCooldownFrames(meters*10,0),min);
+    assert.equal(meteorCooldownFrames(meters*10,.99999),max);
+    const {run,stable,target}=fixture(63,meters*10);
+    const notices=[];
+    for(let frame=1;frame<=900;frame++){
+      run.frames=frame;
+      const before=run.meteor;
+      run.updateMeteor();
+      if(!before&&run.meteor){
+        assert.equal(run.meteor.platformId,target.id);
+        assert.equal(run.meteor.impact-run.meteor.started,METEOR_WARNING_FRAMES);
+        if(notices.length){
+          const gap=frame-notices.at(-1).impact;
+          assert.ok(gap>=min&&gap<=max,'one full telegraph before a separate seeded rest');
+        }
+        notices.push(run.meteor);
+      }
+      if(run.meteorImpact?.frame===frame)run.specials.push(target);
+    }
+    assert.ok(run.platforms.includes(stable));
+    intervals.push(notices.map((notice,i)=>i?notice.started-notices[i-1].impact:0)[1]);
+  }
+  for(let i=1;i<intervals.length-1;i++)
+    assert.ok(intervals[i]<intervals[i-1],'same draw means shorter rest each time');
+  assert.equal(intervals.at(-1),intervals.at(-2));
+});
+
+test('a faster altitude band only shortens the inter-impact rest, never a warning already in flight',()=>{
+  const {run,target}=fixture();
+  run.frames=1;
+  run.updateMeteor();
+  const first=run.meteor;
+  run.highest=60000;
+  run.frames=first.impact-1;
+  run.updateMeteor();
+  assert.equal(run.meteor,first);
+  run.frames=first.impact;
+  run.updateMeteor();
+  assert.equal(run.meteor,undefined);
+  assert.equal(run.meteorImpact?.frame,first.impact);
+  run.specials.push(target);
+  for(let frame=first.impact+1;frame<=first.impact+48&&!run.meteor;frame++){
+    run.frames=frame;
+    run.updateMeteor();
+  }
+  assert.ok(run.meteor,'higher band applies to the already queued rest');
+  assert.ok(run.meteor.started-first.impact>=26);
 });

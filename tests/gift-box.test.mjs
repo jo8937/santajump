@@ -1,29 +1,50 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Run} from '../src/santa/endless/ascent.ts';
-import {platformGiftValue,PERCHED_BOX_OFFSET} from '../src/santa/endless/giftBox.ts';
+import {Run,seedRandom} from '../src/santa/endless/ascent.ts';
+import {createPlatformGiftDeck,PERCHED_BOX_OFFSET,RARE_GIFT_MIN_GAP,RARE_GIFT_MAX_GAP} from '../src/santa/endless/giftBox.ts';
 
-test('green boxes are rare and deterministic per map, independent of pickup order',()=>{
-  const rolls=(seed)=>Array.from({length:2048},(_,i)=>platformGiftValue(seed,i-1024));
+test('bonus boxes are seeded and recur every 12–20 generated platform boxes',()=>{
+  const rolls=(seed)=>{
+    const draw=createPlatformGiftDeck(seedRandom(seed));
+    return Array.from({length:4096},()=>draw());
+  };
   const a=rolls(77);
   assert.deepEqual(a,rolls(77));
   assert.notDeepEqual(a,rolls(78));
   assert.ok(a.every(v=>v===1||v===10));
-  const count=a.filter(v=>v===10).length;
-  assert.ok(count>36&&count<96);
+  const gaps=[];
+  let previous=-1;
+  for(let i=0;i<a.length;i++)if(a[i]===10){gaps.push(i-previous);previous=i;}
+  assert.ok(gaps.every(gap=>gap>=RARE_GIFT_MIN_GAP&&gap<=RARE_GIFT_MAX_GAP));
+  const mean=4096/gaps.length;
+  assert.ok(mean>15&&mean<17,'about twice as many as the old one in 32');
+});
+
+test('perched-box deck is integrated without moving or spawning any other box',()=>{
   const run=new Run(77),other=new Run(77);
   assert.deepEqual(run.giftItems,other.giftItems);
   assert.ok(run.giftItems.length>0);
+  const draw=createPlatformGiftDeck(seedRandom(77^0x8ddb1bf3));
   for(const g of run.giftItems){
-    assert.equal(g.value??1,platformGiftValue(77,g.id));
+    assert.equal(g.value??1,draw());
     const p=[...run.platforms,...run.specials].find(p=>p.id===g.id);
     assert.ok(p);
     assert.equal(g.y-PERCHED_BOX_OFFSET,p.y);
     assert.ok(g.x>=p.x&&g.x<=p.x+p.width);
   }
+  for(let i=0;i<80;i++){
+    // Ordinary +1 pickup changes the score, but does not draw a new box.
+    if(i%2===0)run.pickUpGift({id:-10000-i,x:0,y:0});
+    const gift={id:9000+i,x:45,y:90+i};
+    run.addGift(gift);
+    other.addGift(gift);
+    const last=run.giftItems.at(-1);
+    assert.deepEqual(last,other.giftItems.at(-1));
+    assert.equal(last.value??1,draw());
+  }
 });
 
-test('a physically collected green box grants ten and credits crossed life milestones once',()=>{
+test('a physically collected starred box grants ten and credits crossed life milestones once',()=>{
   const run=new Run(77);
   for(let id=1;id<=8;id++)run.pickUpGift({id:1000+id,x:200,y:28});
   run.giftItems=[{id:990,x:200,y:28,value:10},{id:990,x:200,y:28,value:10}];

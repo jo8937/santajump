@@ -2,12 +2,17 @@ export const GIFT_BOX_SIZE=34;
 export const FEVER_BOX_SIZE=36;
 export const PERCHED_BOX_OFFSET=GIFT_BOX_SIZE/2;
 export const RARE_GIFT_VALUE=10;
-export const RARE_GIFT_INTERVAL=32;
+export const RARE_GIFT_MIN_GAP=12;
+export const RARE_GIFT_MAX_GAP=20;
 
-/** A deterministic box roll per seed and platform ID; never advances the map RNG. */
-export function platformGiftValue(seed:number,id:number):1|10{
-  let roll=(seed^Math.imul(id,0x9e3779b1))>>>0;
-  roll=Math.imul(roll^(roll>>>16),0x85ebca6b);
-  roll=Math.imul(roll^(roll>>>13),0xc2b2ae35);
-  return ((roll^(roll>>>16))>>>0)%RARE_GIFT_INTERVAL===0?RARE_GIFT_VALUE:1;
+/** An independent seeded deck for generated perched boxes only. */
+export function createPlatformGiftDeck(random:()=>number):()=>1|10{
+  const width=RARE_GIFT_MAX_GAP-RARE_GIFT_MIN_GAP+1;
+  const nextGap=()=>RARE_GIFT_MIN_GAP+Math.floor(random()*width);
+  let remaining=nextGap();
+  return ()=>{
+    if(--remaining>0)return 1;
+    remaining=nextGap();
+    return RARE_GIFT_VALUE;
+  };
 }

@@ -31,7 +31,7 @@ test('travel stamps use distinct actual photo crops and clear the score and live
     [1200,'clouds','Snowcloud Belt'],[1600,'aurora','Aurora Arc'],[2000,'moon','Lunar Reach'],
     [2400,'mars','Red Dust'],[2800,'jupiter','Jupiter Storm'],[3200,'saturn','Saturn Rings'],
     [3600,'uranus','Tilted Uranus'],[4000,'neptune','Neptune Winds'],[4400,'deep','Deep Space'],
-    [4800,'galaxies','Distant Galaxies'],[5200,'andromeda','Andromeda'],
+    [4800,'galaxies','Distant Galaxies'],[5200,'andromeda','Andromeda'],[5600,'andromeda-core','Andromeda Core'],
   ];
   await page.evaluate(()=>{
     const game=window.stampTestGame,s=game.scene.getScene('EndlessScene');
@@ -66,7 +66,7 @@ test('travel stamps use distinct actual photo crops and clear the score and live
     expect(result.y-26).toBeGreaterThan(result.scoreBottom);
     expect(result.x+108).toBeLessThan(Math.min(310,result.hatX));
     pixels.push(result.hash);
-    if(isMobile&&[0,800,1600,2800,3200,5200].includes(m)){
+    if(isMobile&&[0,800,1600,2800,3200,5200,5600].includes(m)){
       await page.locator('canvas').screenshot({path:info.outputPath('travel-stamp-'+id+'.png'),scale:'css'});
     }
   }

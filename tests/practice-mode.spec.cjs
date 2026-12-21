@@ -79,14 +79,14 @@ test('private practice starts at 99, shows gains and spending, and never saves M
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
     s.started=true;
-    s.run.heightCamera=55730;
-    s.run.player={...s.run.player,x:190,y:56002,vy:-210,landed:false,cut:true};
+    s.run.heightCamera=59730;
+    s.run.player={...s.run.player,x:190,y:60002,vy:-210,landed:false,cut:true};
     for(let id=0;id<99;id++)s.run.pickUpGift({id:5000+id,x:100,y:100});
   });
   await page.getByRole('button',{name:'Skip descent'}).click();
   await expect.poll(state).toMatchObject({practice:true,lives:103,badge:'103',height:0,over:false,gift:'99/160  →  +1',gauge:true});
   expect((await state()).seed).not.toBe(seed);
-  expect(await page.evaluate(()=>window.practiceGame.scene.getScene('EndlessScene').run.scoreHeight)).toBe(56000);
+  expect(await page.evaluate(()=>window.practiceGame.scene.getScene('EndlessScene').run.scoreHeight)).toBe(60000);
   await expect.poll(()=>page.evaluate(()=>localStorage.getItem('santajump.endless.record.v1')))
     .toBe(JSON.stringify({height:1420,gifts:6}));
   expect(new URL(page.url()).searchParams.get('practice')).toBe('1');
@@ -104,8 +104,8 @@ test('private stage selection starts at a seeded playable ledge and Restart retu
   await page.goto('/?seed=77');
   const stage=page.getByRole('combobox',{name:'Start at stage'});
   await expect(stage).toBeVisible();
-  await expect(stage.locator('option')).toHaveCount(14);
-  await stage.selectOption('deep');
+  await expect(stage.locator('option')).toHaveCount(15);
+  await stage.selectOption('andromeda-core');
   if(isMobile)await page.screenshot({path:info.outputPath('practice-stage-select.png'),scale:'css'});
   await page.locator('#practice-stage-form').getByRole('button',{name:'Start',exact:true}).click();
   const snapshot=()=>page.evaluate(()=>{
@@ -114,11 +114,11 @@ test('private stage selection starts at a seeded playable ledge and Restart retu
       m:r.highest/10,safe:r.player.landed&&r.platforms.some(p=>p.id===r.floor&&p.y===r.player.y),
       stage:s.stageId,gifts:r.gifts};
   });
-  await expect.poll(snapshot).toMatchObject({practice:true,lives:99,seed:77,frames:0,safe:true,stage:'deep',gifts:0});
+  await expect.poll(snapshot).toMatchObject({practice:true,lives:99,seed:77,frames:0,safe:true,stage:'andromeda-core',gifts:0});
   const first=await snapshot();
-  expect(first.m).toBeGreaterThanOrEqual(4400);
-  expect(first.m).toBeLessThan(4445);
-  expect(new URL(page.url()).searchParams.get('stage')).toBe('deep');
+  expect(first.m).toBeGreaterThanOrEqual(5600);
+  expect(first.m).toBeLessThan(5645);
+  expect(new URL(page.url()).searchParams.get('stage')).toBe('andromeda-core');
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'Restart',exact:true}).click();
   await expect.poll(snapshot).toEqual(first);
