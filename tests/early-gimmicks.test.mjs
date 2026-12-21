@@ -1,0 +1,180 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  BOOST_SPEED, PLATFORM_WIDTHS, Run, blinkState,
+  planNext, routeMotif, seedRandom, startingMotion, startingPlatform, step,
+} from '../src/santa/endless/ascent.ts';
+
+function initial(seed=77,view=640) {
+  const run=new Run(seed,view),rand=seedRandom(seed);
+  let pose=startingMotion(),base=startingPlatform;
+  return {
+    run,
+    ascend(id) {
+      const next=planNext(pose,id,rand,base);
+      for(let tick=0;tick<115&&run.floor<id;tick++){
+        run.tick(tick<next.releaseAfter);
+        assert.equal(run.spikeHit,undefined,'required route avoids spike damage');
+      }
+      assert.equal(run.floor,id,'required landing');
+      assert.deepEqual(run.player,next.landed);
+      pose=next.landed;base=next.platform;
+      return next;
+    }
+  };
+}
+
+test('four early motifs have readable rhythms, real wall rebounds, and four widths',()=>{
+  const widths=new Set;
+  let spikes=0, blink=0, bypass=0, walls=0, earlySizes=0;
+  for(let seed=1;seed<=120;seed++){
+    const {run,ascend}=initial(seed);
+    const options=new Map;
+    let prior=startingMotion(), bounces=0;
+    const rhythm=[],firstWidths=[];
+    for(let id=1;id<=45;id++){
+      const hint=ascend(id);
+      if(routeMotif(id)==='short-short-long'){rhythm.push(hint.platform.y-prior.y);firstWidths.push(hint.platform.width);}
+      if(routeMotif(id)==='wall-rebound'&&prior.direction!==hint.landed.direction)bounces++;
+      if(id>=3&&id<=18) widths.add(hint.platform.width);
+      for(const p of run.specials)options.set(-p.id,p.kind);
+      prior=hint.landed;
+    }
+    assert.ok(rhythm[2]>Math.max(rhythm[0],rhythm[1])+15,'a higher third jump');
+    earlySizes+=Number(firstWidths[0]===74&&firstWidths[1]===56&&firstWidths[2]===114);
+    walls+=Number(bounces>0);
+    spikes+=Number(options.get(3)==='spike');
+    blink+=Number([...options].some(([i,k])=>i<=13&&k==='blink'));
+    bypass+=Number([...options].some(([i,k])=>i<=18&&k==='boost'));
+  }
+  assert.equal(walls,120);
+  assert.ok(earlySizes>=115);
+  assert.equal(spikes,120);
+  assert.ok(blink>=115,'early timing opportunities');
+  assert.ok(bypass>=100,'early validated fast paths');
+  assert.deepEqual([...widths].sort((a,b)=>a-b),[...PLATFORM_WIDTHS]);
+});
+
+test('blink visibly warns, loses support without a phantom jump, and becomes solid again',()=>{
+  const p={id:-12,x:110,y:130,width:100,kind:'blink'};
+  const firstGhost=Array.from({length:492},(_,i)=>i+1).find(i=>blinkState(p,i-1).phase==='fading'&&blinkState(p,i).phase==='ghost');
+  const lastFade=blinkState(p,firstGhost-1);
+  assert.equal(lastFade.solid,true);
+  assert.ok(lastFade.alpha>=.60);
+  assert.deepEqual(blinkState(p,firstGhost),{solid:false,phase:'ghost',alpha:.28});
+  const nextSolid=Array.from({length:246},(_,i)=>firstGhost+i).find(i=>blinkState(p,i).solid);
+  assert.ok(nextSolid-firstGhost>=90);
+  const fixture=(frame,landed)=>{
+    const run=new Run(8);run.specials=[{...p}];run.frames=frame;
+    run.player={x:152,y:p.y+(landed?0:1),direction:1,vy:landed?0:-110,ticks:4,cut:false,landed};
+    return run;
+  };
+  const lost=fixture(firstGhost-1,true);
+  lost.tick(true);
+  assert.equal(lost.player.landed,false);
+  assert.ok(lost.player.vy<0);
+  const ghost=fixture(firstGhost+2,false);
+  ghost.tick(false);
+  assert.equal(ghost.player.landed,false);
+  const real=fixture(nextSolid-1,false);
+  real.tick(false);
+  assert.equal(real.player.landed,true);
+  assert.equal(real.player.y,p.y);
+});
+
+test('reverse spikes are upward passable, lethal on a visible landing, and safe from a distance',()=>{
+  const spike={id:-3,x:40,y:120,width:56,kind:'spike'};
+  const hit=(x,y,vy,withRescue=true)=>{
+    const run=new Run(8);run.specials=[spike];
+    if(!withRescue) run.stock=0;
+    run.player={x,y,vy,direction:1,ticks:8,cut:true,landed:false};
+    run.tick(false);return run;
+  };
+  const upward=hit(67,119,280);
+  assert.equal(upward.spikeHit,undefined);
+  assert.equal(upward.over,false);
+  const nearby=hit(121,121,-250);
+  assert.equal(nearby.spikeHit,undefined);
+  assert.equal(nearby.over,false);
+  const landing=hit(67,121,-250);
+  assert.equal(landing.spikeHit.platformId,spike.id);
+  assert.equal(landing.rescue.remainingLives,0);
+  assert.equal(landing.over,false);
+  assert.equal(hit(67,121,-250,false).over,true);
+});
+
+test('the offered bypass launches visibly stronger and skips real required steps on the live model',()=>{
+  assert.ok(BOOST_SPEED>=1300);
+  for(const seed of [1,2,3,5,77]){
+    const {run,ascend}=initial(seed,640);
+    let planned;
+    for(let id=1;id<=18;id++){
+      const pad=run.specials.find(p=>p.kind==='boost'&&-p.id===id);
+      if(pad){
+        const recipe=run.earlyShortcut;
+        assert.equal(recipe.platformId,pad.id);
+        assert.ok(recipe,'offered pad keeps its known real bypass');
+        const startY=pad.y;
+        const startFrame=run.frames;
+        for(let j=0;j<recipe.wait;j++)run.tick(false);
+        for(let j=0;j<recipe.approach;j++)run.tick(j<recipe.hold);
+        assert.equal(run.player.y,pad.y);
+        assert.equal(run.player.landed,true);
+        run.tick(false);
+        assert.equal(run.boostLaunch?.platformId,pad.id);
+        let peak=run.player.y;
+        for(let frame=1;frame<160&&!run.player.landed;frame++){
+          run.tick(false);peak=Math.max(peak,run.player.y);
+        }
+        assert.ok(peak-startY>650,'big boost');
+        assert.equal(run.floor,recipe.targetId);
+        assert.ok(run.floor-id>=2,'at least a full mandatory step skipped');
+        const actualTime=run.frames-startFrame;
+        const normal=initial(seed,640);
+        for(let i=1;i<id;i++)normal.ascend(i);
+        const normalStart=normal.run.frames;
+        for(let i=id;i<=run.floor;i++)normal.ascend(i);
+        assert.ok(actualTime<normal.run.frames-normalStart,'skip saves time versus main route');
+        planned=true;
+        break;
+      }
+      ascend(id);
+    }
+    assert.equal(planned,true,'fixture seed surfaces its early bypass');
+  }
+});
+
+test('mixed variants unlock in stages at 400m, 800m and 1,200m',()=>{
+  const minY={'moving-ice':4000,'moving-blink':8000,'crumble-boost':12000};
+  const seen=new Set;
+  for(let seed=1;seed<=12;seed++){
+    const {run,ascend}=initial(seed);
+    for(let id=1;id<=165;id++){
+      ascend(id);
+      for(const p of run.specials) if(p.kind in minY){
+        assert.ok(p.y>=minY[p.kind],p.kind+' locked early');
+        seen.add(p.kind);
+      }
+    }
+  }
+  assert.deepEqual([...seen].sort(),Object.keys(minY).sort());
+});
+
+test('late mixed pads combine their original effects',()=>{
+  const ice={id:-55,x:100,y:120,width:120,kind:'moving-ice',originX:100,travel:20};
+  const mixed=new Run(42);mixed.specials=[ice];
+  mixed.player={...startingMotion(),x:146,y:120};
+  mixed.tick(false);
+  assert.ok(mixed.player.x>150,'moving support plus ice slide');
+  const boost={id:-70,x:40,y:170,width:100,kind:'crumble-boost'};
+  const melting=new Run(42);melting.specials=[boost];
+  melting.player={...startingMotion(),x:80,y:172,vy:-250,landed:false};
+  melting.tick(false);
+  assert.ok(boost.breakAt>melting.frames);
+  melting.tick(false);
+  assert.equal(melting.boostLaunch?.platformId,boost.id);
+  assert.ok(melting.player.vy>1300);
+  melting.player={...startingMotion()}; // keep the fixture away from other hazards after testing the launch.
+  for(let j=0;j<50;j++)melting.tick(false);
+  assert.equal(melting.specials.some(p=>p.id===boost.id),false);
+});

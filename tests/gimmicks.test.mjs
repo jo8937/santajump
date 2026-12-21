@@ -2,26 +2,26 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {planNext, Run, seedRandom, startingMotion, startingPlatform, step} from '../src/santa/endless/ascent.ts';
 
-test('seeded routes introduce all four optional gimmicks without crossing primary platforms', () => {
+test('same-height optional gimmicks leave room next to their required platform', () => {
   const found = new Set();
-  const run = new Run(2026);
+  const run = new Run(2);
   let last = startingMotion();
   let base = startingPlatform;
-  const rng = seedRandom(2026);
-  for (let id = 1; id <= 80; id++) {
+  const rng = seedRandom(2);
+  for (let id = 1; id <= 170; id++) {
     const next = planNext(last, id, rng, base);
     for (let frame = 0; frame < 115 && run.floor < id; frame++) run.tick(frame < next.releaseAfter);
     assert.equal(run.floor, id);
     for (const p of run.specials) {
       found.add(p.kind);
       const main = run.platforms.find(m => m.id === -p.id);
-      if (!main) continue;
+      if (!main || p.y !== main.y) continue;
       assert.ok(p.x + p.width + 55.99 <= main.x || p.x >= main.x + main.width + 55.99);
     }
     last = next.landed;
     base = next.platform;
   }
-  assert.deepEqual([...found].sort(), ['boost', 'crumble', 'ice', 'moving']);
+  for (const kind of ['spike', 'blink', 'moving-ice', 'crumble-boost']) assert.ok(found.has(kind),kind);
 });
 
 test('a moving platform carries Santa and stays within its travel boundary', () => {
