@@ -7,11 +7,13 @@ export class EndlessScene extends Phaser.Scene {
   private space: Phaser.Input.Keyboard.Key;
   private platforms: Phaser.GameObjects.Image[] = [];
   private giftPool: Phaser.GameObjects.Image[] = [];
+  private marks: Phaser.GameObjects.Text[] = [];
   private best: Score;
   private label: Phaser.GameObjects.Text;
   private soundJump: Phaser.Sound.BaseSound;
   private soundBgm: Phaser.Sound.BaseSound;
   private accumulator = 0;
+  private started = false;
   private seed: number;
   private widthPx: number;
   private heightPx: number;
@@ -60,6 +62,10 @@ export class EndlessScene extends Phaser.Scene {
 
   update(_time: number, delta: number) {
     if (this.run.over) return;
+    if (!this.started) {
+      if (!(this.space.isDown || this.input.activePointer.isDown)) return;
+      this.started = true;
+    }
     this.accumulator += Math.min(delta, STEP_MS * 5);
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
@@ -78,12 +84,21 @@ export class EndlessScene extends Phaser.Scene {
     const {player} = this.run;
     this.santa.setPosition(player.x, this.screenY(player.y));
     this.santa.anims.play(player.direction > 0 ? 'endless-right' : 'endless-left', true);
-    const visible = this.run.platforms.filter(p => this.screenY(p.y) > -30 && this.screenY(p.y) < this.heightPx + 25);
+    const visible = this.run.platforms.concat(this.run.specials).filter(p => this.screenY(p.y) > -30 && this.screenY(p.y) < this.heightPx + 25);
     visible.forEach((p, i) => {
       const img = this.platforms[i] || (this.platforms[i] = this.add.image(0, 0, 'panel').setOrigin(0, 0));
-      img.setPosition(p.x, this.screenY(p.y)).setDisplaySize(p.width, 20).setVisible(true);
+      img.setPosition(p.x, this.screenY(p.y)).setDisplaySize(p.width, 20).setVisible(true).clearTint().setAlpha(1);
+      if (p.kind === 'ice') img.setTint(0xc1edff);
+      if (p.breakAt !== undefined && Math.floor((p.breakAt - this.run.frames) / 5) % 2 === 0) img.setAlpha(.55);
+      const mark = this.marks[i] || (this.marks[i] = this.add.text(0, 0, '', {
+        fontFamily: 'system-ui, sans-serif', fontSize: '14px', fontStyle: 'bold', color: '#081052'
+      }).setOrigin(.5, 0).setDepth(1));
+      const glyph = {moving:'↔', crumble:'⌁', ice:'◇', boost:'↑'};
+      mark.setPosition(p.x + p.width / 2, this.screenY(p.y) - 2)
+        .setText(p.kind ? glyph[p.kind] : '').setVisible(Boolean(p.kind));
     });
     this.platforms.slice(visible.length).forEach(img => img.setVisible(false));
+    this.marks.slice(visible.length).forEach(mark => mark.setVisible(false));
     const gifts = this.run.giftItems.filter(g => this.screenY(g.y) > -24 && this.screenY(g.y) < this.heightPx + 24);
     gifts.forEach((g, i) => {
       const img = this.giftPool[i] || (this.giftPool[i] = this.add.image(0, 0, 'hukuro').setDisplaySize(25, 25).setDepth(1));

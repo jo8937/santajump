@@ -13,7 +13,12 @@ export type Motion = {
   x: number; y: number; direction: Direction; vy: number;
   ticks: number; cut: boolean; landed: boolean;
 };
-export type Platform = { id: number; x: number; y: number; width: number };
+export type Gimmick = 'moving' | 'crumble' | 'ice' | 'boost';
+export type Platform = {
+  id: number; x: number; y: number; width: number;
+  kind?: Gimmick; originX?: number; travel?: number; breakAt?: number;
+};
+const STAGGER: readonly Gimmick[] = ['moving', 'crumble', 'ice', 'boost'];
 export type Gift = { id: number; x: number; y: number };
 export type Hint = { releaseAfter: number; landed: Motion; platform: Platform };
 
@@ -24,21 +29,23 @@ function overlaps(x: number, p: Platform): boolean {
   return x + RADIUS > p.x && x - RADIUS < p.x + p.width;
 }
 
-function horizontal(s: Motion): [number, Direction] {
-  const x = s.x + s.direction * H_SPEED;
+function horizontal(s: Motion, speed = H_SPEED): [number, Direction] {
+  const x = s.x + s.direction * speed;
   if (x < LOW_X) return [2 * LOW_X - x, 1];
   if (x > HIGH_X) return [2 * HIGH_X - x, -1];
   return [x, s.direction];
 }
 
 export function step(s: Motion, held: boolean, platforms: readonly Platform[]): Motion {
-  const [x, direction] = horizontal(s);
-  if (s.landed && !held && platforms.some(p => p.y === s.y && overlaps(x, p))) {
+  const support = s.landed && platforms.find(p => p.y === s.y && overlaps(s.x, p));
+  const boost = support && support.kind === 'boost';
+  const [x, direction] = horizontal(s, support && support.kind === 'ice' ? H_SPEED * 1.72 : H_SPEED);
+  if (s.landed && !held && !boost && platforms.some(p => p.y === s.y && overlaps(x, p))) {
     return stand(x, s.y, direction);
   }
   const ticks = s.landed ? 1 : s.ticks + 1;
-  const cut = s.landed ? !held : s.cut || !held;
-  let vy = s.landed ? (held ? 330 : 0) : s.vy;
+  const cut = s.landed ? Boolean(boost || !held) : s.cut || !held;
+  let vy = s.landed ? (boost ? 1020 : held ? 330 : 0) : s.vy;
   if (held && !cut && ticks <= 6) vy = Math.min(890, vy + 100);
   if (cut && !s.cut && !s.landed && vy > 0) vy *= 0.42;
   vy -= 1300 / 60;
@@ -99,9 +106,48 @@ export function planNext(origin: Motion, id: number, random: () => number): Hint
   throw new Error('Generator invariant: no reachable platform');
 }
 
+
+function optionalPlatform(from: Motion, base: Platform, main: Platform, index: number): Platform | undefined {
+  if (main.id < 4 || main.id % 2 !== 0) return;
+  const eligible = Math.min(4, 1 + Math.floor((main.id - 4) / 4));
+  const kind = STAGGER[index % eligible];
+  const width = kind === 'moving' ? 74 : 80;
+  const left = main.x - 33;
+  const right = WIDTH - (main.x + main.width + 33);
+  // The whole moving range is outside the primary takeoff and touchdown zones.
+  const onLeft = left > right;
+  const space = Math.max(left, right);
+  if (space < width + 10) return;
+  const travel = kind === 'moving' ? Math.min(25, (space - width) / 2) : 0;
+  const x = onLeft ? (space - width) / 2 : WIDTH - space / 2 - width / 2;
+  const option: Platform = {id: -main.id, x, y: main.y, width, kind, originX:x, travel};
+  let ground = from;
+  // Seek a sampled alternate jump onto the neutral midpoint of the optional platform.
+  for (let wait = 0; wait <= 32 && ground.landed; wait++) {
+    if (wait % 4 === 0) for (const hold of [7, 10, 14, 19, 25, 34, 48]) {
+      let player = ground;
+      for (let frame = 0; frame < 80; frame++) {
+        player = step(player, frame < hold, [base, main, option]);
+        if (player.landed) {
+          if (player.y === option.y && overlaps(player.x, option)) return option;
+          break;
+        }
+        if (player.y < from.y - 2) break;
+      }
+    }
+    ground = step(ground, false, [base]);
+  }
+}
+
+export function moveX(platform: Platform, tick: number): number {
+  return (platform.originX ?? platform.x) + (platform.travel ?? 0) * Math.sin(tick / 48);
+}
+
 export class Run {
   public player = startingMotion();
   public platforms: Platform[] = [startingPlatform];
+  public specials: Platform[] = [];
+  public frames = 0;
   public highest = 0;
   public gifts = 0;
   public giftItems: Gift[] = [];
@@ -109,6 +155,8 @@ export class Run {
   public over = false;
   public floor = 0;
   private tail = startingMotion();
+  private previous = startingPlatform;
+  private optionCount = 0;
   private nextId = 1;
   private random: () => number;
   private giftRandom: () => number;
@@ -124,6 +172,12 @@ export class Run {
   private extend() {
     while (this.tail.y < this.heightCamera + this.view * 1.25 || this.nextId <= LOOKAHEAD) {
       const next = planNext(this.tail, this.nextId++, this.random);
+      const alternative = optionalPlatform(this.tail, this.previous, next.platform, this.optionCount);
+      if (alternative) {
+        this.specials.push(alternative);
+        this.optionCount++;
+      }
+      this.previous = next.platform;
       this.tail = next.landed;
       this.platforms.push(next.platform);
       if (next.platform.id > 1 && this.giftRandom() < .43) {
@@ -135,7 +189,21 @@ export class Run {
 
   tick(held: boolean) {
     if (this.over) return;
-    this.player = step(this.player, held, this.platforms);
+    this.frames++;
+    const prior = this.player;
+    const standing = prior.landed && this.specials.find(p => p.y === prior.y && overlaps(prior.x, p));
+    this.specials = this.specials.filter(p => p.breakAt === undefined || p.breakAt > this.frames);
+    for (const p of this.specials) {
+      if (p.kind !== 'moving') continue;
+      const next = moveX(p, this.frames);
+      if (p === standing) this.player = {...this.player, x: this.player.x + next - p.x};
+      p.x = next;
+    }
+    this.player = step(this.player, held, this.platforms.concat(this.specials));
+    if (this.player.landed) {
+      const landing = this.specials.find(p => p.kind === 'crumble' && p.y === this.player.y && overlaps(this.player.x, p));
+      if (landing && landing.breakAt === undefined) landing.breakAt = this.frames + 45;
+    }
     this.giftItems = this.giftItems.filter(g => {
       if (Math.abs(this.player.x - g.x) <= 25 && Math.abs(this.player.y + 28 - g.y) <= 22) {
         this.gifts++;
@@ -156,5 +224,6 @@ export class Run {
     this.extend();
     const first = this.platforms.findIndex(p => p.y >= this.heightCamera - this.view - KEEP_BELOW);
     if (first > 0) this.platforms.splice(0, first);
+    this.specials = this.specials.filter(p => p.y >= this.heightCamera - this.view - KEEP_BELOW);
   }
 }
