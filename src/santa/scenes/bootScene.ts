@@ -54,6 +54,7 @@ export class BootScene extends Phaser.Scene {
       this.load.image('scenery-earth-photo', './assets/scenery/earth-atlas.jpg');
       this.load.image('scenery-space-photo', './assets/scenery/space-atlas.jpg');
       this.load.image('scenery-planet-photo', './assets/scenery/planet-atlas.jpg');
+      this.load.image('scenery-nordic-panorama', './assets/scenery/nordic-ascent.jpg');
     }
 
     // setTimeout(function(f){

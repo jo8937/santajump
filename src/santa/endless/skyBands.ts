@@ -1,5 +1,5 @@
 export const SKY_BANDS = [
-  {id:'snowfield', title:'Snowfields', at:0, blend:0, colors:['#253b67','#759bab','#d5dada']},
+  {id:'snowfield', title:'Nordic Village', at:0, blend:0, colors:['#253b67','#759bab','#d5dada']},
   {id:'mountains', title:'Snowcap Ridge', at:40, blend:32, colors:['#233353','#5a7f99','#a7c1cb']},
   {id:'glacier', title:'Glacier Valley', at:100, blend:50, colors:['#243657','#49718a','#8daebd']},
   {id:'clouds', title:'Snowcloud Belt', at:175, blend:64, colors:['#212e53','#506784','#a2b6cb']},
@@ -74,4 +74,19 @@ export function travelOffsets(progress: number, viewport: number) {
   const p=clamp01(progress);
   const arc=Math.sin(Math.PI*p);
   return {sky:p*viewport,far:(p+.09*arc)*viewport,near:(p+.19*arc)*viewport};
+}
+
+// The shared Nordic panorama moves from its village at the bottom to
+// the cloud opening at the top. Titles do not swap the underlying terrain.
+export function nordicTravel(meters: number) {
+  const marks=[[0,0],[40,.20],[100,.51],[175,.82],[235,1]];
+  const m=Math.max(0,meters);
+  for(let i=1;i<marks.length;i++){
+    if(m<=marks[i][0]){
+      const [a,x]=marks[i-1];
+      const [b,y]=marks[i];
+      return x+(y-x)*(m-a)/(b-a);
+    }
+  }
+  return 1;
 }

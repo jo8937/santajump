@@ -1,4 +1,4 @@
-import {SKY_BANDS, skyAt, weatherAt, clamp01, scenicOffsets, travelOffsets} from '../endless/skyBands';
+import {SKY_BANDS, skyAt, weatherAt, clamp01, scenicOffsets, travelOffsets, nordicTravel} from '../endless/skyBands';
 
 type Band = typeof SKY_BANDS[number]['id'];
 type Point = readonly [number, number];
@@ -261,11 +261,16 @@ export class EndlessScenery {
   private layers: Layers[]=[];
   private movement: Phaser.GameObjects.Graphics;
   private driftingMist: Phaser.GameObjects.Image[]=[];
+  private ground?: Phaser.GameObjects.Image;
   public visibleBands: number[]=[];
   constructor(private scene:Phaser.Scene,private width:number,private height:number,private still:boolean) {
     for(let i=0;i<2;i++) {
       const image=(depth:number)=>scene.add.image(0,0,'bg').setOrigin(0).setDepth(depth).setVisible(false);
       this.layers.push({sky:image(-40+i),far:image(-30+i),near:image(-20+i),index:-1});
+    }
+    if(scene.textures.exists('scenery-nordic-panorama')) {
+      this.ground=scene.add.image(0,0,'scenery-nordic-panorama').setOrigin(.5,0)
+        .setDepth(-39.5).setTint(0xd6e0f2);
     }
     this.movement=scene.add.graphics().setDepth(-3);
     const key=PREFIX+'moving-mist';
@@ -310,6 +315,20 @@ export class EndlessScenery {
     const meters = Math.max(0,height/10);
     const {low,high,mix}=skyAt(meters);
     this.visibleBands=high===low?[low]:[low,high];
+    const hasGround=Boolean(this.ground && low<=3);
+    const leavingGround=hasGround && high>=4;
+    if(this.ground){
+      this.ground.setVisible(hasGround);
+      if(hasGround){
+        const source=this.scene.textures.get('scenery-nordic-panorama').getSourceImage() as HTMLImageElement;
+        const tall=this.height*2.65;
+        const width=Math.max(this.width,tall*source.width/source.height);
+        const handoff=leavingGround&&!this.still?travelOffsets(mix,this.height).sky:0;
+        this.ground.setDisplaySize(width,tall)
+          .setPosition(this.width*.50,(nordicTravel(meters)-1)*(tall-this.height)+handoff)
+          .setAlpha(1);
+      }
+    }
     this.layers.forEach((slot,k)=>{
       const slotVisible=k===0||low!==high;
       const index=k===0?low:high;
@@ -317,7 +336,7 @@ export class EndlessScenery {
       const entry=!this.still&&k===1?-this.height:0;
       const opacity=this.still?(k===0?1-mix:mix):1;
       if(slotVisible) this.setBand(slot,index,k===1);
-      slot.sky.setVisible(slotVisible).setAlpha(k===0?1:opacity);
+      slot.sky.setVisible(slotVisible&&(!hasGround||(k===1&&leavingGround))).setAlpha(k===0?1:opacity);
       slot.sky.setDisplaySize(this.width,this.height*(1+SEAM))
         .setPosition(0,travel.sky+entry);
       const {at,id}=SKY_BANDS[index];
@@ -325,11 +344,11 @@ export class EndlessScenery {
       const scale=id==='andromeda'?1+clamp01((meters-at+270)/650)*.105:1;
       const photographedPlanet=['mars','jupiter','saturn','uranus','neptune'].includes(id);
       const loadedPhoto=this.scene.textures.exists('scenery-'+PHOTOS[id][0]+'-photo');
-      const emphasis=loadedPhoto?(photographedPlanet?.88:id==='moon'||id==='andromeda'?0:id==='aurora'?.25:.26):1;
+      const emphasis=hasGround&&index<=3?0:loadedPhoto?(photographedPlanet?.88:id==='moon'||id==='andromeda'?0:id==='aurora'?.25:.26):1;
       slot.far.setVisible(slotVisible&&opacity>0&&emphasis>0).setAlpha(opacity*emphasis)
         .setPosition((1-scale)*this.width/2,travel.far+entry+offset.far+(1-scale)*this.height*.36)
         .setDisplaySize(this.width*scale,this.height*scale);
-      slot.near.setVisible(slotVisible&&opacity>0).setAlpha(opacity*(loadedPhoto?.38:1)).setY(travel.near+entry+offset.near);
+      slot.near.setVisible(slotVisible&&opacity>0&&(!hasGround||index>3)).setAlpha(opacity*(loadedPhoto?.38:1)).setY(travel.near+entry+offset.near);
     });
 
     const g=this.movement;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {giftTrailCount, SKY_BANDS, skyAt, stageAt, weatherAt, reachedHomeStar, descentHeight, scenicOffsets, easeScenery, travelOffsets} from '../src/santa/endless/skyBands.ts';
+import {giftTrailCount, SKY_BANDS, skyAt, stageAt, weatherAt, reachedHomeStar, descentHeight, scenicOffsets, easeScenery, travelOffsets, nordicTravel} from '../src/santa/endless/skyBands.ts';
 
 test('altitude advances through the landscape, stars, aurora, moon and Andromeda',()=>{
   for(const b of SKY_BANDS) assert.equal(stageAt(b.at).id,b.id);
@@ -61,4 +61,12 @@ test('vertical handoff scrolls fully out without a seam jump at either end',()=>
   assert.ok(mid.near>mid.far&&mid.far>mid.sky);
   const end=travelOffsets(1,800);
   for(const value of Object.values(end)) assert.ok(Math.abs(value-800)<1e-7);
+});
+
+test('the Earth panorama scrolls continuously through village, glacier and clouds',()=>{
+  assert.equal(nordicTravel(0),0);
+  assert.ok(nordicTravel(100)>nordicTravel(40));
+  assert.ok(nordicTravel(175)>nordicTravel(100));
+  assert.equal(nordicTravel(235),1);
+  assert.ok(Math.abs(nordicTravel(100.001)-nordicTravel(99.999))<.001);
 });
