@@ -133,7 +133,7 @@ test('real Run can recover at either wall without taking a life, even after spen
     run.tick(true);
     assert.equal(run.wallJump?.recovery,true);
     assert.equal(run.airJump,undefined);
-    assert.equal(run.extraLives,1);
+    assert.equal(run.extraLives,3);
     assert.equal(run.rescue,undefined);
     run.tick(true);
     assert.ok(run.player.y>y);

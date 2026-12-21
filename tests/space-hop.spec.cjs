@@ -57,7 +57,7 @@ test('falling parcel is rendered during descent and can award the same gift mile
     return {before,launch:launched.id,parcel:r.fallingGift.parcel,gifts:r.gifts,stock:r.extraLives,
       awarded:s.children.list.filter(o=>o.name==='life-award-star').length};
   });
-  expect(result).toMatchObject({before:true,launch:-100000000,parcel:undefined,gifts:10,stock:2});
+  expect(result).toMatchObject({before:true,launch:-100000000,parcel:undefined,gifts:10,stock:4});
   expect(result.awarded).toBeGreaterThan(1);
   expect(errors).toEqual([]);
 });
@@ -76,7 +76,7 @@ test('spike contact uses the Classic hit frame before a same-place upward rescue
   expect(impact.stun).toMatchObject({platformId:-303,y:92,totalTicks:12});
   expect(impact.frame).toBe(4);
   expect(impact.rescue).toBeUndefined();
-  expect(impact.stock).toBe(1);
+  expect(impact.stock).toBe(3);
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('spike-classic-hit.png'),scale:'css'});
   const launch=await page.evaluate(()=>{
     const s=window.spaceHopGame.scene.getScene('EndlessScene'),r=s.run;
@@ -85,7 +85,7 @@ test('spike contact uses the Classic hit frame before a same-place upward rescue
     s.accumulator=0;s.update(s.time.now,17);
     return {event,height:r.player.y,phase:r.rescueFlight?.phase,stock:r.extraLives};
   });
-  expect(launch).toMatchObject({event:{x:impact.stun.x,y:impact.stun.y,remainingLives:0},phase:'rise',stock:0});
+  expect(launch).toMatchObject({event:{x:impact.stun.x,y:impact.stun.y,remainingLives:2},phase:'rise',stock:2});
   expect(launch.height).toBeGreaterThan(impact.stun.y);
   expect(errors).toEqual([]);
 });

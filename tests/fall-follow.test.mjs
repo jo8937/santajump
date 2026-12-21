@@ -54,7 +54,7 @@ for(const [view,speed] of [[460,1],[640,1],[800,2],[460,2]]){
     assert.equal(r.player.y,shelf.y);
     assert.ok(r.player.y<footing.y);
     assert.ok(r.heightCamera>=floor+view*.2-2.01);
-    assert.equal(r.extraLives,1);
+    assert.equal(r.extraLives,3);
     assert.equal(r.rescue,undefined);
   });
 }
@@ -117,7 +117,7 @@ for(const [view,speed] of [[360,1],[460,2],[640,1],[800,2]]){
     }
     assert.ok(launched&&off&&back);
     assert.ok(firstHeight>p.y);
-    assert.equal(r.extraLives,1);
+    assert.equal(r.extraLives,3);
   });
 }
 

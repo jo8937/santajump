@@ -41,9 +41,9 @@ test('arcade HUD is laid out across the top and the large game-over art stays be
   expect(before.hatY).toBeGreaterThan(before.faceBottom);
   expect(before.giftY-before.hatY).toBeGreaterThan(19);
   expect(before.faceX-before.giftX).toBeLessThan(38);
-  expect(before.hats).toEqual([1,.09,.09]);
+  expect(before.hats).toEqual([1,1,1]);
   expect(before.overflow).toBeNull();
-  await page.evaluate(()=>{const s=window.hudGame.scene.getScene('EndlessScene');s.run.stock=4;s.paint();});
+  await page.evaluate(()=>{const s=window.hudGame.scene.getScene('EndlessScene');for(let i=0;i<10;i++)s.run.pickUpGift({id:800+i,x:0,y:0});s.paint();});
   expect(await state()).toMatchObject({hats:[1],overflow:'+4'});
   if(isMobile) await page.locator('.shell').screenshot({path:info.outputPath('four-life-hud.png'),scale:'css'});
   await page.evaluate(()=>{
@@ -64,6 +64,6 @@ test('arcade HUD is laid out across the top and the large game-over art stays be
   const retry=page.getByRole('link',{name:'Retry same map'});
   await (isMobile?retry.tap():retry.click());
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
-  expect((await state()).hats).toEqual([1,.09,.09]);
+  expect((await state()).hats).toEqual([1,1,1]);
   expect(errors).toEqual([]);
 });

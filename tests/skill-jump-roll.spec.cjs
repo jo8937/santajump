@@ -39,7 +39,7 @@ for(const [kind,speed,color] of [['air',858,0xd5a7ff],['wall',1250,0x80e8ff],['r
     const active=await launch(page,kind);
     expect(active.launched).toBeTruthy();
     expect(active.velocity).toBe(speed);
-    expect(active.stock).toBe(1);
+    expect(active.stock).toBe(3);
     expect(active.color).toBe(color);
     expect(active.angle*(kind==='air'?1:-1)).toBeGreaterThan(100);
     expect(active.origin).toBe(.5);

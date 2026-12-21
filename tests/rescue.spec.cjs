@@ -17,7 +17,7 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     const s=window.rescueGame.scene.getScene('EndlessScene');
     const {run}=s;
     const support=run.platforms.find(p=>p.y===run.player.y && run.player.x>p.x-15 && run.player.x<p.x+p.width+15);
-    return {text:s.nextLifeText.text,count:s.lifeHats.filter(h=>h.visible&&h.alpha===1).length,gifts:run.gifts,bgm:s.soundBgm.isPlaying,
+    return {text:s.nextLifeText.text,count:s.lifeHats.filter(h=>h.visible&&h.alpha===1).length,stock:run.extraLives,overflow:s.lifeCount.visible?s.lifeCount.text:null,gifts:run.gifts,bgm:s.soundBgm.isPlaying,
       flight:run.rescueFlight,landing:window.rescueLanding,f:run.frames,hint:s.rescueHint.visible?s.rescueHint.text:'',lastSupport:support?.id,
       awardStars:s.children.list.filter(o=>o.name==='life-award-star').length, sparks:s.children.list.filter(o=>o.name==='rescue-star').length, spentAt:window.spentAt, burstAt:window.burstAt, y:s.santa.y, height:s.heightPx};
   });
@@ -33,18 +33,16 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     r.tick=held=>{
       tick(held);
       if (r.rescueLanding) {
-        const first=!window.rescueLanding;
         window.rescueLanding={...r.rescueLanding,bgm:s.soundBgm.isPlaying,stock:r.extraLives,over:r.over};
-        // Freeze after recording the first real landing so a slow screenshot
-        // or poll cannot let the character auto-walk into the next fall.
-        if(first)window.rescueGame.scene.pause('EndlessScene');
+        // Freeze each observed landing while the browser checks the HUD.
+        window.rescueGame.scene.pause('EndlessScene');
       }
     };
     s.paint();
   });
-  expect(await scene()).toMatchObject({text:'9/10  →  +1',gifts:9,count:1});
+  expect(await scene()).toMatchObject({text:'9/10  →  +1',gifts:9,count:3,stock:3});
   await (isMobile?canvas.tap({position:{x:130,y:350}}):page.keyboard.press('Space'));
-  await expect.poll(scene).toMatchObject({text:'10/20  →  +1',gifts:10,count:2,bgm:true});
+  await expect.poll(scene).toMatchObject({text:'10/20  →  +1',gifts:10,stock:4,overflow:'+4',bgm:true});
   await expect.poll(async()=>(await scene()).awardStars).toBeGreaterThan(1);
   const fall=(first)=>page.evaluate(first=>{
     const s=window.rescueGame.scene.getScene('EndlessScene');
@@ -57,7 +55,7 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     r.player={...r.player,y:r.heightCamera-s.heightPx,vy:-7,landed:false,cut:true};
   },first);
   await fall(true);
-  await expect.poll(scene,{intervals:[20,40,80]}).toMatchObject({flight:{phase:'rise'},count:1,gifts:10,bgm:true});
+  await expect.poll(scene,{intervals:[20,40,80]}).toMatchObject({flight:{phase:'rise'},count:3,gifts:10,bgm:true});
   await expect.poll(async()=>(await scene()).sparks).toBeGreaterThan(3);
   const sequence=await scene();
   expect(sequence.burstAt-sequence.spentAt).toBeGreaterThanOrEqual(90);
@@ -72,17 +70,18 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     await canvas.tap({position:{x:130,y:350}});
     expected=initial.alternateId;
   }
-  await expect.poll(scene).toMatchObject({landing:{platformId:expected},hint:'Safe landing',gifts:10,count:1,bgm:true});
+  await expect.poll(scene).toMatchObject({landing:{platformId:expected},hint:'Safe landing',gifts:10,count:3,bgm:true});
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
   const landed=await scene();
   await page.evaluate(()=>window.rescueGame.scene.resume('EndlessScene'));
   await expect.poll(async()=>(await scene()).f).toBeGreaterThan(landed.landing.frame+2);
+  for(const stock of [2,1,0]){
+    await fall(false);
+    await page.evaluate(()=>window.rescueGame.scene.resume('EndlessScene'));
+    await expect.poll(scene).toMatchObject({landing:{stock,bgm:true,over:false},count:stock});
+  }
   await fall(false);
-  await expect.poll(async()=>((await scene()).landing?.frame ?? 0)).toBeGreaterThan(landed.landing.frame);
-  expect((await scene()).landing).toMatchObject({stock:0,bgm:true,over:false});
-  // The run is intentionally not paused on landing, so Santa may already
-  // walk off the ledge while browser polling is idle.
-  if(!(await page.getByRole('heading',{name:'Run over'}).isVisible())) await fall(false);
+  await page.evaluate(()=>window.rescueGame.scene.resume('EndlessScene'));
   await expect(page.getByRole('heading',{name:'Run over'})).toBeVisible();
   await expect.poll(scene).toMatchObject({gifts:10,count:0,bgm:false});
   expect(errors).toEqual([]);

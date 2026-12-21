@@ -29,12 +29,18 @@ test('fall rescue follows the jump without a snap and returns to the on-screen l
       return p?s.screenY(p.y):null;
     }
     const after=r.heightCamera;
-    for(let i=0;i<22;i++){s.accumulator=0;s.update(s.time.now,17);}
-    return {before,after,during:r.heightCamera,main:sy(id),alt:sy(alt),height:s.heightPx,
-      max,chosen:platform?.id,spent:r.extraLives===0,previousHighest:heightBefore,highest:r.highest};
+    let early=after,earlyY=s.santa.y;
+    for(let i=0;i<22;i++){
+      s.accumulator=0;s.update(s.time.now,17);
+      if(i===4){early=r.heightCamera;earlyY=s.santa.y;}
+    }
+    return {before,after,early,earlyY,during:r.heightCamera,main:sy(id),alt:sy(alt),height:s.heightPx,
+      max,chosen:platform?.id,spent:r.extraLives===2,previousHighest:heightBefore,highest:r.highest};
   });
   expect(proof.max).toBeGreaterThan(proof.before);
   expect(proof.after).toBe(proof.before);
+  expect(proof.early-proof.before).toBeGreaterThan(proof.height*.012);
+  expect(proof.earlyY).toBeGreaterThan(proof.height*.5);
   expect(proof.during).toBeGreaterThan(proof.before);
   expect(proof.during-proof.before).toBeLessThan(proof.height*.17);
   expect(proof.chosen).toBeGreaterThan(0);

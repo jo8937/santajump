@@ -678,7 +678,7 @@ export class Run {
   public walkerHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public spikeHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public rescue: Rescue | undefined;
-  private stock = 1;
+  private stock = 3;
   private lifeThreshold = 10;
   public rescueLanding: {frame:number;platformId:number} | undefined;
   private flight: Flight | undefined;
@@ -1123,12 +1123,17 @@ export class Run {
     }
     f.wasHeld=held;
     this.player={...prior,x,y,direction:x===prior.x?prior.direction:x>prior.x?1:-1,vy:(y-prior.y)*60};
-    // Let the upper third lead the ascent without drifting far enough to
-    // hide either highlighted landing. This transient framing does not cull.
-    const upper=Math.max(0,Math.min(1,(.43-screenY(y,baseCamera,this.view)/this.view)/.34));
-    const descent=Math.max(0,(f.tick-RESCUE_RISE)/RESCUE_DESCENT);
+    // Chase the initial rise instead of waiting for Santa to enter the top
+    // half. The limited travel keeps both targets visible and settles back
+    // to the landing frame without culling or melting extra platforms.
+    const yInBase=screenY(y,baseCamera,this.view);
+    const fromY=screenY(f.start.y,f.cameraPan?.from??f.homeCamera,this.view);
+    const unit=(t:number)=>Math.max(0,Math.min(1,t));
     const ease=(t:number)=>t*t*(3-2*t);
-    this.heightCamera=baseCamera+f.chaseRoom*ease(upper)*(1-ease(descent));
+    const riseTravel=unit((fromY-yInBase)/(this.view*.48));
+    const upper=unit((.43-yInBase/this.view)/.34);
+    const descent=unit((f.tick-RESCUE_RISE)/RESCUE_DESCENT);
+    this.heightCamera=baseCamera+f.chaseRoom*ease(Math.max(riseTravel,upper))*(1-ease(descent));
     if(f.tick>=RESCUE_LENGTH){
       this.heightCamera=f.homeCamera;
       if(f.cameraPan)this.pruneBelowView();

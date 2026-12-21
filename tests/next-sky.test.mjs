@@ -18,14 +18,14 @@ test('each clear prepends the completed height, rerolls world geometry, and reta
   assert.notDeepEqual(second.platforms.slice(1,6),first.platforms.slice(1,6));
   assert.deepEqual(second.player,startingMotion());
   assert.deepEqual([second.highest,second.scoreHeight,second.skillPeak],[0,clear+5,clear]);
-  assert.deepEqual([second.gifts,second.extraLives,second.nextLifeAt,second.santaSpeed],[39,3,40,2]);
+  assert.deepEqual([second.gifts,second.extraLives,second.nextLifeAt,second.santaSpeed],[39,5,40,2]);
   give(second,1);
-  assert.deepEqual([second.gifts,second.extraLives,second.nextLifeAt],[40,4,80]);
+  assert.deepEqual([second.gifts,second.extraLives,second.nextLifeAt],[40,6,80]);
   second.highest=clear+9;
   const third=second.nextSky();
   assert.notEqual(third.mapSeed,second.mapSeed);
   assert.equal(third.scoreHeight,clear*2+14);
-  assert.deepEqual([third.gifts,third.extraLives,third.nextLifeAt],[40,4,80]);
+  assert.deepEqual([third.gifts,third.extraLives,third.nextLifeAt],[40,6,80]);
   assert.deepEqual([third.highest,third.heightCamera,third.frames,third.floor],[0,0,0,0]);
 });
 
