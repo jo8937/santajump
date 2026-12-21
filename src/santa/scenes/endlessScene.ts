@@ -155,7 +155,11 @@ export class EndlessScene extends Phaser.Scene {
     const held = this.input.activePointer.isDown
       || (this.space.isDown && document.activeElement !== this.audioButton);
     if (!this.started) {
-      if (!held && !this.pendingJump) { this.paintBanner(); return; }
+      if (!held && !this.pendingJump) {
+        this.scenery.paint(0,0,_time);
+        this.paintBanner();
+        return;
+      }
       this.started = true;
     }
     this.accumulator += Math.min(delta, STEP_MS * 5);

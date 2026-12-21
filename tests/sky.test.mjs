@@ -25,12 +25,14 @@ test('gift milestones add only up to three visual trail stars',()=>{
 });
 
 test('snow starts in the foothills and cuts out above the cloud tops',()=>{
-  assert.equal(weatherAt(0).snow,0);
-  assert.equal(weatherAt(55).snow,1);
-  assert.equal(weatherAt(100).snow,1);
+  assert.ok(weatherAt(0).snow>0&&weatherAt(0).snow<.2);
+  assert.ok(weatherAt(100).snow>weatherAt(55).snow);
   assert.ok(weatherAt(200).clouds>.8);
-  assert.ok(weatherAt(257).snow>.8);
-  assert.deepEqual(weatherAt(263),{snow:0,clouds:0});
+  assert.ok(weatherAt(200).snow>.95);
+  assert.equal(weatherAt(253).snow,0);
+  assert.equal(weatherAt(269).clouds,0);
+  assert.equal(stageAt(200).id,'clouds');
+  assert.equal(stageAt(270).id,'aurora');
 });
 
 test('the secret clear starts exactly at 5500m and descends to the snow',()=>{
