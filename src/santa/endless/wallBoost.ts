@@ -1,6 +1,7 @@
 import {ZONE_SPAN_METERS} from './altitude.ts';
 
-export const WALL_BOOST_METERS=3*ZONE_SPAN_METERS;
+export const WALL_BOOST_METERS=6*ZONE_SPAN_METERS;
+export const WALL_BOOST_SPEED=1250;
 export const WALL_BOOST_FRAMES=8; // contact frame plus the next seven fixed steps
 export type WallSide='left'|'right';
 export type WallBoostInput = {
@@ -12,9 +13,9 @@ export type WallBoostInput = {
 };
 
 export function wallBoostVelocity(vy:number) {
-  // Modest lift from a descent or added height during ascent. The kick
-  // stays inside the normal sustained jump's upward velocity envelope.
-  return Math.max(vy,Math.min(868,Math.max(590,vy+170)));
+  // Roughly twice a regular full-hold rise from the wall contact itself.
+  // Never brake an already stronger special-platform launch.
+  return Math.max(vy,WALL_BOOST_SPEED);
 }
 
 /** One-use airborne input window opened by a real wall reflection. */
