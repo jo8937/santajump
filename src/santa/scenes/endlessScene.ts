@@ -11,7 +11,10 @@ export class EndlessScene extends Phaser.Scene {
   private santa: Phaser.GameObjects.Sprite;
   private portrait: Phaser.GameObjects.Image;
   private lifeHat: Phaser.GameObjects.Image;
+  private progressGift: Phaser.GameObjects.Image;
   private lifeCount: Phaser.GameObjects.Text;
+  private lifeWord: Phaser.GameObjects.Text;
+  private rescueNoticeUntil = 0;
   private nextLifeText: Phaser.GameObjects.Text;
   private nextLifeBar: Phaser.GameObjects.Graphics;
   private lifeFlash: Phaser.GameObjects.Text;
@@ -172,37 +175,41 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private addLifeGauge(x: number) {
-    this.lifeHat = this.add.image(x-10, 91, 'hat', 0).setDisplaySize(22,22).setDepth(9);
-    this.lifeCount = this.add.text(x+5,91,'1', {
-      fontFamily:'system-ui, sans-serif', fontSize:'14px', fontStyle:'bold', color:'#fefefe',
-      padding:{x:4,y:2}, backgroundColor:'#081052'
-    }).setOrigin(0,.5).setDepth(9);
-    this.nextLifeText = this.add.text(this.widthPx-52,111,'', {
-      fontFamily:'system-ui, sans-serif', fontSize:'11px', fontStyle:'bold',
-      color:'#fff3cd', backgroundColor:'#081052', padding:{x:4,y:3}
+    this.nextLifeBar = this.add.graphics().setDepth(8.5);
+    this.progressGift = this.add.image(x-35,86,'hukuro',0).setDisplaySize(13,13).setDepth(9);
+    this.nextLifeText = this.add.text(x+5,79,'', {
+      fontFamily:'system-ui, sans-serif', fontSize:'11px', fontStyle:'bold',color:'#fff3cd'
     }).setOrigin(.5,0).setDepth(9);
-    this.nextLifeBar = this.add.graphics().setDepth(9);
-    this.lifeFlash = this.add.text(this.widthPx-49,137,'LIFE +1', {
+    this.lifeHat = this.add.image(x-27,110,'hat',0).setDisplaySize(17,17).setDepth(9);
+    this.lifeWord = this.add.text(x-16,110,'Bonus', {
+      fontFamily:'system-ui, sans-serif',fontSize:'10px',fontStyle:'bold',color:'#dce9ff'
+    }).setOrigin(0,.5).setDepth(9);
+    this.lifeCount = this.add.text(x+30,110,'0', {
+      fontFamily:'system-ui, sans-serif', fontSize:'13px', fontStyle:'bold',color:'#fefefe'
+    }).setOrigin(1,.5).setDepth(9);
+    this.lifeFlash = this.add.text(x,128,'LIFE +1', {
       fontFamily:'system-ui, sans-serif', fontStyle:'bold', fontSize:'13px',
       color:'#ffe599', backgroundColor:'#191840', padding:{x:5,y:3}
     }).setOrigin(.5,0).setDepth(9).setVisible(false);
   }
 
   private paintLife(alive: boolean, visible: boolean) {
-    const stock = alive ? 1 + this.run.extraLives : 0;
-    this.lifeHat.setVisible(visible).setAlpha(stock ? 1 : .37);
+    const stock = alive ? this.run.extraLives : 0;
+    this.lifeHat.setVisible(visible).setAlpha(stock ? 1 : .43);
+    this.lifeWord.setVisible(visible);
+    this.progressGift.setVisible(visible);
     this.lifeCount.setVisible(visible).setText(String(stock));
-    const target = this.run.nextLifeAt;
-    const ready = Number.isFinite(target) && target! > 0;
-    this.nextLifeText.setVisible(visible && alive).setText(
-      ready ? this.run.gifts + '/' + target + '  →  +1' : 'All bonuses earned'
-    );
-    this.nextLifeBar.clear().setVisible(visible && alive && ready);
-    if (visible && alive && ready) {
-      const x = this.widthPx-86, y = 130, width = 70;
-      this.nextLifeBar.fillStyle(0x101438,.96).fillRoundedRect(x,y,width,5,2);
-      const filled = Math.min(width, width * this.run.gifts / target!);
-      if (filled > 1) this.nextLifeBar.fillStyle(0xffd983,.96).fillRoundedRect(x,y,filled,5,2);
+    const goal=this.run.nextLifeAt;
+    const active=Number.isFinite(goal)&&goal>0;
+    this.nextLifeText.setVisible(visible).setText(active ? this.run.gifts + '/' + goal + '  →  +1' : 'All bonuses earned');
+    const bars=this.nextLifeBar.clear().setVisible(visible);
+    if (visible) {
+      const x=this.widthPx-86,y=95,width=76;
+      bars.fillStyle(0x081052,.90).fillRoundedRect(x-4,76,width+8,48,6);
+      bars.lineStyle(1,0x7eb4c8,.72).strokeRoundedRect(x-4,76,width+8,48,6);
+      bars.fillStyle(0x293759,.98).fillRoundedRect(x,y,width,4,2);
+      const filled=active?Math.min(width,width*this.run.gifts/goal):width;
+      if (filled>1) bars.fillStyle(0xffd983,.96).fillRoundedRect(x,y,filled,4,2);
     }
     this.lifeFlash.setVisible(visible && alive && this.time.now < this.lifeFlashUntil);
   }
@@ -211,10 +218,10 @@ export class EndlessScene extends Phaser.Scene {
     const g=this.rescueTarget;
     g.clear();
     const flight=this.run.rescueFlight;
-    const confirm=this.run.awaitingRescueInput;
+    const confirm=this.time.now < this.rescueNoticeUntil;
     this.rescueHint.setVisible(Boolean(flight || confirm));
     if (!flight) {
-      if (confirm) this.rescueHint.setText('Safe landing · Jump when ready');
+      if (confirm) this.rescueHint.setText('Safe landing');
       return;
     }
     const choices=flight.phase==='descent' && flight.alternateId!==undefined;
@@ -361,6 +368,7 @@ export class EndlessScene extends Phaser.Scene {
       this.pendingJump = false;
       if (this.run.extraLives > previousLives) this.lifeFlashUntil = this.time.now + 1350;
       if (this.run.rescue) this.burstRescue(this.run.rescue.x,this.run.rescue.y);
+      if (this.run.rescueLanding) this.rescueNoticeUntil = this.time.now + 720;
       const jump = VOLUME[this.audioMode].jump;
       if (jump && !this.run.rescue && current.landed && this.run.player.ticks === 1 && this.run.player.vy > 0) this.soundJump.play({volume: jump});
       for (const gift of this.run.giftPickups) this.showGiftPickup(gift);
@@ -463,7 +471,7 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private paintBanner() {
-    if (this.run.rescueFlight || this.run.awaitingRescueInput) {
+    if (this.run.rescueFlight || this.time.now < this.rescueNoticeUntil) {
       this.stageStamp.hide();
       return;
     }
@@ -551,6 +559,7 @@ export class EndlessScene extends Phaser.Scene {
     panel.toggleAttribute('data-clear', clear);
     panel.hidden = false;
     if (!clear) {
+      this.rescueHint.setVisible(false);
       this.paintLife(false,true);
       this.santa.anims.stop();
       this.santa.setVisible(false);
@@ -619,7 +628,7 @@ export class EndlessScene extends Phaser.Scene {
     (panel.firstElementChild as HTMLElement).inert = false;
     this.resultSanta.setVisible(false);
     this.portrait.setVisible(true).setFrame(0).setAngle(0);
-    this.lifeFlashUntil = 0;
+    this.lifeFlashUntil = this.rescueNoticeUntil = 0;
     this.audioButton.hidden = false;
     this.audioButton.inert = false;
     this.pauseMenu.setAvailable(true);
