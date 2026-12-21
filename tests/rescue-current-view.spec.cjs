@@ -44,3 +44,45 @@ test('fall rescue keeps the camera exactly where it was and picks an on-screen s
   expect(proof.highest).toBe(proof.previousHighest);
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('current-screen-star-rescue.png'),scale:'css'});
 });
+
+test('when only melting pads are visible, star rescue smoothly pans to the next sound footing',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.viewportRescueGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const proof=await page.evaluate(()=>{
+    const g=window.viewportRescueGame,s=g.scene.getScene('EndlessScene'),r=s.run,v=s.heightPx;
+    g.scene.pause('EndlessScene');s.started=true;r.extend=()=>{};
+    const start=3400,top=start+v*.8;
+    const p={id:35,x:50,y:top-v*.55,width:100,melt:2,meltFragile:true};
+    const gone={id:36,x:40,y:top-v*.2,width:115,melt:3};
+    const above={id:37,x:145,y:top+20,width:105};const following={id:38,x:237,y:top+120,width:85};
+    const farther={id:39,x:204,y:top+230,width:102};
+    r.highest=top+25;r.heightCamera=start;
+    r.platforms=[p,gone,above,following,farther];r.specials=[];r.giftItems=[];r.anchors.clear();
+    for(const f of r.platforms)r.anchors.set(f.id,{platform:f,pose:{...r.player,x:f.x+44,y:f.y,landed:true,ticks:0,vy:0}});
+    r.player={...r.player,y:start-v,x:101,vy:-330,landed:false,cut:true};
+    s.accumulator=0;s.update(s.time.now,17);
+    const afterEvent=r.heightCamera,selected=r.rescue?.platformId;
+    let prior=afterEvent,biggest=0;
+    for(let frame=0;frame<37;frame++){
+      s.accumulator=0;s.update(s.time.now,17);
+      biggest=Math.max(biggest,r.heightCamera-prior);prior=r.heightCamera;
+    }
+    return {before:start,afterEvent,selected,afterPan:r.heightCamera,screen:s.screenY(above.y),view:v,
+      jumpVisible:s.santa.y>=0&&s.santa.y<v,maxStep:biggest,fragileUnused:p.meltBreakAt===undefined};
+  });
+  expect(proof.afterEvent).toBe(proof.before);
+  expect(proof.selected).toBe(37);
+  expect(proof.afterPan).toBeGreaterThan(proof.before);
+  expect(proof.screen).toBeGreaterThan(0);
+  expect(proof.screen).toBeLessThan(proof.view);
+  expect(proof.maxStep).toBeLessThan(proof.view*.04);
+  expect(proof.jumpVisible).toBe(true);
+  expect(proof.fragileUnused).toBe(true);
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('rise-to-stable-rescue.png'),scale:'css'});
+});
