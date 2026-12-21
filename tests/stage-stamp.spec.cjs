@@ -58,7 +58,7 @@ test('travel stamps use distinct actual photo crops and clear the score and live
       let hash=2166136261;
       for(const c of bitmap)hash=Math.imul(hash^c,16777619);
       return {title:stamp.title.text,scale:stamp.title.scaleX,visible:stamp.card.visible,hash,
-        x:stamp.card.x,y:stamp.card.y,scoreBottom:s.label.y+s.label.height,hatX:s.lifeHat.x};
+        x:stamp.card.x,y:stamp.card.y,scoreBottom:s.label.y+s.label.height,hatX:s.lifeHats[0].x};
     },{m,id,title});
     expect(result.title).toBe(title);
     expect(result.visible).toBe(true);
