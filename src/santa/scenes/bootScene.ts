@@ -50,6 +50,7 @@ export class BootScene extends Phaser.Scene {
     this.load.audio('jump', ['./assets/jump.mp3']);
     if (new URLSearchParams(location.search).get('mode') === 'endless') {
       this.load.audio('gift-chime', ['./assets/gift-chime.wav']);
+      this.load.image('santa-dizzy', './assets/characters/santa-dizzy.webp');
       this.load.image('gift-spark', './assets/external/star.png');
       this.load.image('scenery-earth-photo', './assets/scenery/earth-atlas.jpg');
       this.load.image('scenery-space-photo', './assets/scenery/space-atlas.jpg');

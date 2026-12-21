@@ -44,6 +44,10 @@ export class UIScene extends Phaser.Scene {
   create(): void {
     this.createStatus();
     this.registEvents();
+    this.events.once('shutdown', () => {
+      this.registry.events.off('changedata', this.updateData, this);
+      this.bgm.destroy();
+    });
   }
 
   public update() {
@@ -248,8 +252,7 @@ export class UIScene extends Phaser.Scene {
       this.bgmbtn.setFrame(1);
       //this.scene.sound.stopAll();
     } else {
-      this.bgm.play();
-      this.bgmbtn.setFrame(0);
+      this.playBgm();
     }
   }
 

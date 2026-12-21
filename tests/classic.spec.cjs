@@ -115,8 +115,24 @@ test('Endless opens from the menu, jumps, ends and retries the same seed', async
   expect(record.gifts).toBeGreaterThanOrEqual(0);
   await expect(page.locator('#run-record')).toContainText('New best');
 
-  await page.getByRole('link',{name:'Retry same map'}).click();
+  const assets = () => page.evaluate(() => {
+    const scene = window.classicTestGame.scene.getScene('EndlessScene');
+    return {face: Number(scene.portrait.frame.name), scg: scene.resultSanta.texture.key,
+      show: scene.resultSanta.visible, y: scene.resultSanta.y, started: scene.started,
+      bgm: scene.soundBgm.isPlaying, context: scene.sound.context.state,
+      tracks: scene.sound.sounds.filter(sound => sound.key === 'bgm').length};
+  });
+  await expect.poll(assets).toMatchObject({face:5, show:true, scg:'santa-dizzy', bgm:false});
+  await page.locator('.shell').screenshot({path:info.outputPath('santa-death.png'),scale:'css'});
+  const beforeRetry = await assets();
+  await page.evaluate(() => window.classicTestGame.sound.context.suspend());
+  if (isMobile) await page.getByRole('link',{name:'Retry same map'}).tap();
+  else await page.keyboard.press('Space');
+  await expect.poll(async () => (await assets()).y).toBeLessThan(beforeRetry.y - 25);
+  await page.locator('.shell').screenshot({path:info.outputPath('santa-retry.png'),scale:'css'});
+  await expect.poll(async () => (await state())?.highest).toBe(0);
   await expect.poll(async () => (await state())?.seed).toBe(seed);
+  expect(await assets()).toMatchObject({face:0, show:false, started:false, bgm:true, context:'running', tracks:1});
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('santajump.endless.record.v1')))).toEqual(record);
   await page.getByRole('link',{name:'Mode select'}).click();
@@ -357,6 +373,64 @@ test('modern engine still reaches and restarts the original Classic ending', asy
   await page.locator('canvas').click({position:{x:115,y:230}});
   await expect.poll(()=>page.evaluate(()=>window.classicTestGame.scene.getScene('MainScene').sys.isActive())).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test('classic death uses the original SCG and retry restores a single looping BGM', async ({page,isMobile})=>{
+  const errors = await boot(page);
+  const canvas = page.locator('canvas');
+  await (isMobile ? canvas.tap({position:{x:120,y:300}}) : canvas.click({position:{x:120,y:300}}));
+  await expect.poll(()=>page.evaluate(()=>window.classicTestGame.sound.context.state)).toBe('running');
+  await page.evaluate(()=>{
+    const main=window.classicTestGame.scene.getScene('MainScene');
+    main.life.life=1;
+    main.stage.santa.setDead(true);
+  });
+  await expect.poll(()=>page.evaluate(()=>{
+    const dead=window.classicTestGame.scene.getScene('DeadScene');
+    return dead.sys.isActive() && Number(dead.scg.frame.name);
+  })).toBeGreaterThanOrEqual(2);
+  await (isMobile ? canvas.tap({position:{x:120,y:300}}) : canvas.click({position:{x:120,y:300}}));
+  await expect.poll(()=>page.evaluate(()=>{
+    const game=window.classicTestGame;
+    const ui=game.scene.getScene('UIScene');
+    return ui.sys.isActive() && ui.bgm.isPlaying && ui.bgm.loop
+      && game.sound.sounds.filter(sound=>sound.key==='bgm'&&!sound.pendingRemove).length;
+  }),{timeout:7000}).toBe(1);
+  expect(errors).toEqual([]);
+});
+
+test('reduced motion retry skips the launch and preserves quiet or muted audio', async ({page,isMobile})=>{
+  await observeGame(page);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.goto('/?mode=endless&seed=8');
+  const sound=page.getByRole('button',{name:'Sound: On'});
+  await sound.click();
+  await expect(page.getByRole('button',{name:'Sound: Quiet'})).toBeVisible();
+  async function showResult() {
+    await page.evaluate(()=>{
+      const scene=window.classicTestGame.scene.getScene('EndlessScene');
+      scene.run.over=true;
+      scene.showResult();
+    });
+    await expect(page.getByRole('heading',{name:'Run over'})).toBeVisible();
+  }
+  await showResult();
+  const fresh=page.getByRole('link',{name:'New map'});
+  await (isMobile ? fresh.tap() : fresh.press('Enter'));
+  await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
+  expect(new URL(page.url()).searchParams.get('seed')).not.toBe('8');
+  const quiet=page.getByRole('button',{name:'Sound: Quiet'});
+  await expect(quiet).toBeVisible();
+  await quiet.click();
+  await showResult();
+  const retry=page.getByRole('link',{name:'Retry same map'});
+  await (isMobile ? retry.tap() : retry.press('Enter'));
+  await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
+  await expect(page.getByRole('button',{name:'Sound: Muted'})).toBeVisible();
+  expect(await page.evaluate(()=>{
+    const scene=window.classicTestGame.scene.getScene('EndlessScene');
+    return [scene.soundBgm.isPlaying,scene.soundJump.isPlaying,scene.resultSanta.visible,scene.run.frames];
+  })).toEqual([false,false,false,0]);
 });
 
 test('photographic scenery scrolls up from above instead of changing the whole frame', async ({page,isMobile},info)=>{

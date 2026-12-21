@@ -7,6 +7,12 @@ import {readBest, saveBest, Score} from '../endless/records';
 export class EndlessScene extends Phaser.Scene {
   public run: Run;
   private santa: Phaser.GameObjects.Sprite;
+  private portrait: Phaser.GameObjects.Image;
+  private resultSanta: Phaser.GameObjects.Image;
+  private resultAt: number | undefined;
+  private retryAt: number | undefined;
+  private retrySeed: number | undefined;
+  private waitForRelease = false;
   private space: Phaser.Input.Keyboard.Key;
   private platforms: Phaser.GameObjects.Image[] = [];
   private giftPool: Phaser.GameObjects.Image[] = [];
@@ -63,6 +69,8 @@ export class EndlessScene extends Phaser.Scene {
     this.soundJump = this.sound.add('jump');
     this.soundGift = this.sound.add('gift-chime');
     this.soundBgm = this.sound.add('bgm', {loop: true, volume: .35});
+    this.portrait = this.add.image(this.widthPx - 38, 30, 'icon', 0).setDisplaySize(52, 52).setDepth(6);
+    this.resultSanta = this.add.image(this.widthPx / 2, 0, 'scg', 2).setDepth(7).setVisible(false);
     this.audioButton = document.getElementById('endless-audio') as HTMLButtonElement;
     this.audioButton.hidden = false;
     this.endingSkip = document.getElementById('star-skip') as HTMLButtonElement;
@@ -71,13 +79,11 @@ export class EndlessScene extends Phaser.Scene {
     this.events.once('shutdown', () => this.endingSkip.removeEventListener('click', skip));
     this.audioMode = readAudioMode(() => window.localStorage);
     this.updateSoundButton();
-    const startBgm = () => {
-      this.audioUnlocked = true;
-      const context = (this.sound as Phaser.Sound.WebAudioSoundManager).context;
-      if (context?.state === 'suspended') void context.resume().catch(() => {});
-      this.applyAudioMode();
+    const startInput = () => {
+      if (this.resultAt !== undefined || this.endingAt !== undefined || this.waitForRelease) return;
+      this.pendingJump = true;
+      this.unlockAudio();
     };
-    const startInput = () => { this.pendingJump = true; startBgm(); };
     const keyboardStart = () => { if (document.activeElement !== this.audioButton) startInput(); };
     const changeSound = () => {
       this.audioMode = nextAudioMode(this.audioMode);
@@ -85,12 +91,33 @@ export class EndlessScene extends Phaser.Scene {
       this.updateSoundButton();
       this.soundJump.stop();
       this.soundGift.stop();
-      this.applyAudioMode();
+      this.unlockAudio();
     };
+    const same = document.getElementById('retry-run') as HTMLAnchorElement;
+    const fresh = document.getElementById('new-run') as HTMLAnchorElement;
+    const retry = (event: MouseEvent, sameMap: boolean) => {
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      this.beginRetry(sameMap);
+    };
+    const sameClick = (event: MouseEvent) => retry(event, true);
+    const freshClick = (event: MouseEvent) => retry(event, false);
+    const resultSpace = (event: KeyboardEvent) => {
+      if (event.code !== 'Space' || this.resultAt === undefined
+          || (document.activeElement !== same && document.activeElement !== fresh)) return;
+      event.preventDefault();
+      if (!event.repeat) this.beginRetry(document.activeElement === same);
+    };
+    same.addEventListener('click', sameClick);
+    fresh.addEventListener('click', freshClick);
+    window.addEventListener('keydown', resultSpace);
     this.audioButton.addEventListener('click', changeSound);
     this.input.on('pointerdown', startInput);
     this.input.keyboard.on('keydown-SPACE', keyboardStart);
     this.events.once('shutdown', () => {
+      same.removeEventListener('click', sameClick);
+      fresh.removeEventListener('click', freshClick);
+      window.removeEventListener('keydown', resultSpace);
       this.audioButton.removeEventListener('click', changeSound);
       this.audioButton.hidden = true;
       this.input.off('pointerdown', startInput);
@@ -103,7 +130,7 @@ export class EndlessScene extends Phaser.Scene {
       fontFamily: 'system-ui, sans-serif', fontSize: '16px', color: '#fefefe',
       padding: {x: 9, y: 5}, backgroundColor: '#081052'
     }).setDepth(3);
-    this.stageBanner = this.add.text(this.widthPx/2, 72, '', {
+    this.stageBanner = this.add.text(this.widthPx/2, 118, '', {
       fontFamily: 'system-ui, sans-serif', fontSize: '16px', color: '#f5fbff',
       backgroundColor: '#101d3b', padding: {x: 13, y: 7},
     }).setOrigin(.5).setDepth(5);
@@ -121,11 +148,24 @@ export class EndlessScene extends Phaser.Scene {
     this.audioButton.title = 'Switch between normal, quiet (no music), and muted';
   }
 
+  private unlockAudio() {
+    // Retry is a user gesture in the same document: keep the decoded track and
+    // resume its context here, not from the delayed animation callback.
+    this.audioUnlocked = true;
+    const context = (this.sound as Phaser.Sound.WebAudioSoundManager).context;
+    if (context && context.state !== 'running') {
+      void context.resume().then(() => this.applyAudioMode()).catch(() => {});
+    }
+    this.applyAudioMode();
+  }
+
   private applyAudioMode() {
     const {bgm} = VOLUME[this.audioMode];
-    if (!bgm) {
+    if (!this.sys.isActive()) return;
+    const canPlay = this.retryAt !== undefined || (!this.run.over && this.endingAt === undefined);
+    if (!bgm || !canPlay) {
       this.soundBgm.stop();
-    } else if (this.audioUnlocked && !this.run.over && this.endingAt===undefined && !this.soundBgm.isPlaying) {
+    } else if (this.audioUnlocked && !this.soundBgm.isPlaying) {
       this.soundBgm.play({volume: bgm, loop: true});
     }
   }
@@ -152,10 +192,15 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    if (this.resultAt !== undefined) { this.paintResult(_time); return; }
     if (this.endingAt !== undefined) { this.paintHomeStar(_time); return; }
     if (this.run.over) return;
     const held = this.input.activePointer.isDown
       || (this.space.isDown && document.activeElement !== this.audioButton);
+    if (this.waitForRelease) {
+      if (held) return;
+      this.waitForRelease = false;
+    }
     if (!this.started) {
       if (!held && !this.pendingJump) {
         this.scenery.paint(0,0,_time);
@@ -175,8 +220,9 @@ export class EndlessScene extends Phaser.Scene {
       for (const gift of this.run.giftPickups) this.showGiftPickup(gift);
       if (reachedHomeStar(this.run.highest)) { this.startHomeStar(_time); return; }
       if (this.run.over) {
+        this.paint(delta);
         this.showResult();
-        break;
+        return;
       }
     }
     this.paint(delta);
@@ -220,6 +266,10 @@ export class EndlessScene extends Phaser.Scene {
     });
     this.giftPool.slice(gifts.length).forEach(img => img.setVisible(false));
     this.paintMeteor();
+    this.paintScore();
+  }
+
+  private paintScore() {
     this.label.setText(Math.floor(this.run.highest / 10) + ' m  ·  Gifts ' + this.run.gifts
       + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
   }
@@ -285,6 +335,7 @@ export class EndlessScene extends Phaser.Scene {
     // Commit the record before the animation or a potential tab close.
     this.best=saveBest(()=>window.localStorage,{height:Math.floor(this.run.highest),gifts:this.run.gifts}).best;
     this.audioButton.hidden=true;
+    this.portrait.setVisible(false);
     this.stageBanner.setVisible(false);
     this.meteorGraphic.clear();
     this.label.setVisible(false);
@@ -322,6 +373,10 @@ export class EndlessScene extends Phaser.Scene {
 
   private showResult(clear = false) {
     this.soundBgm.stop();
+    this.soundJump.stop();
+    this.resultAt = this.time.now;
+    this.pendingJump = false;
+    this.stageBanner.setVisible(false);
     const panel = document.getElementById('run-result')!;
     const report = document.getElementById('run-height')!;
     const score = {height: Math.floor(this.run.highest), gifts: this.run.gifts};
@@ -329,13 +384,103 @@ export class EndlessScene extends Phaser.Scene {
       : saveBest(() => window.localStorage, score);
     document.getElementById('run-title')!.textContent = clear ? 'My Star reached' : 'Run over';
     this.best = saved.best;
+    this.paintScore();
+    this.audioButton.inert = true;
+    document.getElementById('mode-back')!.hidden = true;
     report.textContent = Math.floor(score.height / 10) + ' m · Gifts ' + score.gifts;
     document.getElementById('run-record')!.textContent =
       (saved.improved && saved.persisted ? 'New best: ' : 'Best: ')
       + Math.floor(this.best.height / 10) + ' m · Gifts ' + this.best.gifts
       + (saved.improved && !saved.persisted ? ' (not saved)' : '');
     document.getElementById('retry-run')!.setAttribute('href', '?mode=endless&seed=' + this.seed);
+    panel.toggleAttribute('data-clear', clear);
     panel.hidden = false;
-    document.getElementById('retry-run')!.focus();
+    if (!clear) {
+      this.santa.anims.stop();
+      this.santa.setVisible(false);
+      for (const star of this.giftTrail) star.setVisible(false);
+      this.resultSanta.setVisible(true).setTexture('scg', 2).setAngle(0);
+      this.paintResult(this.resultAt);
+    }
+    document.getElementById('retry-run')!.focus({preventScroll:true});
+  }
+
+  private beginRetry(sameMap: boolean) {
+    if (this.resultAt === undefined || this.retryAt !== undefined) return;
+    this.retryAt = this.time.now;
+    this.retrySeed = sameMap ? this.seed : (this.seed + 1 + Math.floor(Math.random() * 0xffffffff)) >>> 0;
+    this.unlockAudio();
+    const panel = document.getElementById('run-result')!;
+    panel.classList.add('retrying');
+    (panel.firstElementChild as HTMLElement).inert = true;
+    if (document.activeElement instanceof HTMLElement && panel.contains(document.activeElement)) document.activeElement.blur();
+    if (this.endingDone || this.reduceMotion) this.resetRun(this.retrySeed);
+    else this.paintResult(this.retryAt);
+  }
+
+  private paintResult(now: number) {
+    if (this.endingDone) return;
+    const elapsed = Math.max(0, now - this.resultAt!);
+    const scale = Math.min(306, this.heightPx * .45) / 800;
+    const y = this.heightPx * .32;
+    if (this.retryAt === undefined) {
+      const beat = this.reduceMotion ? 4 : Math.min(4, Math.floor(elapsed / 150));
+      this.portrait.setFrame([3, 5, 8, 4, 5][beat]).setAngle(beat < 4 ? [0, -9, 13, -6][beat] : 0);
+      if (beat < 2) {
+        this.resultSanta.setTexture('scg', 2 + beat).setAngle(0);
+      } else {
+        const sway = this.reduceMotion ? 0 : Math.sin((elapsed - 300) / 105) * 7
+          * Math.max(0, 1 - (elapsed - 300) / 1300);
+        this.resultSanta.setTexture('santa-dizzy').setAngle(sway);
+      }
+      this.resultSanta.setScale(scale)
+        .setPosition(this.widthPx / 2, y - Math.max(0, 1 - elapsed / 190) * (this.reduceMotion ? 0 : 17));
+      return;
+    }
+    const retry = now - this.retryAt;
+    if (retry < 180) {
+      this.portrait.setFrame(1).setAngle(0);
+      this.resultSanta.setTexture('scg', 6).setAngle(0).setScale(scale).setY(y + 21 * (retry / 180));
+    } else if (retry < 760) {
+      if (Number(this.resultSanta.frame.name) === 6) {
+        const volume = VOLUME[this.audioMode].jump;
+        if (volume) this.soundJump.play({volume});
+      }
+      const t = (retry - 180) / 580;
+      this.portrait.setFrame(0);
+      this.resultSanta.setFrame(this.retrySeed === this.seed ? 0 : 1).setScale(scale * (1 - .42 * t))
+        .setPosition(this.widthPx / 2 + 24 * t, y + 21 - (y + 201) * (1 - (1 - t) ** 3));
+    } else this.resetRun(this.retrySeed!);
+  }
+
+  private resetRun(seed: number) {
+    const panel = document.getElementById('run-result')!;
+    panel.hidden = true;
+    panel.removeAttribute('data-clear');
+    panel.classList.remove('retrying');
+    (panel.firstElementChild as HTMLElement).inert = false;
+    this.resultSanta.setVisible(false);
+    this.portrait.setVisible(true).setFrame(0).setAngle(0);
+    this.audioButton.hidden = false;
+    this.audioButton.inert = false;
+    document.getElementById('mode-back')!.hidden = false;
+    this.resultAt = this.retryAt = this.retrySeed = this.endingAt = undefined;
+    this.endingDone = false;
+    const ending = document.getElementById('star-ending')!;
+    ending.classList.remove('returning');
+    document.getElementById('star-title')!.textContent = 'My Star';
+    this.seed = seed;
+    const url = new URL(location.href);
+    url.searchParams.set('seed', String(seed));
+    history.replaceState(history.state, '', url);
+    this.run = new Run(seed, this.heightPx);
+    this.sceneryHeight = this.sceneryCamera = this.accumulator = 0;
+    this.stageId = '';
+    this.started = this.pendingJump = false;
+    this.waitForRelease = this.space.isDown || this.input.activePointer.isDown;
+    this.label.setVisible(true);
+    this.santa.setVisible(true);
+    this.paint();
+    this.applyAudioMode();
   }
 }
