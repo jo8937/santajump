@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  BOOST_SPEED, PLATFORM_WIDTHS, Run, SPIKE_STUN_TICKS, blinkState,
+  BOOST_SPEED, PLATFORM_WIDTHS, Run, SPIKE_STUN_TICKS, SPIKE_RUNWAY_METERS, blinkState,
   planNext, routeMotif, seedRandom, startingMotion, startingPlatform, step, spikeBounds, verifyRunway,
 } from '../src/santa/endless/ascent.ts';
 
@@ -49,7 +49,7 @@ test('four early motifs have readable rhythms, real wall rebounds, and four widt
   }
   assert.equal(walls,120);
   assert.ok(earlySizes>=115);
-  assert.equal(spikes,120);
+  assert.equal(spikes,0);
   assert.ok(blink>=115,'early timing opportunities');
   assert.ok(bypass>=100,'early validated fast paths');
   assert.deepEqual([...widths].sort((a,b)=>a-b),[...PLATFORM_WIDTHS]);
@@ -114,14 +114,17 @@ test('only the middle of the long spike runway hurts, with a real walking hit an
 
 test('a spike hit freezes the actual death pose, then rescues upward from that exact spot',()=>{
   const {run,ascend}=initial(77,640);
-  for(let i=1;i<5;i++)ascend(i);
-  const pad=run.specials.find(p=>p.kind==='spike');
+  let pad;
+  for(let i=1;i<240&&!pad;i++){
+    ascend(i);
+    pad=run.specials.find(p=>p.kind==='spike');
+  }
   assert.ok(pad);
   run.player={...startingMotion(),x:pad.x+pad.width/2,y:pad.y+1,vy:-150,landed:false};
   run.tick(false);
   assert.ok(run.spikeHit);
   assert.ok(run.spikeStun);
-  const {x,y,frame}=run.spikeHit,peak=run.highest,gifts=run.gifts;
+  const {x,y,frame}=run.spikeHit,peak=run.highest,gifts=run.gifts,stock=run.extraLives;
   const samePose={...run.player};
   for(let tick=1;tick<SPIKE_STUN_TICKS;tick++){
     run.tick(true);
@@ -129,7 +132,7 @@ test('a spike hit freezes the actual death pose, then rescues upward from that e
     assert.deepEqual(run.player,samePose);
     assert.equal(run.highest,peak);
     assert.equal(run.gifts,gifts);
-    assert.equal(run.extraLives,1);
+    assert.equal(run.extraLives,stock);
     assert.equal(run.rescue,undefined);
   }
   run.tick(true);
@@ -137,7 +140,7 @@ test('a spike hit freezes the actual death pose, then rescues upward from that e
   assert.equal(run.rescue?.cause,'spike');
   assert.equal(run.rescue?.x,x);
   assert.equal(run.rescue?.y,y);
-  assert.equal(run.extraLives,0);
+  assert.equal(run.extraLives,stock-1);
   const safe=run.platforms.find(p=>p.id===run.rescue.platformId);
   assert.ok(safe&&safe.id>=0);
   run.tick(true);
@@ -148,16 +151,16 @@ test('a spike hit freezes the actual death pose, then rescues upward from that e
   assert.equal(run.rescueLanding?.platformId,safe.id);
 });
 
-test('seeded long spike runways can be approached, tapped across, then rejoin the true main path',()=>{
+test('seeded midgame spike runways can be approached, tapped across, then rejoin the true main path',()=>{
   for(const seed of [1,5,77,120,2026]){
     const {run,ascend}=initial(seed,640);
     let base=startingPlatform,checked=false;
-    for(let id=1;id<=9;id++){
+    for(let id=1;id<=240;id++){
       const pad=run.specials.find(p=>p.kind==='spike'&&-p.id===id);
       if(!pad){base=ascend(id).platform;continue;}
       const main=run.platforms.find(p=>p.id===id);
-      assert.ok(main&&pad.width>=120);
-      const route=verifyRunway(run.player,base,main,pad);
+      assert.ok(main&&pad.width>=126&&pad.y>=SPIKE_RUNWAY_METERS*10);
+      const route=verifyRunway(run.player,base,main,pad,true,undefined,run.specials);
       assert.ok(route&&route.hop>=3&&route.hop<=5,'a quick tap crosses');
       const initialStock=run.extraLives;
       const move=(ticks,hold=0)=>{
@@ -170,7 +173,19 @@ test('seeded long spike runways can be approached, tapped across, then rejoin th
       move(route.wait);move(route.approach,route.hold);
       assert.ok(run.player.landed&&run.player.y===pad.y);
       const firstSide=Math.sign(run.player.x-(pad.x+pad.width/2));
-      move(route.walk);move(route.cross,route.hop);
+      move(route.walk);
+      const farWingByHold=(()=>{
+        let normal=run.player;
+        for(let i=0;i<102;i++){
+          normal=step(normal,i<26,[...run.platforms,...run.specials]);
+          if(normal.landed||normal.y<pad.y-2)break;
+        }
+        const center=pad.x+pad.width/2;
+        return normal.landed&&normal.y===pad.y&&normal.x>pad.x-15&&normal.x<pad.x+pad.width+15&&
+          Math.sign(normal.x-center)===-firstSide&&Math.abs(normal.x-center)>=27;
+      })();
+      assert.equal(farWingByHold,false,'held jump cannot substitute the short hop from the marker');
+      move(route.cross,route.hop);
       assert.ok(run.player.landed&&run.player.y===pad.y);
       assert.equal(Math.sign(run.player.x-(pad.x+pad.width/2)),-firstSide);
       move(route.exitWait);move(route.exit,route.exitHold);
@@ -179,7 +194,7 @@ test('seeded long spike runways can be approached, tapped across, then rejoin th
       assert.equal(run.extraLives,initialStock);
       checked=true;break;
     }
-    assert.ok(checked,'an early playable runway exists');
+    assert.ok(checked,'a midgame playable runway exists');
   }
 });
 
@@ -224,8 +239,8 @@ test('the offered bypass launches visibly stronger and skips real required steps
   }
 });
 
-test('mixed variants unlock in stages at 400m, 800m and 1,200m',()=>{
-  const minY={'moving-ice':4000,'moving-blink':8000,'crumble-boost':12000};
+test('mixed variants unlock in stages at 300m, 550m and 800m',()=>{
+  const minY={'moving-ice':3000,'moving-blink':5500,'crumble-boost':8000};
   const seen=new Set;
   for(let seed=1;seed<=12;seed++){
     const {run,ascend}=initial(seed);

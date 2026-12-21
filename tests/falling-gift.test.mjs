@@ -4,7 +4,7 @@ import {FallingGift, FALLING_GIFT_METERS} from '../src/santa/endless/fallingGift
 
 const input = (frame, fields={})=>({frame,highest:FALLING_GIFT_METERS*10,top:800,bottom:140,player:{x:20,y:0},...fields});
 
-test('falling gifts are absent below the cloud belt, then warn before they appear',()=>{
+test('falling gifts are absent before 800m, then warn before they appear',()=>{
   const d=new FallingGift(()=>.5);
   for(let frame=0;frame<500;frame++) d.tick(input(frame,{highest:FALLING_GIFT_METERS*10-1}));
   assert.equal(d.warning,undefined);

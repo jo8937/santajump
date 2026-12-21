@@ -460,13 +460,16 @@ test('photographic scenery scrolls up from above instead of changing the whole f
       return {ground:panorama.ground?.y,terrain:panorama.ground?.texture.key,layers:panorama.layers.map(layer=>({sky:layer.sky.y,far:layer.far.y,near:layer.near.y,visible:layer.sky.visible}))};
     };
     const village=snap(0),ridge=snap(400),early=snap(1380).layers,later=snap(1430).layers;
-    snap(1700);
+    snap(2000);
     // Loader success alone is insufficient: a gradient without the photo
     // has no horizontal variation at a constant y in this sky texture.
-    const atlasPixels=panorama.layers[0].sky.texture.context.getImageData(0,90,200,1).data;
-    const green=new Set(Array.from({length:200},(_,i)=>atlasPixels[i*4+1]));
+    const texture=panorama.layers[0].sky.texture.context;
+    const detail=Math.max(...[45,90,135,180,220,264].map(y=>{
+      const pixels=texture.getImageData(0,y,200,1).data;
+      return new Set(Array.from({length:200},(_,i)=>pixels.slice(i*4,i*4+3).join(','))).size;
+    }));
     snap(1430);
-    return {village,ridge,early,later,detail:green.size,photos:['scenery-earth-photo','scenery-space-photo','scenery-planet-photo','scenery-nordic-panorama'].every(k=>game.textures.exists(k))};
+    return {village,ridge,early,later,detail,photos:['scenery-earth-photo','scenery-space-photo','scenery-planet-photo','scenery-nordic-panorama'].every(k=>game.textures.exists(k))};
   });
   expect(values.photos).toBe(true);
   expect(values.detail).toBeGreaterThan(15);

@@ -5,6 +5,8 @@ import {EndlessPauseMenu} from './endlessPauseMenu';
 import {blinkState, spikeBounds, Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {BoostPresentation} from './boostPresentation';
 import {AIR_JUMP_METERS} from '../endless/airJump';
+import {WALL_BOOST_METERS} from '../endless/wallBoost';
+import {LONG_JUMP_METERS} from '../endless/longJump';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, saveBest, Score} from '../endless/records';
@@ -377,9 +379,18 @@ export class EndlessScene extends Phaser.Scene {
       this.accumulator -= STEP_MS;
       const current = this.run.player;
       const airWasUnlocked=this.run.highest>=AIR_JUMP_METERS*10;
+      const wallWasUnlocked=this.run.highest>=WALL_BOOST_METERS*10;
+      const longWasUnlocked=this.run.highest>=LONG_JUMP_METERS*10;
       const previousLives = this.run.extraLives;
       this.run.tick(held || this.pendingJump);
-      if (this.run.boostLaunch) this.boostPresentation.start(this.time.now);
+      if (this.run.boostLaunch || this.run.longJump || this.run.wallJump)
+        this.boostPresentation.start(this.time.now);
+      if(this.run.longJump)
+        this.flashAirJump(this.run.longJump.x,this.run.longJump.y,true,'hold');
+      else if(!longWasUnlocked&&this.run.highest>=LONG_JUMP_METERS*10)
+        this.flashAirJump(this.run.player.x,this.run.player.y,false,'hold');
+      if(!wallWasUnlocked&&this.run.highest>=WALL_BOOST_METERS*10)
+        this.flashAirJump(this.run.player.x,this.run.player.y,false,'wall');
       if(this.run.airJump) {
         this.flashAirJump(this.run.airJump.x,this.run.airJump.y,true);
         const volume=VOLUME[this.audioMode].jump;
@@ -451,16 +462,17 @@ export class EndlessScene extends Phaser.Scene {
     this.gimmickGraphic.clear();
     let usedSpikes=0;
     const glyph = {moving:'↔', crumble:'⌁', ice:'◇', boost:'↑', 'moving-ice':'↔ ◇',
-      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'↟'};
+      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'↟','long-shelf':'⇧','wall-shelf':'⤴'};
     visible.forEach((p, i) => {
       const y=this.screenY(p.y);
       const img = this.platforms[i] || (this.platforms[i] = this.add.image(0, 0, 'panel').setOrigin(0, 0));
       img.setPosition(p.x,y).setDisplaySize(p.width,20).setVisible(true).clearTint().setAlpha(1);
       if (p.kind === 'ice' || p.kind === 'moving-ice') img.setTint(0xc1edff);
       if (p.kind === 'boost' || p.kind === 'crumble-boost') img.setTint(0xffdf92);
-      if (p.kind==='air-shelf'){
-        img.setTint(0xd7caff);
-        this.gimmickGraphic.lineStyle(1,0xe4d9ff,.85).lineBetween(p.x+4,y+3,p.x+p.width-4,y+3);
+      if (p.kind==='air-shelf'||p.kind==='long-shelf'||p.kind==='wall-shelf'){
+        const tint=p.kind==='air-shelf'?0xd7caff:p.kind==='long-shelf'?0xffdf9b:0xb1f4ed;
+        img.setTint(tint);
+        this.gimmickGraphic.lineStyle(1,tint,.88).lineBetween(p.x+4,y+3,p.x+p.width-4,y+3);
       }
       if (p.breakAt !== undefined && Math.floor((p.breakAt-this.run.frames)/5)%2===0) img.setAlpha(this.reduceMotion?.7:.55);
       if (p.kind==='spike') {
@@ -529,13 +541,14 @@ export class EndlessScene extends Phaser.Scene {
     }
   }
 
-  private flashAirJump(x:number,y:number, leap:boolean) {
+  private flashAirJump(x:number,y:number, leap:boolean, skill:'air'|'hold'|'wall'='air') {
+    const tones=skill==='hold'?[0xffd581,0xffefb5]:skill==='wall'?[0x8ee8ff,0xcbfff3]:[0xadddff,0xe4ccff];
     const sy=this.screenY(y);
     const count=this.reduceMotion?2:leap?6:5;
     for(let i=0;i<count;i++){
       const angle=Math.PI*2*i/count;
       const spark=this.add.image(x+Math.cos(angle)*11,sy-(leap?4:22)+Math.sin(angle)*8,'gift-spark')
-        .setTint(i%2?0xadddff:0xe4ccff).setDepth(4).setDisplaySize(leap?13:15,leap?13:15);
+        .setTint(tones[i%2]).setDepth(4).setDisplaySize(leap?13:15,leap?13:15);
       spark.name='air-skill-spark';
       this.tweens.add({targets:spark,x:spark.x+(this.reduceMotion?0:Math.cos(angle)*16),
         y:spark.y+(this.reduceMotion?0:leap?20+Math.sin(angle)*12:Math.sin(angle)*17),

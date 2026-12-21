@@ -8,7 +8,7 @@ function simulate(skill,frame,held=false,contact,airborne=true,peak=threshold){
   return skill.update({frame,held,contact,airborne,peak});
 }
 
-test('the hidden wall skill arms only on a genuine 1200m contact and allows the contact frame',()=>{
+test('the hidden wall skill arms only on a genuine 1600m contact and allows the contact frame',()=>{
   const skill=new WallBoost;
   assert.deepEqual(simulate(skill,1,true,'left',true,threshold-1),{});
   assert.deepEqual(simulate(skill,2,false),{armed:undefined});
@@ -95,6 +95,6 @@ test('the real Run does not cue or launch before the milestone or when staying g
 });
 
 test('wall skill never brakes a stronger platform launch',()=>{
-  assert.equal(wallBoostVelocity(1100),1100);
+  assert.equal(wallBoostVelocity(1380),1380);
   assert.ok(wallBoostVelocity(-100)>0);
 });
