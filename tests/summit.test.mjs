@@ -4,7 +4,7 @@ import {HOME_STAR_Y,Run,planNext,seedRandom,startingMotion,startingPlatform} fro
 import {SKY_BANDS,stageAt} from '../src/santa/endless/skyBands.ts';
 import {andromedaLaunchFrame,ANDROMEDA_LAUNCH_MS} from '../src/santa/scenes/andromedaLaunch.ts';
 
-for(const speed of [1,2])test(`passing 6000m while rising does not clear; landing on the last pad does at ${speed}×`,()=>{
+for(const speed of [1,2])test(`passing 7000m while rising does not clear; landing on the last pad does at ${speed}×`,()=>{
   for(const x of [24,195,376]){
     const r=new Run(77,640,false,true);
     r.extend=()=>{};r.platforms=[];r.specials=[];
@@ -62,7 +62,7 @@ test('the canonical path actually connects the final Andromeda segment to the su
     const r=new Run(seed,view,true,true);
     assert.ok(r.startPracticeAt(5600));
     let moved=0;
-    while(!r.homeStarLanded&&moved<65){
+    while(!r.homeStarLanded&&moved<150){
       const next=r.anchors.get(r.floor+1);
       assert.ok(next,`${seed}: successor ${r.floor+1}`);
       const from=r.floor;
@@ -95,13 +95,47 @@ function sampleCorePlan(){
   for(const seed of [1,2,7,14,77,2019]){
     let base=startingPlatform,pose=startingMotion();
     const rng=seedRandom(seed);
-    for(let id=1;base.y<60000&&id<620;id++){
+    for(let id=1;base.y<70000&&id<620;id++){
       const next=planNext(pose,id,rng,base);
       const feel={width:next.platform.width,gap:next.platform.y-base.y};
       if(base.y>=52000&&base.y<56000)open.push(feel);
-      if(base.y>=56000&&next.platform.y<60000)core.push(feel);
+      if(base.y>=56000&&next.platform.y<70000)core.push(feel);
       ({platform:base,landed:pose}=next);
     }
   }
   return {open,core};
 }
+
+test('6000m never ends the run; later bands increase certified precision and track mixed routes',()=>{
+  const rates=[new Map(),new Map(),new Map()];
+  const combos=new Set(['moving-ice','moving-blink','crumble-boost']);
+  for(const [seed,view] of [[4,460],[77,640],[2019,800]]){
+    const r=new Run(seed,view,true,true);
+    r.startPracticeAt(5600);
+    for(let moves=0;!r.homeStarLanded&&moves<150;moves++){
+      const before=r.floor,next=r.anchors.get(before+1);
+      assert.ok(next);
+      if(r.highest>=60000&&r.highest<67500){
+        assert.equal(r.homeStarLanded,false);
+        assert.equal(r.summitPlatform,undefined);
+      }
+      for(const p of r.specials){
+        if(p.y<56000||p.y>=HOME_STAR_Y||p.kind.endsWith('-shelf')||p.kind==='walker-ledge')continue;
+        const band=p.y>=67500?2:p.y>=62000?1:0;
+        rates[band].set(seed+':'+p.id,p.kind);
+      }
+      const terminal=next.platform.y>=HOME_STAR_Y;
+      for(let i=0;i<125&&r.floor===before&&!r.homeStarLanded;i++)
+        r.tick(terminal?i<50:i<next.releaseAfter);
+      assert.ok(r.floor>before||r.homeStarLanded);
+      assert.equal(r.walkerHit,undefined);
+    }
+    assert.ok(r.homeStarLanded);
+  }
+  for (const [band,counts] of rates.entries()){
+    assert.ok(counts.size>=6,'enough generated options in band '+band);
+    assert.ok([...counts.values()].filter(k=>combos.has(k)).length>=3,'composite options in band '+band);
+  }
+  const fraction=counts=>[...counts.values()].filter(k=>combos.has(k)).length/counts.size;
+  assert.ok(fraction(rates[2])>fraction(rates[0]),'last orbit has a higher composite share');
+});

@@ -50,7 +50,7 @@ test('meteors are disabled before deep space',()=>{
   assert.equal(run.meteor,undefined);
 });
 
-test('canonical paths reach 6000m through real meteor impacts, including the fastest band',()=>{
+test('canonical paths reach 7000m through real meteor impacts, including the fastest band',()=>{
   let impacts=0,involvedSeeds=0,finalBandWarnings=0;
   for(let seed=1;seed<=14;seed++){
     const run=new Run(seed),random=seedRandom(seed);
@@ -60,7 +60,7 @@ test('canonical paths reach 6000m through real meteor impacts, including the fas
       for(let tick=0;tick<115&&run.floor<id;tick++){
         run.tick(tick<next.releaseAfter);
         if(run.meteorImpact?.frame===run.frames)seen++;
-        if(run.highest>=59000&&run.meteor?.started===run.frames)finalBandWarnings++;
+        if(run.highest>=67500&&run.meteor?.started===run.frames)finalBandWarnings++;
       }
       assert.equal(run.floor,id,'canonical landing seed '+seed);
       assert.deepEqual(run.player,next.landed);
@@ -89,7 +89,7 @@ test('an occupied target disappears before collision and does not grant a phanto
 
 
 test('meteor rest steps down with altitude without overlapping the full warning',()=>{
-  const bands=[[4400,110,200],[4800,85,140],[5200,64,104],[5600,45,76],[5900,26,48],[6000,26,48]];
+  const bands=[[4400,110,200],[4800,85,140],[5200,64,104],[5600,45,76],[5900,38,64],[6200,26,48],[6750,20,38],[7000,20,38]];
   const intervals=[];
   for(const [meters,min,max] of bands){
     assert.equal(meteorCooldownFrames(meters*10,0),min);
@@ -124,7 +124,7 @@ test('a faster altitude band only shortens the inter-impact rest, never a warnin
   run.frames=1;
   run.updateMeteor();
   const first=run.meteor;
-  run.highest=60000;
+  run.highest=70000;
   run.frames=first.impact-1;
   run.updateMeteor();
   assert.equal(run.meteor,first);

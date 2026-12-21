@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run,planNext,screenY,seedRandom,startingMotion,startingPlatform,SPIKE_STUN_TICKS} from '../src/santa/endless/ascent.ts';
-import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES} from '../src/santa/endless/outerWalker.ts';
+import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES,WALKER_CORE_METERS,CORE_WALKER_COOLDOWN_FRAMES} from '../src/santa/endless/outerWalker.ts';
 
 const peak=OUTER_WALKER_METERS*10;
 const ledge={id:-111,x:69,y:peak+91,width:76,kind:'ice'};
@@ -86,6 +86,55 @@ test('a rising viewport starts the drop offscreen again and withdraws if the new
   assert.equal(good.state.phase,'drop');
   assert.ok(good.state.y>scrolling.top);
   assert.equal(bad.state,undefined);
+});
+
+test('Core allows one certified free fall, preserves its warning, then uses the shorter cooldown',()=>{
+  const walker=new OuterWalker(seedRandom(77));
+  const high=WALKER_CORE_METERS*10;
+  const arena={highest:high,top:high+410,bottom:high-230,ledges:[],path:[{x:200,y:high}]};
+  walker.tick({...arena,highest:high-1});
+  assert.equal(walker.state,undefined,'no free fall before the Core');
+  walker.tick({...arena,path:[22,88,312,378].map(x=>({x,y:high}))});
+  assert.equal(walker.state,undefined,'the last fallback cannot cross the main route');
+  walker.tick(arena);
+  assert.ok(walker.state.y>arena.top);
+  assert.equal(walker.state.phase,'arrival');
+  const first=walker.encounters;
+  for(let f=1;f<OUTER_WALKER_ARRIVAL_FRAMES;f++){
+    walker.tick(arena);
+    assert.equal(walker.state.phase,'arrival');
+    assert.equal(walker.encounters,first);
+  }
+  walker.tick(arena);
+  assert.equal(walker.state.phase,'drop');
+  let onScreen=false;
+  for(let f=0;f<170&&walker.state;f++){
+    walker.tick(arena);
+    onScreen ||= !!walker.state&&walker.contacts(walker.state,arena.top,arena.bottom);
+    assert.equal(walker.encounters,first);
+  }
+  assert.ok(onScreen);
+  assert.equal(walker.state,undefined);
+  for(let f=1;f<CORE_WALKER_COOLDOWN_FRAMES;f++){
+    walker.tick(arena);
+    assert.equal(walker.state,undefined);
+  }
+  walker.tick(arena);
+  assert.equal(walker.state.phase,'arrival');
+  assert.equal(walker.encounters,first+1);
+});
+
+test('the Core free fall is recertified after the warning and stays out of the summit approach',()=>{
+  const walker=new OuterWalker(seedRandom(77));
+  const high=WALKER_CORE_METERS*10;
+  const arena={highest:high,top:high+410,bottom:high-230,ledges:[],path:[{x:200,y:high}]};
+  walker.tick(arena);
+  const x=walker.state.x;
+  for(let f=0;f<OUTER_WALKER_ARRIVAL_FRAMES;f++)walker.tick({...arena,path:[{x,y:high+200}]});
+  assert.equal(walker.state,undefined,'newly blocked route cancels the drop before the actor appears');
+  const summit=new OuterWalker(seedRandom(77)),top=OUTER_WALKER_END_METERS*10;
+  summit.tick({...arena,highest:top-30,top,bottom:top-640});
+  assert.equal(summit.state,undefined,'a free fall must not spawn over the summit itself');
 });
 
 function replay(seed,view,goal,visit) {

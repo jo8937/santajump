@@ -4,12 +4,12 @@ import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
 import {LastKick,LAST_KICK_METERS,LAST_KICK_SPEED} from './lastKick.ts';
 import {ReverseDive} from './reverseDive.ts';
 import {FallingGift} from './fallingGift.ts';
-import {DEEP_SPACE_METERS, FINAL_ASCENT_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.ts';
+import {ANDROMEDA_RIFT_METERS, DEEP_SPACE_METERS, FINAL_ASCENT_METERS, HOME_STAR_METERS, LAST_ORBIT_METERS} from './altitude.ts';
 import {WALL_BOOST_METERS, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
 import {LongJump,LONG_JUMP_HOLD_FRAMES,LONG_JUMP_METERS,LONG_JUMP_SPEED} from './longJump.ts';
 import {PERCHED_BOX_OFFSET,createPlatformGiftDeck} from './giftBox.ts';
 import {GiftFever,MAX_RUN_GIFTS,MAX_LIFE_GIFT_TARGET,touchesGift} from './giftFever.ts';
-import {OuterWalker} from './outerWalker.ts';
+import {OuterWalker,walkerLedgeInView,walkerSearchEvery} from './outerWalker.ts';
 
 export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
@@ -19,9 +19,16 @@ export const METEOR_WARNING_FRAMES = 68;
 /** World ticks between the end of a warning and eligibility for the next. */
 export function meteorCooldownFrames(peak: number, roll: number): number {
   const meters=peak/10;
-  const [min,max]=meters>=5900?[26,48]:meters>=5600?[45,76]:
+  const [min,max]=meters>=LAST_ORBIT_METERS?[20,38]:meters>=ANDROMEDA_RIFT_METERS?[26,48]:
+    meters>=5900?[38,64]:meters>=5600?[45,76]:
     meters>=5200?[64,104]:meters>=4800?[85,140]:[110,200];
   return min+Math.floor(roll*(max-min+1));
+}
+
+export function finalAscentTier(y:number):0|1|2|3 {
+  const meters=y/10;
+  return meters>=HOME_STAR_METERS||meters<FINAL_ASCENT_METERS?0:
+    meters>=LAST_ORBIT_METERS?3:meters>=ANDROMEDA_RIFT_METERS?2:1;
 }
 
 export type MeteorNotice = { platformId:number; started:number; impact:number; fromLeft:boolean };
@@ -174,7 +181,10 @@ function trace(origin: Motion, hold: number): Motion[] {
 export function planNext(origin: Motion, id: number, random: () => number, previous: Platform): Hint {
   const difficulty = Math.min(1, origin.y / 14000);
   const baseCenter = previous.x + previous.width / 2;
-  const finalRoom=origin.y>=FINAL_ASCENT_METERS*10&&origin.y<HOME_STAR_Y;
+  const finalTier=finalAscentTier(origin.y);
+  // Keep a breather between clusters; the last tier tightens normal pads, not the route's existence.
+  const finalWidth=[0,10,14,20][finalTier];
+  const finalGap=[0,12,17,23][finalTier];
   const altitudePressure=Math.min(1,Math.max(0,(origin.y-SPIKE_RUNWAY_METERS*10)/34000));
   const wideRest=origin.y>=SPIKE_RUNWAY_METERS*10&&id%23===0;
   let fallback: Hint | undefined;
@@ -191,7 +201,7 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
       blink?8+Math.floor(roll*4):7+Math.floor(roll*(7+difficulty*10));
     const course = trace(origin, hold);
     const apex = Math.max(...course.map(s => s.y));
-    const lo = Math.max(origin.y + MIN_GAP, apex - (long?39:wall||short?68:blink?62:67) + difficulty * 10+(finalRoom?12:0));
+    const lo = Math.max(origin.y + MIN_GAP, apex - (long?39:wall||short?68:blink?62:67) + difficulty * 10+finalGap);
     const hi = apex - (short?29:wall?43:blink?29:19);
     if (hi < lo) continue;
     const y = Math.floor(lo + (hi - lo) * random());
@@ -206,7 +216,7 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
       sizes[Math.min(3,Math.max(0,Math.floor(sizeRoll*(4-.9*difficulty)-altitudePressure*1.22))+Number(difficulty<.4&&sizeRoll<.15))];
     // The final room is tighter, but every shorter pad still goes through
     // the same collision solver and retains the occasional recovery rest.
-    const width=finalRoom&&!wideRest?Math.max(46,normalWidth-10):normalWidth;
+    const width=finalTier&&!wideRest?Math.max(44,normalWidth-finalWidth):normalWidth;
     const offset=(random()-.5)*(width-42);
     const x = Math.min(WIDTH - width, Math.max(0, Math.round(crossing.x - width / 2 + offset)));
     const platform = {id, x, y, width};
@@ -357,9 +367,10 @@ function spikeRunway(origin:Motion,base:Platform,main:Platform,specials:readonly
 function optionalPlatform(from: Motion, base: Platform, main: Platform, index: number,
     allowSpike:boolean, specials:readonly Platform[]): Platform | undefined {
   const scripted=EARLY_OPTIONS[main.id];
+  const tier=finalAscentTier(main.y);
   // Add side routes on previously empty rows, without changing the
   // tutorial and authored jump motifs. Do not turn every tier into a fork.
-  const addedRow=!scripted&&main.id%2!==0&&main.id>=19&&main.id%6!==1;
+  const addedRow=!scripted&&main.id%2!==0&&main.id>=19&&(tier>=2||main.id%6!==1);
   if (!scripted && (main.id<10 || (main.id%2!==0&&!addedRow))) return;
   const zone=main.y>=8000?3:main.y>=5500?2:main.y>=3000?1:0;
   const poolSize=Math.min(6+zone,MIXED_OPTIONS.length);
@@ -370,11 +381,15 @@ function optionalPlatform(from: Motion, base: Platform, main: Platform, index: n
   const angle=Math.floor(main.id/2);
   const raw=scripted??MIXED_OPTIONS[addedRow?
     sidePool[(angle+Math.floor(angle/7))%sidePool.length]:(angle+Math.floor(index/7))%poolSize];
-  if(raw==='spike'&&allowSpike&&main.id%4===0){
+  if(raw==='spike'&&allowSpike&&!tier&&main.id%4===0){
     const runway=spikeRunway(from,base,main,specials);
     if(runway)return runway;
   }
-  const kind=raw==='spike'?'crumble':raw;
+  // Alternate easy-to-read pairs rather than rolling a random stack of effects.
+  const pair=main.id%6;
+  const lateMix: readonly Gimmick[]=['moving-blink','moving-ice','crumble-boost','blink','moving-blink','moving-ice'];
+  const useCombo=tier>=3||tier===2&&pair!==3||tier===1&&pair%3!==1;
+  const kind=scripted||!useCombo?(raw==='spike'?'crumble':raw):lateMix[pair];
   const sliding=kind==='moving'||kind==='moving-ice'||kind==='moving-blink';
   const width=kind==='blink'?64:sliding?74:80;
   const left=main.x-SIDE_BY_SIDE_GAP;
@@ -388,7 +403,7 @@ function optionalPlatform(from: Motion, base: Platform, main: Platform, index: n
   const options:Platform[]=[{id:-main.id,x,y:main.y,width,kind,originX:x,travel}];
   // Offer narrow static alignments near either end of the same safe lane.
   // Every variant retains full side separation from the required landing.
-  if(addedRow){
+  if(addedRow||tier){
     const min=onLeft?travel:WIDTH-space+travel,max=min+space-width-2*travel;
     for(const align of [min,max])if(Math.abs(x-align)>4)
       options.push({...options[0],x:align,originX:align});
@@ -884,7 +899,9 @@ export class Run {
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
       const allowSpike=this.previous.y>=SPIKE_RUNWAY_METERS*10&&this.previous.y<HOME_STAR_METERS*10&&
         next.platform.id-this.lastRunwayRow>=5;
-      const runwayTurn=allowSpike&&(Number.isFinite(this.lastRunwayRow)?next.platform.id%3!==0:next.platform.id%3===1);
+      const tier=finalAscentTier(next.platform.y);
+      const runwayTurn=allowSpike&&(tier?next.platform.id%3===1||tier>=2&&next.platform.id%5===3:(
+        Number.isFinite(this.lastRunwayRow)?next.platform.id%3!==0:next.platform.id%3===1));
       const runway=runwayTurn?spikeRunway(this.tail,this.previous,next.platform,this.specials):undefined;
       const alternative=runway??optionalPlatform(this.tail,this.previous,next.platform,this.optionCount,
         allowSpike&&!runwayTurn,this.specials);
@@ -1314,11 +1331,11 @@ export class Run {
     return path;
   }
 
-  private walkerLedges(top:number,bottom:number) {
+  private walkerLedges(top:number,bottom:number,highest:number) {
     const w=68,proposals:Platform[]=[];
     for(const row of this.platforms){
       const y=top-row.y;
-      if(y<(top-bottom)*.10||y>(top-bottom)*((top-bottom)<=520?.37:.49))continue;
+      if(!walkerLedgeInView(y,top-bottom,highest))continue;
       for(const x of [23,WIDTH-23-w]){
         if(x+w+SIDE_BY_SIDE_GAP>row.x&&row.x+row.width+SIDE_BY_SIDE_GAP>x)continue;
         if(this.specials.some(p=>p.y===row.y&&x<p.x+p.width+(p.travel??0)+8&&x+w>p.x-(p.travel??0)-8))continue;
@@ -1331,8 +1348,8 @@ export class Run {
   private hitWalker(top:number,bottom:number,advanceWorld:boolean){
     const highest=Math.max(this.highest,this.player.y);
     const looking=advanceWorld&&this.outerWalker.canSearch(highest,this.frames);
-    if(!this.outerWalker.state&&(!looking||this.frames%5!==0))return false;
-    const proposals=looking?this.walkerLedges(top,bottom):[];
+    if(!this.outerWalker.state&&(!looking||this.frames%walkerSearchEvery(highest)!==0))return false;
+    const proposals=looking?this.walkerLedges(top,bottom,highest):[];
     const path=advanceWorld&&(looking||this.outerWalker.needsEntryProof())?this.walkerPath(top+85,bottom):[];
     if(advanceWorld)this.outerWalker.tick({frame:this.frames,highest,top,bottom,ledges:proposals.length?[...this.specials,...proposals]:this.specials,
       path,unavailableId:this.meteor?.platformId});

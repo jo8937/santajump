@@ -32,6 +32,7 @@ test('travel stamps use distinct actual photo crops and clear the score and live
     [2400,'mars','Red Dust'],[2800,'jupiter','Jupiter Storm'],[3200,'saturn','Saturn Rings'],
     [3600,'uranus','Tilted Uranus'],[4000,'neptune','Neptune Winds'],[4400,'deep','Deep Space'],
     [4800,'galaxies','Distant Galaxies'],[5200,'andromeda','Andromeda'],[5600,'andromeda-core','Andromeda Core'],
+    [6200,'andromeda-rift','Andromeda Rift'],[6750,'last-orbit','Last Orbit'],
   ];
   await page.evaluate(()=>{
     const game=window.stampTestGame,s=game.scene.getScene('EndlessScene');

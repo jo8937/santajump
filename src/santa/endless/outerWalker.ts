@@ -4,6 +4,10 @@ export const OUTER_WALKER_METERS=9*ZONE_SPAN_METERS;
 export const OUTER_WALKER_END_METERS=HOME_STAR_METERS;
 export const OUTER_WALKER_ARRIVAL_FRAMES=27;
 export const OUTER_WALKER_COOLDOWN_FRAMES=180;
+export const CORE_WALKER_COOLDOWN_FRAMES=78;
+export const WALKER_CORE_METERS=14*ZONE_SPAN_METERS;
+const CORE_ABORT_COOLDOWN_FRAMES=42;
+const FREE_DROP_ID=-4_099_999;
 const MAX_AGE=245;
 const OFFSCREEN_MARGIN=42;
 const DROP_START_SPEED=235;
@@ -50,6 +54,25 @@ function clearTrajectory(p:Ledge,d:Side,top:number,bottom:number,path:readonly P
   return true;
 }
 
+const finalCore=(height:number)=>height>=WALKER_CORE_METERS*10;
+
+export function walkerSearchEvery(highest:number){
+  return finalCore(highest)?3:5;
+}
+
+export function walkerLedgeInView(screenY:number,view:number,highest:number){
+  const bottom=finalCore(highest)?(view<=520?.49:.56):(view<=520?.37:.49);
+  return screenY>=view*.10&&screenY<=view*bottom;
+}
+
+function clearFreeDrop(x:number,top:number,bottom:number,path:readonly Point[]){
+  // Protect the home-star landing itself: even a successfully certified
+  // fall must originate below the summit approach.
+  const start=top+OFFSCREEN_MARGIN;
+  return start<OUTER_WALKER_END_METERS*10-64&&!path.some(q=>
+    Math.abs(q.x-x)<BODY_SUM+5&&q.y<start+WALKER_HEIGHT+5&&q.y+SANTA_HEIGHT+5>bottom-42);
+}
+
 /** At most one lethal actor; each complete motion must miss the primary route. */
 export class OuterWalker {
   public state:OuterWalkerState|undefined;
@@ -70,9 +93,19 @@ export class OuterWalker {
     return this.state?.phase==='arrival'&&this.state.phaseFrame+1>=OUTER_WALKER_ARRIVAL_FRAMES;
   }
 
-  private clear(){
+  private clear(highest:number,beforeVisible=false){
     this.state=undefined;
-    this.nextSpawnFrame=this.clock+OUTER_WALKER_COOLDOWN_FRAMES;
+    this.nextSpawnFrame=this.clock+(finalCore(highest)
+      ?beforeVisible?CORE_ABORT_COOLDOWN_FRAMES:CORE_WALKER_COOLDOWN_FRAMES
+      :OUTER_WALKER_COOLDOWN_FRAMES);
+  }
+
+  private launch(i:WalkerInput,platformId:number,x:number,direction:Side){
+    this.triggered=true;
+    this.encounters++;
+    this.fallSpeed=DROP_START_SPEED;
+    this.lowestY=i.bottom-42;
+    this.state={phase:'arrival',x,y:i.top+OFFSCREEN_MARGIN,direction,platformId,phaseFrame:0,frame:0};
   }
 
   contacts(player:Point,top:number,bottom:number){
@@ -88,21 +121,25 @@ export class OuterWalker {
       const view=i.top-i.bottom;
       const candidates=i.ledges.filter(p=>{
         const screenY=i.top-p.y;
-        return available(p,i.unavailableId)&&screenY>=view*.10&&screenY<=view*(view<=520?.37:.49);
+        return available(p,i.unavailableId)&&walkerLedgeInView(screenY,view,i.highest);
       }).sort((a,b)=>Number(a.kind==='walker-ledge')-Number(b.kind==='walker-ledge')||b.y-a.y||b.id-a.id);
-      if(!candidates.length)return;
+      if(!candidates.length&&!finalCore(i.highest))return;
       const salt=this.random()<.5?-1:1;
       for(const p of candidates){
         const preferred=p.x<28?1:p.x+p.width>372?-1:p.x+p.width/2<198?-1:p.x+p.width/2>202?1:salt;
         for(const direction of [preferred,-preferred] as Side[]){
           if(direction===1&&p.x+p.width>377||direction===-1&&p.x<23)continue;
           if(!clearTrajectory(p,direction,i.top,i.bottom,i.path))continue;
-          this.triggered=true;
-          this.encounters++;
-          this.fallSpeed=DROP_START_SPEED;
-          this.lowestY=i.bottom-42;
-          this.state={phase:'arrival',x:startX(p,direction),y:i.top+OFFSCREEN_MARGIN,direction,
-            platformId:p.id,phaseFrame:0,frame:0};
+          this.launch(i,p.id,startX(p,direction),direction);
+          return;
+        }
+      }
+      if(finalCore(i.highest)){
+        // If the short final room has no side shelf, a straight fall through
+        // either fully clear flank is still a valid certified encounter.
+        for(const x of (salt===1?[378,22,312,88]:[22,378,88,312])){
+          if(!clearFreeDrop(x,i.top,i.bottom,i.path))continue;
+          this.launch(i,FREE_DROP_ID,x,x<200?1:-1);
           return;
         }
       }
@@ -111,7 +148,7 @@ export class OuterWalker {
 
     const age=s.frame+1;
     if(age>=MAX_AGE||s.y<Math.max(i.bottom-42,this.lowestY)||s.x<-30||s.x>430){
-      this.clear();
+      this.clear(i.highest,s.phase==='arrival'||(s.phase==='drop'&&s.y>=i.top));
       return;
     }
     if(s.phase==='falling'){
@@ -122,17 +159,20 @@ export class OuterWalker {
 
     // The certified walk is bound to a static ledge. If that ledge has
     // already scrolled out, do not keep an invisible collider alive.
-    const p=i.ledges.find(p=>p.id===s.platformId);
-    if(!p){
-      this.clear();
+    const free=s.platformId===FREE_DROP_ID;
+    const p=free?undefined:i.ledges.find(p=>p.id===s.platformId);
+    if(!p&&!free){
+      this.clear(i.highest,s.phase==='arrival'||(s.phase==='drop'&&s.y>=i.top));
       return;
     }
     if(s.phase==='arrival'){
       const arrives=this.needsEntryProof();
       // The camera may rise during the warning. Re-certify at the actual
       // release position, and withdraw if that updated drop is unsafe.
-      if(arrives&&(!i.path.length||!available(p,i.unavailableId)||!clearTrajectory(p,s.direction,i.top,i.bottom,i.path))){
-        this.clear();
+      const certified=()=>free?clearFreeDrop(s.x,i.top,i.bottom,i.path):
+        available(p!,i.unavailableId)&&clearTrajectory(p!,s.direction,i.top,i.bottom,i.path);
+      if(arrives&&(!i.path.length||!certified())){
+        this.clear(i.highest,true);
         return;
       }
       this.state={...s,y:i.top+OFFSCREEN_MARGIN,phase:arrives?'drop':'arrival',frame:age,
@@ -142,12 +182,14 @@ export class OuterWalker {
 
     if(s.phase==='drop'){
       this.fallSpeed+=GRAVITY;
-      const y=Math.max(p.y,s.y-this.fallSpeed/60);
-      this.state={...s,y,phase:y===p.y?'walking':'drop',frame:age,
-        phaseFrame:y===p.y?0:s.phaseFrame+1};
+      const goal=p?.y??-Infinity;
+      const y=Math.max(goal,s.y-this.fallSpeed/60);
+      this.state={...s,y,phase:y===goal?'walking':'drop',frame:age,
+        phaseFrame:y===goal?0:s.phaseFrame+1};
       return;
     }
 
+    if(!p)return;
     const x=s.x+s.direction*WALK_SPEED;
     const stepsOff=leaves(p,x,s.direction);
     if(stepsOff)this.fallSpeed=45;
