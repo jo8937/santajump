@@ -5,6 +5,7 @@ import {EndlessPauseMenu} from './endlessPauseMenu';
 import {blinkState, spikeBounds, Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {BoostPresentation} from './boostPresentation';
 import {SkillJumpPresentation} from './skillJumpPresentation';
+import {SkillUnlockPresentation} from './skillUnlockPresentation';
 import {AIR_JUMP_METERS} from '../endless/airJump';
 import {WALL_BOOST_METERS,WALL_RECOVERY_METERS} from '../endless/wallBoost';
 import {LONG_JUMP_METERS} from '../endless/longJump';
@@ -42,11 +43,13 @@ export class EndlessScene extends Phaser.Scene {
   private soundBgm: Phaser.Sound.BaseSound;
   private soundGift: Phaser.Sound.BaseSound;
   private soundRescue: Phaser.Sound.BaseSound;
+  private soundUnlock: Phaser.Sound.BaseSound;
   private audioMode: AudioMode;
   private audioButton: HTMLButtonElement;
   private speedButton: HTMLButtonElement;
   private skillHud: HTMLElement;
-  private skills: {icon:HTMLElement;altitude:number}[];
+  private skills: {icon:HTMLElement;altitude:number;hue:number}[];
+  private skillUnlock:SkillUnlockPresentation;
   private pauseMenu: EndlessPauseMenu;
   private audioUnlocked = false;
   private reduceMotion = false;
@@ -109,6 +112,7 @@ export class EndlessScene extends Phaser.Scene {
     }).setOrigin(.5,0).setDepth(6).setVisible(false);
     this.boostPresentation=new BoostPresentation(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.skillJumpPresentation=new SkillJumpPresentation(this,this.reduceMotion);
+    this.skillUnlock=new SkillUnlockPresentation(this,this.reduceMotion);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
 
     for (const [key, start, end] of [['endless-left', 0, 3], ['endless-right', 5, 8]] as const) {
@@ -120,6 +124,7 @@ export class EndlessScene extends Phaser.Scene {
     this.soundJump = this.sound.add('jump');
     this.soundGift = this.sound.add('gift-chime');
     this.soundRescue = this.sound.add('star-rescue');
+    this.soundUnlock = this.sound.add('skill-unlock');
     this.soundBgm = this.sound.add('bgm', {loop: true, volume: .35});
     this.lifeAward=new LifeAwardPresentation(this,this.reduceMotion);
     const portraitX = this.widthPx - 43;
@@ -136,9 +141,9 @@ export class EndlessScene extends Phaser.Scene {
     this.speedButton=document.getElementById('santa-speed') as HTMLButtonElement;
     this.speedButton.hidden=false;
     this.skillHud=document.getElementById('unlocked-skills')!;
-    this.skills=([['hold',LONG_JUMP_METERS],['wall',WALL_BOOST_METERS],['air',AIR_JUMP_METERS],
-      ['recovery',WALL_RECOVERY_METERS]] as const).map(([key,meters])=>({
-        icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10
+    this.skills=([['hold',LONG_JUMP_METERS,0xffd581],['wall',WALL_BOOST_METERS,0x8ee8ff],
+      ['air',AIR_JUMP_METERS,0xe4ccff],['recovery',WALL_RECOVERY_METERS,0xffbc73]] as const).map(([key,meters,hue])=>({
+        icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue
       }));
     this.paintSantaSpeed();
     this.pauseMenu = new EndlessPauseMenu({
@@ -148,6 +153,7 @@ export class EndlessScene extends Phaser.Scene {
         this.soundJump.stop();
         this.soundGift.stop();
         this.soundRescue.stop();
+        this.soundUnlock.stop();
         this.lifeAward.silence();
         if (this.soundBgm.isPlaying) this.soundBgm.pause();
         this.scene.pause();
@@ -174,6 +180,7 @@ export class EndlessScene extends Phaser.Scene {
       this.soundJump.stop();
       this.soundGift.stop();
       this.soundRescue.stop();
+      this.soundUnlock.stop();
       this.lifeAward.silence();
       this.unlockAudio();
     };
@@ -228,6 +235,7 @@ export class EndlessScene extends Phaser.Scene {
       this.soundJump.destroy();
       this.soundGift.destroy();
       this.soundRescue.destroy();
+      this.soundUnlock.destroy();
       this.lifeAward.destroy();
     });
     this.label = this.add.text(this.widthPx/2, 7, '', {
@@ -443,27 +451,20 @@ export class EndlessScene extends Phaser.Scene {
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
       const current = this.run.player;
-      const airWasUnlocked=this.run.skillPeak>=AIR_JUMP_METERS*10;
-      const wallWasUnlocked=this.run.skillPeak>=WALL_BOOST_METERS*10;
-      const longWasUnlocked=this.run.skillPeak>=LONG_JUMP_METERS*10;
+      const previousSkillPeak=this.run.skillPeak;
       const previousLives = this.run.extraLives;
       this.run.tick(held || this.pendingJump);
+      this.showNewSkills(previousSkillPeak);
       if (this.run.boostLaunch || this.run.longJump || this.run.wallJump)
         this.boostPresentation.start(this.time.now);
       if(this.run.longJump)
         this.flashAirJump(this.run.longJump.x,this.run.longJump.y,true,'hold');
-      else if(!longWasUnlocked&&this.run.skillPeak>=LONG_JUMP_METERS*10)
-        this.flashAirJump(this.run.player.x,this.run.player.y,false,'hold');
-      if(!wallWasUnlocked&&this.run.skillPeak>=WALL_BOOST_METERS*10)
-        this.flashAirJump(this.run.player.x,this.run.player.y,false,'wall');
       if(this.run.airJump) {
         const {x,y}=this.run.airJump;
         this.skillJumpPresentation.start(this.time.now,this.run.player.direction,'air',x,y+this.santa.displayHeight*.42);
         this.flashAirJump(x,y,true);
         const volume=VOLUME[this.audioMode].jump;
         if(volume) this.soundJump.play({volume:volume*.62,rate:1.16});
-      }else if(!airWasUnlocked&&this.run.skillPeak>=AIR_JUMP_METERS*10){
-        this.flashAirJump(this.run.player.x,this.run.player.y,false);
       }
       if(this.run.spikeHit||this.run.walkerHit)this.skillJumpPresentation.reset();
       if (this.run.spikeHit) this.flashSpike(this.run.spikeHit.x,this.run.spikeHit.y);
@@ -513,6 +514,7 @@ export class EndlessScene extends Phaser.Scene {
     this.paintBanner();
     const {player} = this.run;
     const centerOffset=this.santa.displayHeight*.42;
+    this.skillUnlock.paint(now,player.x,this.screenY(player.y)-centerOffset);
     const angle=this.skillJumpPresentation.paint(now,player.x,player.y+centerOffset,y=>this.screenY(y));
     this.santa.setOrigin(.5,angle ? .5 : .92).setAngle(angle)
       .setPosition(player.x,this.screenY(player.y)-(angle?centerOffset:0));
@@ -603,6 +605,28 @@ export class EndlessScene extends Phaser.Scene {
     this.paintRescue();
     this.paintScore();
     this.paintLife(!this.run.over,true);
+  }
+
+  private showNewSkills(before:number){
+    const now=this.run.skillPeak,run=this.run;
+    if(now<=before)return;
+    let hue:number|undefined;
+    for(const {icon,altitude,hue:color} of this.skills){
+      if(before>=altitude||now<altitude)continue;
+      hue=color;
+      icon.classList.add('skill-unlocking');
+      this.time.delayedCall(530,()=>{if(this.run===run)icon.classList.remove('skill-unlocking');});
+    }
+    if(hue===undefined)return;
+    this.skillUnlock.start(this.time.now,hue);
+    const volume=VOLUME[this.audioMode].unlock;
+    if(volume)this.soundUnlock.play({volume});
+  }
+
+  private resetSkillUnlock(){
+    this.soundUnlock.stop();
+    this.skillUnlock.reset();
+    for(const {icon} of this.skills)icon.classList.remove('skill-unlocking');
   }
 
   private paintScore() {
@@ -808,6 +832,7 @@ export class EndlessScene extends Phaser.Scene {
   private startHomeStar(time: number) {
     if(this.endingAt!==undefined)return;
     this.endingAt=time;
+    this.resetSkillUnlock();
     this.followingSky=this.run.nextSky();
     this.followingSeed=this.followingSky.mapSeed;
     this.lifeAward.reset();
@@ -887,6 +912,7 @@ export class EndlessScene extends Phaser.Scene {
     this.soundBgm.stop();
     this.soundJump.stop();
     this.soundRescue.stop();
+    this.resetSkillUnlock();
     this.boostPresentation.reset();
     this.skillJumpPresentation.reset();
     this.lifeAward.reset();
@@ -977,6 +1003,7 @@ export class EndlessScene extends Phaser.Scene {
 
   private resetRun(seed:number,continuing?:Run) {
     this.soundRescue.stop();
+    this.resetSkillUnlock();
     const panel = document.getElementById('run-result')!;
     panel.hidden = true;
     panel.classList.remove('retrying');
