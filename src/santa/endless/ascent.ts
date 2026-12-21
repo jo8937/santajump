@@ -1,5 +1,11 @@
 export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
+export const METEOR_ALTITUDE = 31000;
+export const METEOR_WARNING_FRAMES = 68;
+
+export type MeteorNotice = { platformId:number; started:number; impact:number; fromLeft:boolean };
+export type MeteorImpact = { frame:number; x:number; y:number };
+
 const RADIUS = 15;
 const LOW_X = 24;
 const HIGH_X = WIDTH - LOW_X;
@@ -173,6 +179,11 @@ export class Run {
   public heightCamera = 0;
   public over = false;
   public floor = 0;
+  public meteor: MeteorNotice | undefined;
+  public meteorImpact: MeteorImpact | undefined;
+  private nextMeteorFrame = 0;
+  private meteorRandom: () => number;
+
   private tail = startingMotion();
   private previous = startingPlatform;
   private optionCount = 0;
@@ -184,6 +195,7 @@ export class Run {
   constructor(seed: number, viewport = 600) {
     this.random = seedRandom(seed);
     this.giftRandom = seedRandom(seed ^ 0x2c9277b5);
+    this.meteorRandom = seedRandom(seed ^ 0xa96f4261);
     this.view = viewport;
     this.extend();
   }
@@ -195,6 +207,11 @@ export class Run {
       if (alternative) {
         this.specials.push(alternative);
         this.optionCount++;
+        if (alternative.y >= METEOR_ALTITUDE) {
+          const {id,x,y,width} = alternative;
+          // Separate bonus collectible; original gifts and route RNG are unchanged.
+          this.giftItems.push({id,x:x+width/2,y:y+34});
+        }
       }
       this.previous = next.platform;
       this.tail = next.landed;
@@ -210,6 +227,35 @@ export class Run {
     const onOrAboveBottom = (p: Platform) => screenY(p.y, this.heightCamera, this.view) < this.view;
     this.platforms = this.platforms.filter(onOrAboveBottom);
     this.specials = this.specials.filter(onOrAboveBottom);
+  }
+
+  private updateMeteor() {
+    if (this.meteorImpact && this.frames - this.meteorImpact.frame > 29) this.meteorImpact=undefined;
+    if (this.meteor) {
+      // Look only in the option list and never treat an ID in the primary list as a target.
+      const index=this.specials.findIndex(p=>p.id<0 && p.id===this.meteor!.platformId);
+      if(index<0) {this.meteor=undefined; return;}
+      if(this.frames<this.meteor.impact) return;
+      const hit=this.specials[index];
+      this.specials.splice(index,1);
+      this.giftItems=this.giftItems.filter(g=>g.id!==hit.id);
+      if(this.player.landed&&this.player.y===hit.y&&overlaps(this.player.x,hit)) {
+        this.player={...this.player,landed:false,vy:0,ticks:0,cut:true};
+      }
+      this.meteorImpact={frame:this.frames,x:hit.x+hit.width/2,y:hit.y};
+      this.meteor=undefined;
+      return;
+    }
+    if(this.highest<METEOR_ALTITUDE||this.frames<this.nextMeteorFrame) return;
+    const eligible=this.specials.filter(p=>{
+      const y=screenY(p.y,this.heightCamera,this.view);
+      return p.id<0&&p.y>=METEOR_ALTITUDE&&p.breakAt===undefined&&y>this.view*.13&&y<this.view*.74;
+    });
+    if(!eligible.length) return;
+    const hit=eligible[Math.floor(this.meteorRandom()*eligible.length)];
+    this.meteor={platformId:hit.id,started:this.frames,impact:this.frames+METEOR_WARNING_FRAMES,
+      fromLeft:hit.x+hit.width/2>WIDTH/2};
+    this.nextMeteorFrame=this.frames+METEOR_WARNING_FRAMES+110+Math.floor(this.meteorRandom()*91);
   }
 
   tick(held: boolean) {
@@ -228,6 +274,13 @@ export class Run {
       if (p === standing) this.player = {...this.player, x: this.player.x + next - p.x};
       p.x = next;
     }
+    this.giftItems=this.giftItems.filter(g=>g.id>=0||this.specials.some(p=>p.id===g.id));
+    for(const g of this.giftItems) {
+      if(g.id>=0)continue;
+      const p=this.specials.find(p=>p.id===g.id);
+      if(p) g.x=p.x+p.width/2;
+    }
+    this.updateMeteor();
     this.player = step(this.player, held, this.platforms.concat(this.specials));
     if (this.player.landed) {
       const landing = this.specials.find(p => p.kind === 'crumble' && p.y === this.player.y && overlaps(this.player.x, p));

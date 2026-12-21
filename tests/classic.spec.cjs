@@ -436,3 +436,38 @@ test('snow strengthens into a cloud-bank storm, then clears into aurora and orbi
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('cloud-storm.png'),scale:'css'});
   expect(errors).toEqual([]);
 });
+
+test('a deep-space meteor warns then removes only the optional gift platform', async ({page,isMobile},info)=>{
+  await observeGame(page);
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  await page.evaluate(()=>{
+    const g=window.classicTestGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    s.started=true;
+    r.highest=31000;
+    r.heightCamera=31000-s.heightPx*.36;
+    r.player={x:200,y:31000,direction:1,vy:0,ticks:0,cut:false,landed:true};
+    r.platforms=[{id:705,x:0,y:31000,width:400}];
+    r.specials=[{id:-706,kind:'ice',x:35,y:31112,width:86}];
+    r.giftItems=[{id:-706,x:78,y:31146}];
+    s.paint();
+  });
+  const state=()=>page.evaluate(()=>{
+    const s=window.classicTestGame.scene.getScene('EndlessScene'), r=s.run;
+    return {meteor:r.meteor?.platformId, elapsed:r.frames-r.meteor?.started,
+      destroyed:r.meteorImpact?.y,optional:r.specials.some(p=>p.id===-706),
+      gift:r.giftItems.some(g=>g.id===-706),safe:r.platforms.some(p=>p.id===705),over:r.over};
+  });
+  await expect.poll(async ()=>(await state()).meteor,{intervals:[25,40]}).toBe(-706);
+  expect((await state()).optional).toBe(true);
+  if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('meteor-warning.png'),scale:'css'});
+  await expect.poll(async ()=>(await state()).destroyed,{intervals:[35,50]}).toBe(31112);
+  const result=await state();
+  expect(result.optional).toBe(false);
+  expect(result.gift).toBe(false);
+  expect(result.safe).toBe(true);
+  expect(result.over).toBe(false);
+  expect(errors).toEqual([]);
+});
