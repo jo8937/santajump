@@ -52,12 +52,12 @@ test('falling parcel is rendered during descent and can award the same gift mile
     const launched={...r.fallingGift.parcel};
     r.fallingGift.parcel={...launched,x:200,y:r.player.y+29};
     s.paint();
-    const before=s.giftPool.filter(p=>p.visible).length;
+    const before=s.giftPool.some(p=>p.visible&&p.x===r.fallingGift.parcel.x&&p.y===s.screenY(r.fallingGift.parcel.y));
     s.accumulator=0;s.update(s.time.now,17);
     return {before,launch:launched.id,parcel:r.fallingGift.parcel,gifts:r.gifts,stock:r.extraLives,
       awarded:s.children.list.filter(o=>o.name==='life-award-star').length};
   });
-  expect(result).toMatchObject({before:1,launch:-100000000,parcel:undefined,gifts:10,stock:2});
+  expect(result).toMatchObject({before:true,launch:-100000000,parcel:undefined,gifts:10,stock:2});
   expect(result.awarded).toBeGreaterThan(1);
   expect(errors).toEqual([]);
 });
