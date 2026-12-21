@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('fall rescue keeps the camera exactly where it was and picks an on-screen safe platform',async({page,isMobile},info)=>{
+test('fall rescue follows the jump without a snap and returns to the on-screen landing',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -35,7 +35,8 @@ test('fall rescue keeps the camera exactly where it was and picks an on-screen s
   });
   expect(proof.max).toBeGreaterThan(proof.before);
   expect(proof.after).toBe(proof.before);
-  expect(proof.during).toBe(proof.before);
+  expect(proof.during).toBeGreaterThan(proof.before);
+  expect(proof.during-proof.before).toBeLessThan(proof.height*.17);
   expect(proof.chosen).toBeGreaterThan(0);
   expect(proof.main).toBeGreaterThanOrEqual(0);
   expect(proof.main).toBeLessThan(proof.height);
@@ -43,6 +44,18 @@ test('fall rescue keeps the camera exactly where it was and picks an on-screen s
   expect(proof.spent).toBe(true);
   expect(proof.highest).toBe(proof.previousHighest);
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('current-screen-star-rescue.png'),scale:'css'});
+  const landing=await page.evaluate(()=>{
+    const s=window.viewportRescueGame.scene.getScene('EndlessScene'),r=s.run;
+    let last=r.heightCamera,jolt=0;
+    for(let i=0;r.rescueFlight&&i<100;i++){
+      s.accumulator=0;s.update(s.time.now,17);
+      jolt=Math.max(jolt,Math.abs(r.heightCamera-last));last=r.heightCamera;
+    }
+    return {camera:r.heightCamera,target:r.rescueLanding?.platformId,jolt};
+  });
+  expect(landing.camera).toBe(proof.before);
+  expect(landing.target).toBe(proof.chosen);
+  expect(landing.jolt).toBeLessThan(proof.height*.052);
 });
 
 test('when only melting pads are visible, star rescue smoothly pans to the next sound footing',async({page,isMobile},info)=>{
@@ -81,7 +94,7 @@ test('when only melting pads are visible, star rescue smoothly pans to the next 
   expect(proof.afterPan).toBeGreaterThan(proof.before);
   expect(proof.screen).toBeGreaterThan(0);
   expect(proof.screen).toBeLessThan(proof.view);
-  expect(proof.maxStep).toBeLessThan(proof.view*.04);
+  expect(proof.maxStep).toBeLessThan(proof.view*.055);
   expect(proof.jumpVisible).toBe(true);
   expect(proof.fragileUnused).toBe(true);
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('rise-to-stable-rescue.png'),scale:'css'});

@@ -72,7 +72,7 @@ test('rescue starts visibly at the bottom, reaches near the top, and lands on a 
   const target=run.platforms.find(p=>p.id===event.platformId);
   const heightBefore=run.highest;
   assert.ok(target&&target.id>=0&&!target.kind);
-  assert.ok(finishFlight(run)<70);
+  assert.ok(finishFlight(run)<run.view*.26,'the camera follows Santa within the top quarter');
   assert.equal(run.highest,heightBefore);
   assert.deepEqual(run.player,target.id?canonicalNext(seed,target.id).landed:startingMotion());
   assert.equal(run.player.y,target.y);
@@ -247,20 +247,43 @@ test('if the viewport contains only melting footing, rescue eases to the nearest
   assert.equal(event?.platformId,above.id);
   assert.equal(run.heightCamera,original,'no instant reframe on the rescue frame');
   assert.equal(fragile.meltBreakAt,undefined);
-  let prior=original;
+  let prior=original,highestCamera=original;
   for(let i=0;run.rescueFlight&&i<120;i++){
     run.tick(false);
-    assert.ok(run.heightCamera>=prior);
-    assert.ok(run.heightCamera-prior<view*.04);
+    assert.ok(run.heightCamera>=original);
+    assert.ok(Math.abs(run.heightCamera-prior)<view*.055);
+    highestCamera=Math.max(highestCamera,run.heightCamera);
     assert.ok(screenY(run.player.y,run.heightCamera,view)>=0);
     assert.ok(screenY(run.player.y,run.heightCamera,view)<view);
     prior=run.heightCamera;
   }
   assert.ok(run.heightCamera>original);
+  assert.ok(highestCamera>run.heightCamera,'the camera eases back to the landing frame');
   assert.equal(run.rescueLanding?.platformId,above.id);
   assert.equal(run.player.y,above.y);
   assert.equal(run.extraLives,0);
   assert.equal(run.highest,1590);
   assert.ok(!run.platforms.includes(vanished));
   assert.equal(fragile.meltBreakAt,undefined);
+});
+
+test('the temporary chase does not count as a platform leaving the world',()=>{
+  const r=new Run(77,640);
+  r.heightCamera=1000;r.highest=1300;r.extend=()=>{};
+  const anchor={id:9,x:145,y:1160,width:105},next={id:10,x:220,y:1290,width:105};
+  const atEdge={id:-15,x:150,y:880,width:95,kind:'walker-ledge'};
+  r.platforms=[anchor,next];r.specials=[atEdge];r.anchors.clear();
+  for(const p of r.platforms)r.anchors.set(p.id,{platform:p,pose:{...startingMotion(),x:p.x+45,y:p.y}});
+  assert.ok(fall(r));
+  let temporarilyOffscreen=false,last=r.heightCamera;
+  for(let i=0;r.rescueFlight&&i<120;i++){
+    r.tick(false);
+    temporarilyOffscreen ||= screenY(atEdge.y,r.heightCamera,r.view)>=r.view;
+    assert.ok(Math.abs(r.heightCamera-last)<r.view*.055);
+    last=r.heightCamera;
+  }
+  assert.ok(temporarilyOffscreen);
+  assert.ok(r.specials.includes(atEdge));
+  assert.equal(atEdge.melt,undefined);
+  assert.equal(r.heightCamera,1000);
 });
