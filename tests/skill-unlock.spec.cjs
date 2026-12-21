@@ -33,14 +33,14 @@ async function boot(page){
 }
 test('a newly unlocked skill gathers light around Santa and highlights just its badge once',async({page,isMobile},info)=>{
   await boot(page);
-  const first=await page.evaluate(()=>window.crossSkill(3200));
-  expect(first.peak).toBeGreaterThanOrEqual(32000);
+  const first=await page.evaluate(()=>window.crossSkill(2800));
+  expect(first.peak).toBeGreaterThanOrEqual(28000);
   expect(first.commands).toBeGreaterThan(30);
-  expect(first.visible).toEqual(['hold','wall','air','recovery']);
-  expect(first.keys).toEqual(['recovery']);
+  expect(first.visible).toEqual(['wall','hold','air','dive']);
+  expect(first.keys).toEqual(['dive']);
   expect(first.calls).toEqual([.66]);
   expect(first.cached).toBe(true);
-  await expect(page.getByRole('img',{name:'Falling wall jump'})).toHaveCSS('animation-name','skill-unlock-badge');
+  await expect(page.getByRole('img',{name:'Reverse dive'})).toHaveCSS('animation-name','skill-unlock-badge');
   if(isMobile){
     await page.locator('.skill-unlocking').evaluate(icon=>icon.getAnimations().forEach(a=>{a.pause();a.currentTime=65;}));
     await page.locator('.shell').screenshot({path:info.outputPath('skill-unlock-focus.png'),scale:'css'});
@@ -63,15 +63,15 @@ test('skill discovery honors quiet, mute and reduced motion',async({page})=>{
   await page.emulateMedia({reducedMotion:'reduce'});
   await boot(page);
   await page.getByRole('button',{name:'Sound: On'}).click();
-  const quiet=await page.evaluate(()=>window.crossSkill(300));
+  const quiet=await page.evaluate(()=>window.crossSkill(600));
   expect(quiet.calls).toEqual([.07]);
-  expect(quiet.keys).toEqual(['hold']);
+  expect(quiet.keys).toEqual(['wall']);
   expect(quiet.commands).toBeGreaterThan(0);
   expect(quiet.commands).toBeLessThan(25);
-  await expect(page.getByRole('img',{name:'Long hold jump'})).toHaveCSS('animation-name','none');
+  await expect(page.getByRole('img',{name:'Wall jump'})).toHaveCSS('animation-name','none');
   await page.getByRole('button',{name:'Sound: Quiet'}).click();
-  const muted=await page.evaluate(()=>window.crossSkill(1600));
+  const muted=await page.evaluate(()=>window.crossSkill(1200));
   expect(muted.calls).toEqual([.07]);
-  expect(muted.keys).toContain('wall');
+  expect(muted.keys).toContain('hold');
   expect(muted.commands).toBeGreaterThan(0);
 });

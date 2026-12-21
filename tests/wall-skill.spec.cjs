@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('the secret wall skill has only a visual cue and launches on a fresh tap after 1600m',async({page,isMobile},info)=>{
+test('the secret wall skill has only a visual cue and launches on a fresh tap after 600m',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -22,13 +22,13 @@ test('the secret wall skill has only a visual cue and launches on a fresh tap af
       s.update(s.time.now,17);
       return r;
     };
-    const tooEarly=arm(15999).wallContact;
-    const r=arm(16000);
+    const tooEarly=arm(5999).wallContact;
+    const r=arm(6000);
     const contact=r.wallContact;
-    const cue=s.children.list.filter(o=>o.name==='wall-skill-spark').length;
+    const cue=s.children.list.filter(o=>o.name==='wall-recovery-spark').length;
     s.pendingJump=true;s.accumulator=0;s.update(s.time.now,17);
     return {tooEarly,contact,leap:r.wallJump,vy:r.player.vy,cue,
-      sparks:s.children.list.filter(o=>o.name==='wall-skill-spark').length,
+      sparks:s.children.list.filter(o=>o.name==='wall-recovery-spark').length,
       rescue:r.rescue,dialogs:[...document.querySelectorAll('dialog[open]')].length};
   });
   expect(result.tooEarly).toBeUndefined();
@@ -43,7 +43,7 @@ test('the secret wall skill has only a visual cue and launches on a fresh tap af
 });
 
 
-test('Saturn fall recovery has a gold cue and leaves life stock untouched',async({page,isMobile},info)=>{
+test('Falling wall jump has a gold cue and leaves life stock untouched',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -59,15 +59,14 @@ test('Saturn fall recovery has a gold cue and leaves life stock untouched',async
     const arm=altitude=>{
       const r=s.run=new s.run.constructor(seed,h);
       r.highest=altitude;
-      r.wallBoost.spend();
       r.heightCamera=altitude-190;
       r.player={x:25,y:altitude-8,direction:-1,vy:-70,ticks:12,cut:true,landed:false};
       s.pendingJump=false;s.accumulator=0;
       s.update(s.time.now,17);
       return r;
     };
-    const tooEarly=arm(31999).wallContact;
-    const r=arm(32000);
+    const tooEarly=arm(5999).wallContact;
+    const r=arm(6000);
     const contact=r.wallContact;
     const cue=s.children.list.filter(o=>o.name==='wall-recovery-spark').length;
     s.pendingJump=true;s.accumulator=0;s.update(s.time.now,17);

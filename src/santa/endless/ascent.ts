@@ -1,6 +1,7 @@
 import {PRACTICE_START_LIVES} from './practiceMode.ts';
 import {lowestLookbackY,trimLookback,LOOKBACK_REQUIRED_LIMIT,LOOKBACK_OPTIONAL_LIMIT} from './lookback.ts';
 import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
+import {ReverseDive,REVERSE_DIVE_SPEED} from './reverseDive.ts';
 import {FallingGift} from './fallingGift.ts';
 import {DEEP_SPACE_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.ts';
 import {WALL_BOOST_METERS, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
@@ -660,6 +661,8 @@ export class Run {
   private sustainedJump=new LongJump();
   public wallContact: WallEffect|undefined;
   public wallJump: WallEffect|undefined;
+  public reverseDive: {frame:number;x:number;y:number}|undefined;
+  private diveCharge=new ReverseDive();
   public airJump: {frame:number;x:number;y:number}|undefined;
   private deepSpaceJump=new AirJump();
   public get airJumpReady(){return !this.flight&&this.deepSpaceJump.available(this.skillPeak);}
@@ -749,7 +752,7 @@ export class Run {
   }
 
   private planLongShelf(){
-    if(this.highest<LONG_JUMP_METERS*10-850||this.highest>=WALL_BOOST_METERS*10)return;
+    if(this.highest<LONG_JUMP_METERS*10-850||this.highest>=AIR_JUMP_METERS*10)return;
     if(this.recentLongShortcut&&this.specials.includes(this.recentLongShortcut.platform))return;
     // Evaluate rows only once, with real forward geometry still in the buffer.
     for(const row of this.platforms){
@@ -1083,6 +1086,7 @@ export class Run {
     this.sustainedJump.reset();
     this.wallBoost.reset(held);
     this.deepSpaceJump.reset(held);
+    this.diveCharge.reset();
     this.resetLookback();
     this.pruneBelowView();
     if(this.flight.alternate&&(this.flight.alternate.platform.melt??0)>=MELT_LIMIT)this.flight.alternate=undefined;
@@ -1261,11 +1265,12 @@ export class Run {
       this.lookbackWide=true;
     }
     const bounced=!lift.landed&&!this.player.landed&&lift.direction!==this.player.direction;
+    const descending=lift.vy<0&&this.player.vy<0;
     const wall=this.wallBoost.update({
       frame:this.frames,peak:Math.max(this.skillPeak,this.player.y),held,
-      airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
-      descending:lift.vy<0&&this.player.vy<0&&
-        screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view,
+      airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83&&
+        (!descending||screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view),
+      descending,
       contact:bounced?(this.player.direction===1?'left':'right'):undefined,
     });
     if(wall.armed){
@@ -1274,17 +1279,24 @@ export class Run {
     if(wall.launch){
       this.player={...this.player,vy:wallBoostVelocity(this.player.vy),cut:true};
       this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch,recovery:wall.recovery};
-      if(!wall.recovery)this.lookbackWide=true;
+      this.lookbackWide=true;
     }
-    if(this.deepSpaceJump.update({
+    const airLaunch=this.deepSpaceJump.update({
       peak:Math.max(this.skillPeak,this.player.y),held,wallLaunch:Boolean(wall.launch),
       airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
       fromGround:lift.landed||wasOnGround,upwardVelocity:this.player.vy,
-    })){
+    });
+    if(airLaunch){
       this.wallBoost.spend();
       this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
       this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
       this.lookbackWide=true;
+    }
+    if(this.diveCharge.update(Math.max(this.skillPeak,this.player.y),held,
+      !this.player.landed&&screenY(this.player.y,this.heightCamera,this.view)<this.view,airLaunch)){
+      const direction=this.player.direction===1?-1:1;
+      this.player={...this.player,direction,vy:Math.min(this.player.vy,REVERSE_DIVE_SPEED),cut:true};
+      this.reverseDive={frame:this.frames,x:this.player.x,y:this.player.y};
     }
     if(this.player.landed){
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
@@ -1329,6 +1341,7 @@ export class Run {
     this.wallContact=undefined;
     this.wallJump=undefined;
     this.airJump=undefined;
+    this.reverseDive=undefined;
     this.longJump=undefined;
     this.boostLaunch=undefined;
     this.rescueLanding=undefined;

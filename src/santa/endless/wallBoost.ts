@@ -1,7 +1,6 @@
 import {ZONE_SPAN_METERS} from './altitude.ts';
 
-export const WALL_BOOST_METERS=4*ZONE_SPAN_METERS;
-export const WALL_RECOVERY_METERS=8*ZONE_SPAN_METERS;
+export const WALL_BOOST_METERS=1.5*ZONE_SPAN_METERS;
 export const WALL_BOOST_SPEED=1250;
 export const WALL_BOOST_FRAMES=8; // contact frame plus the next seven fixed steps
 export type WallSide='left'|'right';
@@ -24,13 +23,11 @@ export function wallBoostVelocity(vy:number) {
 export class WallBoost {
   private priorHeld=false;
   private spent=false;
-  private recoverySpent=false;
   private recent?:{side:WallSide;until:number;recovery?:true};
 
   reset(held:boolean){
     this.priorHeld=held;
     this.spent=false;
-    this.recoverySpent=false;
     this.recent=undefined;
   }
 
@@ -47,16 +44,13 @@ export class WallBoost {
       return {};
     }
     if(input.peak<WALL_BOOST_METERS*10)return {};
-    const recoveryReady=input.descending&&input.peak>=WALL_RECOVERY_METERS*10&&!this.recoverySpent;
-    if(this.spent&&!recoveryReady){this.recent=undefined;return {};}
-    if(this.recent?.recovery&&!input.descending)this.recent=undefined;
+    if(this.spent){this.recent=undefined;return {};}
     if(this.recent&&input.frame>=this.recent.until)this.recent=undefined;
     if(input.contact)this.recent={side:input.contact,until:input.frame+WALL_BOOST_FRAMES,
-      ...(recoveryReady?{recovery:true as const}:{})};
+      ...(input.descending?{recovery:true as const}:{})};
     if(fresh&&this.recent){
       const {side,recovery}=this.recent;
-      if(recovery)this.recoverySpent=true;
-      else this.spent=true;
+      this.spent=true;
       this.recent=undefined;
       return {armed:input.contact,launch:side,...(recovery?{recovery}:{})};
     }

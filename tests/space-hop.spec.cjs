@@ -14,15 +14,15 @@ async function boot(page){
   return errors;
 }
 
-test('fresh airborne input at 2800m lights the aerial jump and marks an optional shelf',async({page,isMobile},info)=>{
+test('fresh airborne input at 2000m lights the aerial jump and marks an optional shelf',async({page,isMobile},info)=>{
   const errors=await boot(page);
   const canvas=page.locator('canvas');
   await page.evaluate(()=>{
     const s=window.spaceHopGame.scene.getScene('EndlessScene'),r=s.run;
     s.started=true;
-    r.highest=28100;r.heightCamera=28010;r.giftItems=[];
-    r.player={x:180,y:28095,direction:1,vy:-95,ticks:18,cut:true,landed:false};
-    r.specials=[{id:-7104,x:245,y:28245,width:84,kind:'air-shelf'}];
+    r.highest=20100;r.heightCamera=20010;r.giftItems=[];
+    r.player={x:180,y:20095,direction:1,vy:-95,ticks:18,cut:true,landed:false};
+    r.specials=[{id:-7104,x:245,y:20245,width:84,kind:'air-shelf'}];
     const tick=r.tick.bind(r);
     r.tick=held=>{
       tick(held);

@@ -1,14 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run, startingMotion} from '../src/santa/endless/ascent.ts';
-import {WallBoost, WALL_BOOST_METERS, WALL_RECOVERY_METERS, WALL_BOOST_FRAMES, wallBoostVelocity} from '../src/santa/endless/wallBoost.ts';
+import {WallBoost, WALL_BOOST_METERS, WALL_BOOST_FRAMES, wallBoostVelocity} from '../src/santa/endless/wallBoost.ts';
 
 const threshold=WALL_BOOST_METERS*10;
 function simulate(skill,frame,held=false,contact,airborne=true,peak=threshold){
   return skill.update({frame,held,contact,airborne,peak});
 }
 
-test('the hidden wall skill arms only on a genuine 1600m contact and allows the contact frame',()=>{
+test('the hidden wall skill arms only on a genuine 600m contact and allows the contact frame',()=>{
   const skill=new WallBoost;
   assert.deepEqual(simulate(skill,1,true,'left',true,threshold-1),{});
   assert.deepEqual(simulate(skill,2,false),{armed:undefined});
@@ -99,53 +99,41 @@ test('wall skill never brakes a stronger platform launch',()=>{
   assert.ok(wallBoostVelocity(-100)>0);
 });
 
-const recoveryAt=WALL_RECOVERY_METERS*10;
-test('descending wall recovery is separate, gated by the milestone, and once per landing',()=>{
+test('ascent and descent are the same wall skill, both open at 600m and use one charge',()=>{
   const skill=new WallBoost;
-  const fall=(frame,held,contact,peak=recoveryAt,descending=true,airborne=true)=>
+  const fall=(frame,held,contact,peak=threshold,descending=true,airborne=true)=>
     skill.update({frame,held,contact,airborne,peak,descending});
-  assert.equal(fall(1,true,'left',recoveryAt-1,false).launch,'left');
-  assert.equal(fall(2,false,'right',recoveryAt-1).armed,undefined);
-  assert.equal(fall(3,true,'right',recoveryAt-1).launch,undefined);
-  assert.equal(fall(4,false,'right',recoveryAt,false).armed,undefined);
-  assert.deepEqual(fall(5,false,'right'),{armed:'right',recovery:true});
-  assert.equal(fall(13,true).launch,undefined);
-  assert.equal(fall(14,true,'left').launch,undefined);
-  fall(15,false);
-  assert.deepEqual(fall(16,true,'left'),{armed:'left',launch:'left',recovery:true});
-  assert.equal(fall(17,false,'right').armed,undefined);
-  assert.equal(fall(18,true,'right').launch,undefined);
-  fall(19,false,undefined,recoveryAt,false,false);
-  assert.equal(fall(20,true,'right').recovery,true);
+  assert.equal(fall(1,true,'left',threshold-1).launch,undefined);
+  assert.deepEqual(fall(2,false,'right'),{armed:'right',recovery:true});
+  assert.deepEqual(fall(3,true),{armed:undefined,launch:'right',recovery:true});
+  assert.equal(fall(4,false,'left',threshold,false).armed,undefined);
+  assert.equal(fall(5,true,'left',threshold,false).launch,undefined);
+  fall(6,false,undefined,threshold,false,false);
+  assert.equal(fall(7,true,'left',threshold,false).launch,'left');
+  assert.equal(fall(8,false,'right').armed,undefined);
 });
 
-test('real Run can recover at either wall without taking a life, even after spending air charge',()=>{
-  for(const side of ['left','right']){
+test('a descending wall kick works on either side, unless air or wall already spent the charge',()=>{
+  for(const side of ['left','right'])for(const spent of [false,true]){
     const run=new Run(77,640);
-    run.highest=recoveryAt;run.heightCamera=recoveryAt-200;
-    run.wallBoost.spend();
-    run.player={...startingMotion(),x:side==='left'?25:375,y:recoveryAt-50,
-      direction:side==='left'?-1:1,vy:-250,landed:false,cut:true};
+    run.highest=threshold;run.heightCamera=threshold-200;
+    if(spent)run.wallBoost.spend();
+    placeNearWall(run,side,-250);
     run.tick(false);
-    const y=run.player.y;
-    assert.equal(run.wallContact?.recovery,true);
-    assert.equal(run.wallContact?.side,side);
+    assert.equal(run.wallContact?.side,spent?undefined:side);
     run.tick(true);
-    assert.equal(run.wallJump?.recovery,true);
+    assert.equal(run.wallJump?.recovery,spent?undefined:true);
     assert.equal(run.airJump,undefined);
     assert.equal(run.extraLives,3);
     assert.equal(run.rescue,undefined);
-    run.tick(true);
-    assert.ok(run.player.y>y);
   }
 });
 
 test('a fall below the visible screen cannot use the recovery window',()=>{
   const run=new Run(77,640);
-  run.highest=recoveryAt;run.heightCamera=recoveryAt;
-  run.lastFootingY=recoveryAt-64; // the camera has already reached its new descent floor
-  run.wallBoost.spend();
-  run.player={...startingMotion(),x:375,y:recoveryAt-165,direction:1,vy:-250,landed:false,cut:true};
+  run.highest=threshold;run.heightCamera=threshold;
+  run.lastFootingY=threshold-64; // the camera has already reached its new descent floor
+  run.player={...startingMotion(),x:375,y:threshold-165,direction:1,vy:-250,landed:false,cut:true};
   run.tick(true);
   assert.equal(run.wallJump,undefined);
   assert.equal(run.wallContact,undefined);
