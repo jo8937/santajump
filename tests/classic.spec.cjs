@@ -294,9 +294,9 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
   await page.goto('/?mode=endless&seed=2019');
   await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
   await page.evaluate(()=>window.classicTestGame.scene.pause('EndlessScene'));
-  const stages=[[0,'Nordic Village'],[40,'Snowcap Ridge'],[100,'Glacier Valley'],[175,'Snowcloud Belt'],
-    [270,'Aurora Arc'],[410,'Aurora Arc'],[560,'Lunar Reach'],[780,'Red Dust'],[1080,'Jupiter Storm'],
-    [1450,'Saturn Rings'],[1900,'Tilted Uranus'],[2450,'Neptune Winds'],[3100,'Deep Space'],[3850,'Distant Galaxies'],[4700,'Andromeda']];
+  const stages=[[0,'Nordic Village'],[90,'Snowcap Ridge'],[195,'Glacier Valley'],[325,'Snowcloud Belt'],
+    [470,'Aurora Arc'],[550,'Aurora Arc'],[740,'Lunar Reach'],[940,'Red Dust'],[1220,'Jupiter Storm'],
+    [1540,'Saturn Rings'],[1900,'Tilted Uranus'],[2450,'Neptune Winds'],[3100,'Deep Space'],[3850,'Distant Galaxies'],[4700,'Andromeda']];
   for (const [m,title] of stages) {
     const view=await page.evaluate(({m})=>{
       const scene=window.classicTestGame.scene.getScene('EndlessScene');
@@ -450,13 +450,13 @@ test('photographic scenery scrolls up from above instead of changing the whole f
       scene.paint();
       return {ground:panorama.ground?.y,terrain:panorama.ground?.texture.key,layers:panorama.layers.map(layer=>({sky:layer.sky.y,far:layer.far.y,near:layer.near.y,visible:layer.sky.visible}))};
     };
-    const village=snap(0),ridge=snap(100),early=snap(222).layers,later=snap(239).layers;
-    snap(410);
+    const village=snap(0),ridge=snap(100),early=snap(370).layers,later=snap(401).layers;
+    snap(550);
     // Loader success alone is insufficient: a gradient without the photo
     // has no horizontal variation at a constant y in this sky texture.
     const atlasPixels=panorama.layers[0].sky.texture.context.getImageData(0,90,200,1).data;
     const green=new Set(Array.from({length:200},(_,i)=>atlasPixels[i*4+1]));
-    snap(237);
+    snap(400);
     return {village,ridge,early,later,detail:green.size,photos:['scenery-earth-photo','scenery-space-photo','scenery-planet-photo','scenery-nordic-panorama'].every(k=>game.textures.exists(k))};
   });
   expect(values.photos).toBe(true);
@@ -486,13 +486,13 @@ test('snow strengthens into a cloud-bank storm, then clears into aurora and orbi
     let time=s.time.now+20;
     v.paint(0,time);
     const first=v.snow.getAliveParticleCount(), calm=v.wind.getAliveParticleCount();
-    for(let i=0;i<45;i++)v.paint(198,time+=42);
+    for(let i=0;i<45;i++)v.paint(355,time+=42);
     const storm=v.wind.getAliveParticleCount();
-    s.run.highest=1980;s.run.heightCamera=1750;s.paint();
+    s.run.highest=3550;s.run.heightCamera=3250;s.paint();
     const cloudTitle=s.stageBanner.text,cloudTexture=s.scenery.layers[0].sky.texture.key;
-    v.paint(270,time+=42);
+    v.paint(470,time+=42);
     const snowAfter=v.snow.getAliveParticleCount()+v.wind.getAliveParticleCount();
-    for(let i=0;i<45;i++)v.paint(315,time+=42);
+    for(let i=0;i<45;i++)v.paint(515,time+=42);
     const glow=v.embers.getAliveParticleCount(),curtain=v.curtain.visible;
     for(let i=0;i<45;i++)v.paint(4100,time+=42);
     return {first,calm,storm,cloudTitle,cloudTexture,snowAfter,glow,curtain,orbit:v.travel.getAliveParticleCount()};

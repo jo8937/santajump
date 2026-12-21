@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {giftTrailCount, SKY_BANDS, skyAt, stageAt, weatherAt, reachedHomeStar, descentHeight, scenicOffsets, easeScenery, travelOffsets, nordicTravel} from '../src/santa/endless/skyBands.ts';
+import {giftTrailCount, SKY_BANDS, skyAt, stageAt, weatherAt, reachedHomeStar, descentHeight, scenicOffsets, easeScenery, travelOffsets, nordicTravel, auroraMotion} from '../src/santa/endless/skyBands.ts';
 
 test('altitude advances through the landscape, stars, aurora, moon and Andromeda',()=>{
   for(const b of SKY_BANDS) assert.equal(stageAt(b.at).id,b.id);
@@ -26,13 +26,13 @@ test('gift milestones add only up to three visual trail stars',()=>{
 
 test('snow starts in the foothills and cuts out above the cloud tops',()=>{
   assert.ok(weatherAt(0).snow>0&&weatherAt(0).snow<.2);
-  assert.ok(weatherAt(100).snow>weatherAt(55).snow);
-  assert.ok(weatherAt(200).clouds>.8);
-  assert.ok(weatherAt(200).snow>.95);
-  assert.equal(weatherAt(253).snow,0);
-  assert.equal(weatherAt(269).clouds,0);
-  assert.equal(stageAt(200).id,'clouds');
-  assert.equal(stageAt(270).id,'aurora');
+  assert.ok(weatherAt(195).snow>weatherAt(90).snow);
+  assert.ok(weatherAt(355).clouds>.8);
+  assert.ok(weatherAt(355).snow>.95);
+  assert.equal(weatherAt(450).snow,0);
+  assert.equal(weatherAt(469).clouds,0);
+  assert.equal(stageAt(355).id,'clouds');
+  assert.equal(stageAt(470).id,'aurora');
 });
 
 test('the secret clear starts exactly at 5500m and descends to the snow',()=>{
@@ -65,10 +65,28 @@ test('vertical handoff scrolls fully out without a seam jump at either end',()=>
   for(const value of Object.values(end)) assert.ok(Math.abs(value-800)<1e-7);
 });
 
-test('the Earth panorama scrolls continuously through village, glacier and clouds',()=>{
+test('Earth panorama milestones leave time to read each landscape',()=>{
   assert.equal(nordicTravel(0),0);
-  assert.ok(nordicTravel(100)>nordicTravel(40));
-  assert.ok(nordicTravel(175)>nordicTravel(100));
-  assert.equal(nordicTravel(235),1);
-  assert.ok(Math.abs(nordicTravel(100.001)-nordicTravel(99.999))<.001);
+  assert.equal(nordicTravel(20),.005);
+  assert.ok(nordicTravel(40)<.04);
+  assert.equal(nordicTravel(90),.20);
+  assert.equal(nordicTravel(195),.61);
+  assert.equal(nordicTravel(295),1);
+  for(let m=1;m<=295;m+=1) {
+    const step=nordicTravel(m)-nordicTravel(m-1);
+    assert.ok(step>=0 && step<.006);
+  }
+  for(const knot of [20,38,90,195,295]) {
+    const prev=nordicTravel(knot)-nordicTravel(knot-.01);
+    const next=nordicTravel(knot+.01)-nordicTravel(knot);
+    assert.ok(Math.abs(prev-next)<1e-7);
+  }
+});
+
+test('aurora layers drift apart gradually and settle in reduced motion',()=>{
+  const start=auroraMotion(0,false), after=auroraMotion(3000,false);
+  assert.ok(after.x>start.x && after.y>start.y);
+  assert.ok(after.x-after.echoX>.06);
+  assert.ok(after.glow-start.glow>0 && after.glow-start.glow<.10);
+  assert.deepEqual(auroraMotion(0,true),auroraMotion(10000,true));
 });

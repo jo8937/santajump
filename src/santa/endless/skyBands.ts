@@ -1,14 +1,14 @@
 export const SKY_BANDS = [
   {id:'snowfield', title:'Nordic Village', at:0, blend:0, colors:['#253b67','#759bab','#d5dada']},
-  {id:'mountains', title:'Snowcap Ridge', at:40, blend:32, colors:['#233353','#5a7f99','#a7c1cb']},
-  {id:'glacier', title:'Glacier Valley', at:100, blend:50, colors:['#243657','#49718a','#8daebd']},
-  {id:'clouds', title:'Snowcloud Belt', at:175, blend:64, colors:['#212e53','#506784','#a2b6cb']},
-  {id:'aurora', title:'Aurora Arc', at:270, blend:62, colors:['#060d23','#102b45','#31556a']},
-  {id:'moon', title:'Lunar Reach', at:560, blend:120, colors:['#04091c','#0d1733','#202e51']},
-  {id:'mars', title:'Red Dust', at:780, blend:177, colors:['#170f23','#3a1e35','#773c48']},
-  {id:'jupiter', title:'Jupiter Storm', at:1080, blend:238, colors:['#100c1c','#2c2439','#514357']},
-  {id:'saturn', title:'Saturn Rings', at:1450, blend:289, colors:['#070b22','#211b3a','#554665']},
-  {id:'uranus', title:'Tilted Uranus', at:1900, blend:365, colors:['#061723','#153541','#345663']},
+  {id:'mountains', title:'Snowcap Ridge', at:90, blend:72, colors:['#233353','#5a7f99','#a7c1cb']},
+  {id:'glacier', title:'Glacier Valley', at:195, blend:88, colors:['#243657','#49718a','#8daebd']},
+  {id:'clouds', title:'Snowcloud Belt', at:325, blend:108, colors:['#212e53','#506784','#a2b6cb']},
+  {id:'aurora', title:'Aurora Arc', at:470, blend:114, colors:['#060d23','#102b45','#31556a']},
+  {id:'moon', title:'Lunar Reach', at:740, blend:162, colors:['#04091c','#0d1733','#202e51']},
+  {id:'mars', title:'Red Dust', at:940, blend:178, colors:['#170f23','#3a1e35','#773c48']},
+  {id:'jupiter', title:'Jupiter Storm', at:1220, blend:230, colors:['#100c1c','#2c2439','#514357']},
+  {id:'saturn', title:'Saturn Rings', at:1540, blend:274, colors:['#070b22','#211b3a','#554665']},
+  {id:'uranus', title:'Tilted Uranus', at:1900, blend:350, colors:['#061723','#153541','#345663']},
   {id:'neptune', title:'Neptune Winds', at:2450, blend:444, colors:['#090e2f','#11296a','#2c4b91']},
   {id:'deep', title:'Deep Space', at:3100, blend:530, colors:['#050719','#0b1026','#16223d']},
   {id:'galaxies', title:'Distant Galaxies', at:3850, blend:600, colors:['#09091c','#17112e','#30284a']},
@@ -43,9 +43,9 @@ export const reachedHomeStar = (height: number) => height >= HOME_STAR_METERS * 
 export const clamp01 = (x: number) => Math.max(0,Math.min(1,x));
 
 export function weatherAt(meters: number) {
-  const wind = clamp01(meters / 198);
-  const snow = (.13 + .87 * Math.pow(wind,.88)) * clamp01((253-meters)/16);
-  const clouds = clamp01((meters-124)/57)*clamp01((269-meters)/24);
+  const wind = clamp01(meters / 355);
+  const snow = (.13 + .87 * Math.pow(wind,.88)) * clamp01((450-meters)/31);
+  const clouds = clamp01((meters-232)/102)*clamp01((469-meters)/45);
   return {snow,clouds,wind};
 }
 
@@ -61,9 +61,10 @@ export function easeScenery(current: number, target: number, delta: number) {
 
 export function scenicOffsets(height: number, camera: number, stageMeters: number, viewport: number) {
   const displayMeters=height/10;
-  const rate=stageMeters<560?50:stageMeters<1460?115:210;
+  const lowAltitude = stageMeters < 470;
+  const rate=lowAltitude?108:stageMeters<1540?115:210;
   const depth=Math.tanh((displayMeters-stageMeters)/rate);
-  const drift=Math.tanh(camera/(10*(stageMeters+200)));
+  const drift=Math.tanh(camera/(10*(stageMeters+(lowAltitude?325:200))));
   return {far: viewport*(depth*.11+drift*.025), near: viewport*(depth*.25+drift*.055)};
 }
 
@@ -78,15 +79,32 @@ export function travelOffsets(progress: number, viewport: number) {
 
 // The shared Nordic panorama moves from its village at the bottom to
 // the cloud opening at the top. Titles do not swap the underlying terrain.
+const NORDIC_TRAVEL = [[0,0,.00016],[20,.005,.0007],[38,.029,.0025],[90,.20,.0031],[195,.61,.0042],[295,1,0]] as const;
+
 export function nordicTravel(meters: number) {
-  const marks=[[0,0],[40,.20],[100,.61],[147,1]];
   const m=Math.max(0,meters);
-  for(let i=1;i<marks.length;i++){
-    if(m<=marks[i][0]){
-      const [a,x]=marks[i-1];
-      const [b,y]=marks[i];
-      return x+(y-x)*(m-a)/(b-a);
+  for(let i=1;i<NORDIC_TRAVEL.length;i++){
+    if(m<=NORDIC_TRAVEL[i][0]){
+      const [a,x,dx]=NORDIC_TRAVEL[i-1];
+      const [b,y,dy]=NORDIC_TRAVEL[i];
+      const span=b-a,t=(m-a)/span;
+      // Hermite spline with matched tangents at the labels and a soft stop
+      // before the panorama exits. One jump cannot abruptly advance a crop.
+      const t2=t*t,t3=t2*t;
+      return (2*t3-3*t2+1)*x + (t3-2*t2+t)*span*dx
+        + (-2*t3+3*t2)*y + (t3-t2)*span*dy;
     }
   }
   return 1;
+}
+
+export function auroraMotion(milliseconds: number, still: boolean) {
+  const phase = still ? 0 : Math.max(0,milliseconds)*2*Math.PI/24_000;
+  return {
+    x:.065*Math.sin(phase), y:.028*Math.sin(phase),
+    spread:1.17+.045*Math.sin(phase),
+    glow:.59+.08*Math.sin(phase),
+    echoX:-.055*Math.sin(.68*phase), echoY:.038+.018*Math.sin(.68*phase),
+    echoGlow:still?0:.21+.045*Math.sin(.68*phase),
+  };
 }

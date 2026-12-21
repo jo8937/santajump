@@ -1,12 +1,12 @@
-import {clamp01,weatherAt} from '../endless/skyBands';
+import {auroraMotion,clamp01,weatherAt} from '../endless/skyBands';
 
 type Emitter = Phaser.GameObjects.Particles.ParticleEmitter;
 const KEY = 'santajump-atmo-';
 const ticks = (x:number) => ({min:-x,max:x});
 
 export function spaceVfxAt(m:number){
-  const aurora=clamp01((m-249)/44)*clamp01((532-m)/104);
-  const orbit=clamp01((m-485)/120)*clamp01((3200-m)/350);
+  const aurora=clamp01((m-425)/73)*clamp01((706-m)/118);
+  const orbit=clamp01((m-658)/118)*clamp01((3200-m)/350);
   const galactic=clamp01((m-3375)/650)*clamp01((5550-m)/155);
   return {aurora, orbit, galactic};
 }
@@ -18,6 +18,7 @@ export class AtmosphereVfx {
   private travel:Emitter;
   private staticSnow:Phaser.GameObjects.Graphics;
   private curtain?:Phaser.GameObjects.Image;
+  private curtainEcho?:Phaser.GameObjects.Image;
   private last=0;
   private carry={snow:0,wind:0,embers:0,travel:0};
   private primed=false;
@@ -83,6 +84,8 @@ export class AtmosphereVfx {
       }
       this.curtain=scene.add.image(width/2,0,glow).setOrigin(.5,0)
         .setDepth(-10).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
+      if(!still) this.curtainEcho=scene.add.image(width/2,0,glow).setOrigin(.5,0)
+        .setDepth(-11).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
     }
   }
   private rand(){
@@ -95,10 +98,13 @@ export class AtmosphereVfx {
     const elapsed=this.last?Math.min(42,Math.max(0,time-this.last)):16;
     this.last=time;
     if(this.curtain){
-      const wave=this.still?0:time*.00046;
-      this.curtain.setVisible(aurora>.005).setDisplaySize(this.width*(1.1+.016*Math.cos(wave)),this.height*1.04)
-        .setPosition(this.width/2+(this.still?0:Math.sin(wave)*7),-this.height*.02)
-        .setAlpha(aurora*(.35+.09*Math.sin(wave)));
+      const motion=auroraMotion(time,this.still);
+      this.curtain.setVisible(aurora>.005).setDisplaySize(this.width*motion.spread,this.height*1.06)
+        .setPosition(this.width*(.5+motion.x),this.height*(-.045+motion.y))
+        .setAlpha(aurora*motion.glow);
+      this.curtainEcho?.setVisible(aurora>.005).setDisplaySize(this.width*1.22,this.height*1.12)
+        .setPosition(this.width*(.5+motion.echoX),this.height*(-.057+motion.echoY))
+        .setAlpha(aurora*motion.echoGlow);
     }
     this.staticSnow.clear();
     if(this.still){
