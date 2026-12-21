@@ -55,7 +55,7 @@ export class BootScene extends Phaser.Scene {
       this.load.image('santa-dizzy', './assets/characters/santa-dizzy-grimace.webp');
       this.load.spritesheet('outer-walker','./assets/characters/outer-walker.webp',{frameWidth:96,frameHeight:96});
       this.load.svg('gift-box-red','./assets/endless/gift-box-red.svg');
-      this.load.svg('gift-box-gold','./assets/endless/gift-box-gold.svg');
+      this.load.svg('gift-box-green','./assets/endless/gift-box-green.svg');
       this.load.image('gift-spark', './assets/external/star.png');
       this.load.image('scenery-earth-photo', './assets/scenery/earth-atlas.jpg');
       this.load.image('scenery-space-photo', './assets/scenery/space-atlas.jpg');

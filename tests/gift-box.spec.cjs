@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('red and rare gold box sprites render, and +10 adds a life when it passes the threshold',async({page,isMobile},info)=>{
+test('larger red and rare green boxes sit on their platforms, and +10 adds a life when it passes the threshold',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -12,7 +12,9 @@ test('red and rare gold box sprites render, and +10 adds a life when it passes t
   await page.evaluate(()=>{
     const s=window.giftBoxGame.scene.getScene('EndlessScene'),r=s.run;
     r.gifts=8;
-    r.giftItems=[{id:701,x:133,y:34},{id:702,x:200,y:34,value:10}];
+    r.extend=()=>{};
+    r.platforms=[{id:0,x:85,y:0,width:230},{id:701,x:95,y:113,width:80},{id:702,x:258,y:52,width:88}];
+    r.giftItems=[{id:701,x:135,y:130,perched:true},{id:702,x:299,y:69,value:10,perched:true}];
     const tick=r.tick.bind(r);
     r.tick=held=>{
       if(window.boxPickup){r.giftPickups.length=0;return;}
@@ -27,11 +29,17 @@ test('red and rare gold box sprites render, and +10 adds a life when it passes t
   });
   const first=await page.evaluate(()=>{
     const s=window.giftBoxGame.scene.getScene('EndlessScene');
-    return {keys:s.giftPool.filter(o=>o.visible).map(o=>o.texture.key),hud:s.progressGift.texture.key};
+    return {keys:s.giftPool.filter(o=>o.visible).map(o=>o.texture.key),hud:s.progressGift.texture.key,
+      sizes:s.giftPool.filter(o=>o.visible).map(o=>o.displayWidth),
+      gaps:s.giftPool.filter(o=>o.visible).map((o,i)=>o.getBottomCenter().y-s.screenY([113,52][i]))};
   });
-  expect(first).toEqual({keys:['gift-box-red','gift-box-gold'],hud:'gift-box-red'});
+  expect(first).toEqual({keys:['gift-box-red','gift-box-green'],hud:'gift-box-red',sizes:[34,34],gaps:[0,0]});
   const canvas=page.locator('canvas');
-  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('red-and-gold-boxes.png'),scale:'css'});
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('perched-red-and-green-boxes.png'),scale:'css'});
+  await page.evaluate(()=>{
+    const s=window.giftBoxGame.scene.getScene('EndlessScene'),r=s.run;
+    r.giftItems=[r.giftItems[0],{id:0,x:220,y:17,value:10,perched:true}];s.paint();
+  });
   if(isMobile)await canvas.tap({position:{x:140,y:300}});else await page.keyboard.press('Space');
   await expect.poll(()=>page.evaluate(()=>window.boxPickup)).toEqual({gifts:18,life:4,credited:10});
   const after=await page.evaluate(()=>{
@@ -39,5 +47,5 @@ test('red and rare gold box sprites render, and +10 adds a life when it passes t
     return {hud:s.nextLifeText.text,bonus:s.children.list.find(o=>o.name==='gift-box-bonus')?.text};
   });
   expect(after).toEqual({hud:'18/20  →  +1',bonus:'+10'});
-  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('gold-box-plus-ten.png'),scale:'css'});
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('green-box-plus-ten.png'),scale:'css'});
 });
