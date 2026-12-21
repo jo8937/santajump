@@ -52,6 +52,13 @@ function photographedPlanet(scene:Phaser.Scene,ctx:CanvasRenderingContext2D,band
   opacity.addColorStop(1,'rgba(255,255,255,0)');
   ctx.fillStyle=opacity;ctx.fillRect(0,0,W,H);
   ctx.globalCompositeOperation='source-over';
+  // In the generated atlas pure black is the staging background, not a halo.
+  const cut=ctx.getImageData(0,0,W,H), rgba=cut.data;
+  for(let i=0;i<rgba.length;i+=4){
+    const light=Math.max(rgba[i],rgba[i+1],rgba[i+2]);
+    rgba[i+3]*=clamp01((light-2)/17);
+  }
+  ctx.putImageData(cut,0,0);
   return true;
 }
 
@@ -303,6 +310,16 @@ export class EndlessScenery {
           const tone=ctx.createLinearGradient(0,0,0,H);
           band.colors.forEach((color,n)=>tone.addColorStop([0,.54,1][n],color));
           ctx.fillStyle=tone;ctx.fillRect(0,0,W,H);
+          photograph(this.scene,ctx,band.id);
+          if(incoming){
+            const edge=ctx.createLinearGradient(0,0,0,H);
+            edge.addColorStop(0,'white');
+            edge.addColorStop(1/(1+SEAM),'white');
+            edge.addColorStop(1,'rgba(255,255,255,0)');
+            ctx.globalCompositeOperation='destination-in';
+            ctx.fillStyle=edge;ctx.fillRect(0,0,W,H);
+            ctx.globalCompositeOperation='source-over';
+          }
         } else if(j===1) { if(!photographedPlanet(this.scene,ctx,band.id)) far(ctx,band.id); }
         else near(ctx,band.id);
         texture.refresh();
