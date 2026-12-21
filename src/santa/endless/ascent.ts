@@ -15,7 +15,7 @@ export type MeteorNotice = { platformId:number; started:number; impact:number; f
 export type MeteorImpact = { frame:number; x:number; y:number };
 export const SPIKE_STUN_TICKS=12;
 export type SpikeStun={frame:number;platformId:number;x:number;y:number;ticksLeft:number;totalTicks:number;cause?:'walker'};
-export type WallEffect = { frame:number; x:number; y:number; side:WallSide };
+export type WallEffect = { frame:number; x:number; y:number; side:WallSide; recovery?:true };
 export type Rescue = {frame:number; platformId:number; x:number; y:number; remainingLives:number;cause?:'spike'|'walker'};
 export type RescueFlight = {phase:'rise'|'descent'; targetId:number; alternateId?:number; progress:number};
 
@@ -552,7 +552,7 @@ export function verifiedAirShelf(origin:Motion,base:Platform,row:Platform,requir
         motion=step(motion,held,visibleAt(all,camera,view));
         const bounced=!prior.landed&&!motion.landed&&prior.direction!==motion.direction;
         const kick=wall.update({frame,peak:motion.y,held,airborne:!motion.landed,
-          contact:bounced?(motion.direction===1?'left':'right'):undefined});
+      contact:bounced?(motion.direction===1?'left':'right'):undefined});
         if(kick.launch)break;
         if(air.update({peak:motion.y,held,airborne:!motion.landed,fromGround:prior.landed,wallLaunch:false,upwardVelocity:motion.vy})){
           if(frame!==tap)break;
@@ -604,7 +604,7 @@ export function verifiedWallShelf(origin:Motion,base:Platform,row:Platform,requi
         motion=step(motion,held,visibleAt(all,camera,view));
         const bounced=!prior.landed&&!motion.landed&&prior.direction!==motion.direction;
         const kick=wall.update({frame,peak:Math.max(origin.y,motion.y),held,airborne:!motion.landed,
-          contact:bounced?(motion.direction===1?'left':'right'):undefined});
+      contact:bounced?(motion.direction===1?'left':'right'):undefined});
         if(kick.launch){
           usedWall=true;
           motion={...motion,vy:wallBoostVelocity(motion.vy),cut:true};
@@ -1084,14 +1084,16 @@ export class Run {
     const wall=this.wallBoost.update({
       frame:this.frames,peak:Math.max(this.highest,this.player.y),held,
       airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
+      descending:lift.vy<0&&this.player.vy<0&&
+        screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view,
       contact:bounced?(this.player.direction===1?'left':'right'):undefined,
     });
     if(wall.armed){
-      this.wallContact={frame:this.frames,x:wall.armed==='left'?LOW_X:HIGH_X,y:this.player.y,side:wall.armed};
+      this.wallContact={frame:this.frames,x:wall.armed==='left'?LOW_X:HIGH_X,y:this.player.y,side:wall.armed,recovery:wall.recovery};
     }
     if(wall.launch){
       this.player={...this.player,vy:wallBoostVelocity(this.player.vy),cut:true};
-      this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch};
+      this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch,recovery:wall.recovery};
     }
     if(this.deepSpaceJump.update({
       peak:Math.max(this.highest,this.player.y),held,wallLaunch:Boolean(wall.launch),

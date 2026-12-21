@@ -601,7 +601,7 @@ export class EndlessScene extends Phaser.Scene {
     }
   }
 
-  private flashWall(event:{x:number;y:number;side:'left'|'right'}, leap:boolean) {
+  private flashWall(event:{x:number;y:number;side:'left'|'right';recovery?:true}, leap:boolean) {
     const direction=event.side==='left'?1:-1;
     const x=Math.max(9,Math.min(this.widthPx-9,event.x+direction*4));
     const y=this.screenY(event.y)-21;
@@ -609,8 +609,8 @@ export class EndlessScene extends Phaser.Scene {
     const count=this.reduceMotion?1:leap?4:2;
     for(let i=0;i<count;i++){
       const spark=this.add.image(x+direction*i*3,y+i*4,'gift-spark').setDepth(4)
-        .setTint(leap?0x9bedff:0xcceeff).setDisplaySize(leap?19-i*2:12,leap?19-i*2:12);
-      spark.name='wall-skill-spark';
+        .setTint(event.recovery?(leap?0xffd175:0xffe7ae):(leap?0x9bedff:0xcceeff)).setDisplaySize(leap?19-i*2:12,leap?19-i*2:12);
+      spark.name=event.recovery?'wall-recovery-spark':'wall-skill-spark';
       this.tweens.add({targets:spark,x:spark.x+(this.reduceMotion?0:direction*(9+i*4)),
         y:spark.y+(this.reduceMotion?0:leap?12:-7),alpha:0,duration:leap?255:160,
         onComplete:()=>spark.destroy()});
