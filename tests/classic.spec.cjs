@@ -278,7 +278,7 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
   await page.goto('/?mode=endless&seed=2019');
   await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
   await page.evaluate(()=>window.classicTestGame.scene.pause('EndlessScene'));
-  const stages=[[0,'Snowfields'],[40,'Snowcap Ridge'],[100,'Glacier Valley'],[175,'Snowcloud Belt'],
+  const stages=[[0,'Nordic Village'],[40,'Snowcap Ridge'],[100,'Glacier Valley'],[175,'Snowcloud Belt'],
     [270,'Starline'],[410,'Aurora Arc'],[560,'Lunar Reach'],[780,'Red Dust'],[1080,'Jupiter Storm'],
     [1450,'Saturn Rings'],[1900,'Tilted Uranus'],[2450,'Neptune Winds'],[3100,'Deep Space'],[3850,'Distant Galaxies'],[4700,'Andromeda']];
   for (const [m,title] of stages) {
@@ -295,7 +295,7 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
       scene.paint();
       return {
         title:scene.stageBanner.text,
-        sky:scene.scenery.layers.filter(l=>l.sky.visible).map(l=>l.sky.texture.key),
+        sky:[...scene.scenery.layers.filter(l=>l.sky.visible).map(l=>l.sky.texture.key),...(scene.scenery.ground?.visible?[scene.scenery.ground.texture.key]:[])],
         trail:scene.giftTrail.filter(s=>s.visible).length,
       };
     },{m});
@@ -356,5 +356,38 @@ test('modern engine still reaches and restarts the original Classic ending', asy
   }),{timeout:9000}).toBe(true);
   await page.locator('canvas').click({position:{x:115,y:230}});
   await expect.poll(()=>page.evaluate(()=>window.classicTestGame.scene.getScene('MainScene').sys.isActive())).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('photographic scenery scrolls up from above instead of changing the whole frame', async ({page,isMobile},info)=>{
+  await observeGame(page);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/?mode=endless&seed=2019');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const values=await page.evaluate(()=>{
+    const game=window.classicTestGame;
+    game.scene.pause('EndlessScene');
+    const scene=game.scene.getScene('EndlessScene');
+    const panorama=scene.scenery;
+    const snap=(m)=>{
+      scene.run.highest=m*10;
+      scene.run.heightCamera=Math.max(0,m*10-250);
+      scene.paint();
+      return {ground:panorama.ground?.y,terrain:panorama.ground?.texture.key,layers:panorama.layers.map(layer=>({sky:layer.sky.y,far:layer.far.y,near:layer.near.y,visible:layer.sky.visible}))};
+    };
+    const village=snap(0),ridge=snap(100),early=snap(210).layers,later=snap(237).layers;
+    return {village,ridge,early,later,photos:['scenery-earth-photo','scenery-space-photo','scenery-planet-photo','scenery-nordic-panorama'].every(k=>game.textures.exists(k))};
+  });
+  expect(values.photos).toBe(true);
+  expect(values.village.terrain).toEqual(values.ridge.terrain);
+  expect(values.ridge.ground).toBeGreaterThan(values.village.ground);
+  expect(values.early[1].visible).toBe(true);
+  expect(values.early[1].sky).toBeLessThan(0);
+
+  expect(values.later[1].sky).toBeGreaterThan(values.early[1].sky);
+  expect(values.early[1].far).toBeLessThan(0);
+  expect(values.later[1].near-values.early[1].near).toBeGreaterThan(values.later[1].far-values.early[1].far);
+  if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('photo-crossfade.png'),scale:'css'});
   expect(errors).toEqual([]);
 });

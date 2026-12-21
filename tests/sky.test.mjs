@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {giftTrailCount, SKY_BANDS, skyAt, stageAt, weatherAt, reachedHomeStar, descentHeight} from '../src/santa/endless/skyBands.ts';
+import {giftTrailCount, SKY_BANDS, skyAt, stageAt, weatherAt, reachedHomeStar, descentHeight, scenicOffsets, easeScenery, travelOffsets, nordicTravel} from '../src/santa/endless/skyBands.ts';
 
 test('altitude advances through the landscape, stars, aurora, moon and Andromeda',()=>{
   for(const b of SKY_BANDS) assert.equal(stageAt(b.at).id,b.id);
@@ -39,4 +39,34 @@ test('the secret clear starts exactly at 5500m and descends to the snow',()=>{
   assert.equal(descentHeight(0),55000);
   assert.equal(descentHeight(1),0);
   assert.ok(descentHeight(.5)<descentHeight(.25));
+});
+
+test('presentation camera lags the physics smoothly at any frame rate',()=>{
+  assert.ok(easeScenery(0,100,16)>0&&easeScenery(0,100,16)<20);
+  assert.ok(Math.abs(easeScenery(easeScenery(0,100,16),100,16)-easeScenery(0,100,32))<1e-9);
+  assert.equal(easeScenery(14,88,0),14);
+});
+
+test('a distant mountain moves less than foreground fog and both cross a boundary smoothly',()=>{
+  const prior=scenicOffsets(1749,1360,175,800);
+  const next=scenicOffsets(1751,1362,175,800);
+  assert.ok(next.far>prior.far);
+  assert.ok(next.near-prior.near>next.far-prior.far);
+  assert.ok(next.near-prior.near<2);
+});
+
+test('vertical handoff scrolls fully out without a seam jump at either end',()=>{
+  assert.deepEqual(travelOffsets(0,800),{sky:0,far:0,near:0});
+  const mid=travelOffsets(.3,800);
+  assert.ok(mid.near>mid.far&&mid.far>mid.sky);
+  const end=travelOffsets(1,800);
+  for(const value of Object.values(end)) assert.ok(Math.abs(value-800)<1e-7);
+});
+
+test('the Earth panorama scrolls continuously through village, glacier and clouds',()=>{
+  assert.equal(nordicTravel(0),0);
+  assert.ok(nordicTravel(100)>nordicTravel(40));
+  assert.ok(nordicTravel(175)>nordicTravel(100));
+  assert.equal(nordicTravel(235),1);
+  assert.ok(Math.abs(nordicTravel(100.001)-nordicTravel(99.999))<.001);
 });

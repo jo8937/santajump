@@ -51,6 +51,10 @@ export class BootScene extends Phaser.Scene {
     if (new URLSearchParams(location.search).get('mode') === 'endless') {
       this.load.audio('gift-chime', ['./assets/gift-chime.wav']);
       this.load.image('gift-spark', './assets/external/star.png');
+      this.load.image('scenery-earth-photo', './assets/scenery/earth-atlas.jpg');
+      this.load.image('scenery-space-photo', './assets/scenery/space-atlas.jpg');
+      this.load.image('scenery-planet-photo', './assets/scenery/planet-atlas.jpg');
+      this.load.image('scenery-nordic-panorama', './assets/scenery/nordic-ascent.jpg');
     }
 
     // setTimeout(function(f){
