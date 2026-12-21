@@ -1182,7 +1182,12 @@ export class Run {
 
   private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
     this.boostCameraLead=false;
-    if(!this.stock) return false;
+    // Hats include the current life. The final hat is consumed by the
+    // fatal hit or fall, without scheduling a star flight.
+    if(this.stock<=1){
+      this.stock=0;
+      return false;
+    }
     const unspent=(p:Platform)=>(p.melt??0)<MELT_LIMIT&&p.meltBreakAt===undefined;
     const hasNext=(p:Platform)=>(p.melt??0)===0&&unspent(p)&&!p.meltFragile&&this.platforms.some(next=>
       next.id===p.id+1&&unspent(next)&&this.anchors.get(next.id)?.platform===next);
