@@ -115,9 +115,15 @@ test('Endless opens from the menu, jumps, ends and retries the same seed', async
     else await page.keyboard.up('Space');
   }
   await expect(page.getByRole('heading',{name:'Run over'})).toBeVisible({timeout:10000});
+  const record = await page.evaluate(() => JSON.parse(localStorage.getItem('santajump.endless.record.v1')));
+  expect(record.height).toBeGreaterThan(45);
+  expect(record.gifts).toBeGreaterThanOrEqual(0);
+  await expect(page.locator('#run-record')).toContainText('New best');
+
   await page.getByRole('link',{name:'Retry same map'}).click();
   await expect.poll(async () => (await state())?.seed).toBe(seed);
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('santajump.endless.record.v1')))).toEqual(record);
   await page.getByRole('link',{name:'Mode select'}).click();
   await expect(page.getByRole('heading',{name:'SantaJump'})).toBeVisible();
   expect(errors).toEqual([]);
