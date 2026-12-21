@@ -21,6 +21,20 @@
       </section>
       <div id="game"></div>
       <button id="endless-audio" type="button" hidden>Sound: On</button>
+      <div id="unlocked-skills" role="group" aria-label="Unlocked skills" hidden>
+        <span class="skill-chip skill-hold" role="img" aria-label="Long hold jump" data-skill="hold" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V6M8 10l4-4 4 4M6 20h2m8 0h2"/></svg>
+        </span>
+        <span class="skill-chip skill-wall" role="img" aria-label="Wall jump" data-skill="wall" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14m4-3 3-6h7m-4-4 4 4-4 4"/></svg>
+        </span>
+        <span class="skill-chip skill-air" role="img" aria-label="Double jump" data-skill="air" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 6-6 6 6M6 19l6-6 6 6"/></svg>
+        </span>
+        <span class="skill-chip skill-recovery" role="img" aria-label="Falling wall jump" data-skill="recovery" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14m4-3 3-6h7m-4-4 4 4-4 4m-3 5h5m-2.5-2.5v5"/></svg>
+        </span>
+      </div>
       <button id="santa-speed" type="button" aria-label="Double Santa speed" aria-pressed="false" hidden>1×</button>
       <a class="mode-back" id="mode-back" href="?" hidden>Mode select</a>
       <button class="pause-open" id="pause-open" type="button" aria-controls="pause-dialog"

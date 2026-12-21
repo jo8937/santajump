@@ -6,7 +6,7 @@ import {blinkState, spikeBounds, Gift, Run, screenY, STEP_MS} from '../endless/a
 import {BoostPresentation} from './boostPresentation';
 import {SkillJumpPresentation} from './skillJumpPresentation';
 import {AIR_JUMP_METERS} from '../endless/airJump';
-import {WALL_BOOST_METERS} from '../endless/wallBoost';
+import {WALL_BOOST_METERS,WALL_RECOVERY_METERS} from '../endless/wallBoost';
 import {LONG_JUMP_METERS} from '../endless/longJump';
 import {GIFT_FEVER_FRAMES} from '../endless/giftFever';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
@@ -45,6 +45,8 @@ export class EndlessScene extends Phaser.Scene {
   private audioMode: AudioMode;
   private audioButton: HTMLButtonElement;
   private speedButton: HTMLButtonElement;
+  private skillHud: HTMLElement;
+  private skills: {icon:HTMLElement;altitude:number}[];
   private pauseMenu: EndlessPauseMenu;
   private audioUnlocked = false;
   private reduceMotion = false;
@@ -130,6 +132,11 @@ export class EndlessScene extends Phaser.Scene {
     this.audioButton.hidden = false;
     this.speedButton=document.getElementById('santa-speed') as HTMLButtonElement;
     this.speedButton.hidden=false;
+    this.skillHud=document.getElementById('unlocked-skills')!;
+    this.skills=([['hold',LONG_JUMP_METERS],['wall',WALL_BOOST_METERS],['air',AIR_JUMP_METERS],
+      ['recovery',WALL_RECOVERY_METERS]] as const).map(([key,meters])=>({
+        icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10
+      }));
     this.paintSantaSpeed();
     this.pauseMenu = new EndlessPauseMenu({
       canPause: () => !this.run.over && this.resultAt === undefined && this.endingAt === undefined,
@@ -211,6 +218,7 @@ export class EndlessScene extends Phaser.Scene {
       this.speedButton.removeEventListener('keyup',isolateSpeedSpace);
       this.speedButton.removeEventListener('click',changeSpeed);
       this.speedButton.hidden=true;
+      this.skillHud.hidden=true;
       this.input.off('pointerdown', startInput);
       this.input.keyboard.off('keydown-SPACE', keyboardStart);
       this.soundBgm.destroy();
@@ -591,6 +599,14 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private paintScore() {
+    const available=!this.run.over&&this.resultAt===undefined&&this.endingAt===undefined;
+    let show=false;
+    for(const {icon,altitude} of this.skills){
+      const unlocked=available&&this.run.highest>=altitude;
+      if(icon.hidden===unlocked)icon.hidden=!unlocked;
+      show ||= unlocked;
+    }
+    if(this.skillHud.hidden===show)this.skillHud.hidden=!show;
     this.label.setText(Math.floor(this.run.highest / 10) + ' m');
     this.stats.setText(this.run.isPractice ? 'Practice  ·  Gifts ' + this.run.gifts
       : 'Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
@@ -766,6 +782,7 @@ export class EndlessScene extends Phaser.Scene {
       {height:Math.floor(this.run.highest),gifts:this.run.gifts},this.best).best;
     this.audioButton.hidden=true;
     this.speedButton.hidden=true;
+    this.skillHud.hidden=true;
     this.pauseMenu.setAvailable(false);
     this.portrait.setVisible(false);
     this.paintLife(true,false);
