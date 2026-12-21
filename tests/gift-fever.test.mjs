@@ -113,7 +113,7 @@ test('the live seeded route collects fever parcels through the shared pickup pat
       for(let f=0;f<115&&run.floor<id;f++){
         const before=run.gifts;
         run.tick(f<hint.releaseAfter);
-        assert.equal(run.gifts-before,run.giftPickups.length);
+        assert.equal(run.gifts-before,run.giftPickups.reduce((sum,g)=>sum+g.credited,0));
         for(const g of run.giftPickups){
           if(g.id>GIFT_FEVER_ID_BASE)continue;
           assert.ok(!seen.has(g.id));

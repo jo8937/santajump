@@ -7,6 +7,7 @@ import {FallingGift} from './fallingGift.ts';
 import {DEEP_SPACE_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.ts';
 import {WALL_BOOST_METERS, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
 import {LongJump,LONG_JUMP_HOLD_FRAMES,LONG_JUMP_METERS,LONG_JUMP_SPEED} from './longJump.ts';
+import {platformGiftValue} from './giftBox.ts';
 import {GiftFever,MAX_RUN_GIFTS,MAX_LIFE_GIFT_TARGET,touchesGift} from './giftFever.ts';
 import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS} from './outerWalker.ts';
 
@@ -83,7 +84,8 @@ export function blinkState(p:Platform,frame:number) {
   if(frameInCycle<207) return {solid:false,phase:'ghost',alpha:.28} as const;
   return {solid:false,phase:'forming',alpha:.28+.29*EASE((frameInCycle-207)/39)} as const;
 }
-export type Gift = { id: number; x: number; y: number };
+export type Gift = { id:number; x:number; y:number; value?:1|10 };
+export type GiftPickup = Gift & {credited:number};
 export type Hint = { releaseAfter: number; landed: Motion; platform: Platform; flightFrames:number };
 type Anchor = {platform:Platform; pose:Motion; flightFrames?:number;releaseAfter?:number};
 type Point = Pick<Motion,'x'|'y'>;
@@ -654,7 +656,7 @@ export class Run {
   public get skillPeak(){return Math.max(this.highest,this.practice||this.carriedHeight>0?HOME_STAR_METERS*10:0);}
   public gifts = 0;
   public giftItems: Gift[] = [];
-  public giftPickups: Gift[] = [];
+  public giftPickups: GiftPickup[] = [];
   public heightCamera = 0;
   public over = false;
   public floor = 0;
@@ -1167,16 +1169,22 @@ export class Run {
     }
   }
 
-  private addGift(g:Gift) {if(!this.giftCapReached)this.giftItems.push(g);}
+  private addGift(g:Gift) {
+    if(this.giftCapReached)return;
+    const value=platformGiftValue(this.seed,g.id);
+    this.giftItems.push(value===10?{...g,value}:g);
+  }
 
   private pickUpGift(g:Gift) {
     if(this.giftCapReached||this.giftPickups.some(p=>p.id===g.id))return;
-    this.gifts++;
-    if(this.gifts===this.nextLifeAt){
+    const credited=Math.min(g.value??1,MAX_RUN_GIFTS-this.gifts);
+    this.gifts+=credited;
+    // A ten-box can skip past a milestone rather than hitting it exactly.
+    while(this.lifeThreshold<=MAX_LIFE_GIFT_TARGET&&this.gifts>=this.lifeThreshold){
       this.stock++;
       this.lifeThreshold*=2;
     }
-    this.giftPickups.push(g);
+    this.giftPickups.push({...g,credited});
   }
 
   private walkerPath(top:number,bottom:number){
