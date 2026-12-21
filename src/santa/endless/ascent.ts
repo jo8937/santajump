@@ -88,6 +88,7 @@ type Point = Pick<Motion,'x'|'y'>;
 type Flight = {
   start:Point; crest:Point; target:Anchor; alternate?:Anchor; tick:number;
   descentFrom:Point; descentAt:number; wasHeld:boolean;
+  homeCamera:number; chaseRoom:number; cameraPan?:{from:number;to:number};
 };
 const RESCUE_RISE = 44;
 const RESCUE_DESCENT = 40;
@@ -1035,63 +1036,39 @@ export class Run {
     this.boostCameraLead=false;
     if(!this.stock) return false;
     const unspent=(p:Platform)=>(p.melt??0)<MELT_LIMIT&&p.meltBreakAt===undefined;
-    const hasNext=(p:Platform)=>unspent(p)&&!p.meltFragile&&this.platforms.some(next=>
+    const hasNext=(p:Platform)=>(p.melt??0)===0&&unspent(p)&&!p.meltFragile&&this.platforms.some(next=>
       next.id===p.id+1&&unspent(next)&&this.anchors.get(next.id)?.platform===next);
-    const playable=()=>this.platforms.flatMap(p=>{
+    const safe=this.platforms.flatMap(p=>{
       const a=this.anchors.get(p.id);
       return a?.platform===p&&hasNext(p)?[a]:[];
     });
     const viewY=(a:Anchor)=>screenY(a.platform.y,this.heightCamera,this.view);
     const notYetReached=(a:Anchor)=>Number(a.platform.y>this.highest);
+    const fitness=(a:Anchor)=>Math.abs(viewY(a)-this.view*.56)+Math.abs(a.pose.x-this.player.x)*.24;
+    const local=safe.filter(a=>viewY(a)>=0&&viewY(a)<this.view).sort((a,b)=>
+      notYetReached(a)-notYetReached(b)||(impact?b.platform.y-a.platform.y:fitness(a)-fitness(b))
+      ||b.platform.y-a.platform.y);
     let cameraPan:Flight['cameraPan'];
-    let anchor:Anchor|undefined;
+    let [anchor]=local;
     let alternate:Anchor|undefined;
-    if(!impact){
-      // A miss should keep the camera that was just on screen. Prefer a
-      // reached platform in the middle of that view, near Santa's lane.
-      const safe=playable();
-      const local=safe.filter(a=>viewY(a)>=0&&viewY(a)<this.view);
-      const fitness=(a:Anchor)=>Math.abs(viewY(a)-this.view*.56)+Math.abs(a.pose.x-this.player.x)*.24;
-      local.sort((a,b)=>notYetReached(a)-notYetReached(b)||fitness(a)-fitness(b)||b.platform.y-a.platform.y);
-      [anchor]=local;
-      if(anchor){
-        alternate=local.find(a=>a!==anchor&&viewY(a)>=this.view*.12&&viewY(a)<this.view*.93);
-      }else{
-        // No safe anchor in this viewport: rise to the nearest intact one
-        // above it, not an expiring shelf or the old high-water position.
-        anchor=safe.filter(a=>viewY(a)<0).sort((a,b)=>a.platform.y-b.platform.y)[0];
-        if(!anchor)return false;
-        const to=anchor.platform.y-this.view*(CAMERA_START-.28);
-        cameraPan={from:this.heightCamera,to};
-        const canLand=(a:Anchor)=>screenY(a.platform.y,to,this.view);
-        alternate=safe.filter(a=>a!==anchor&&canLand(a)>=this.view*.12&&canLand(a)<this.view*.93)
-          .sort((a,b)=>Math.abs(canLand(a)-this.view*.54)-Math.abs(canLand(b)-this.view*.54))[0];
-      }
+    if(anchor){
+      alternate=local.find(a=>a!==anchor&&viewY(a)>=this.view*.12&&viewY(a)<this.view*.93);
     }else{
-      // Contact damage still starts the boost at the actual point of impact.
-      anchor=playable().filter(a=>!notYetReached(a)).sort((a,b)=>b.platform.y-a.platform.y)[0];
-      if(!anchor&&this.lastRetiredAnchor&&hasNext(this.lastRetiredAnchor.platform)){
-        anchor=this.lastRetiredAnchor;
-        this.platforms.unshift(anchor.platform);
-        this.anchors.set(anchor.platform.id,anchor);
-      }
-      if(!anchor)return false;
-      const y=viewY(anchor);
-      if(y<this.view*.14||y>this.view*.77)this.heightCamera=Math.max(0,anchor.platform.y-this.view*.11);
-      alternate=playable().filter(a=>a!==anchor&&viewY(a)>this.view*.19&&viewY(a)<this.view*.85).sort((a,b)=>
-        notYetReached(a)-notYetReached(b)||Math.abs(a.platform.y-anchor!.platform.y)-Math.abs(b.platform.y-anchor!.platform.y))[0];
+      // All visible pads are melting or otherwise unstable. Chase the nearest
+      // sound main-route landing above the screen, including after a hit.
+      const above=safe.filter(a=>viewY(a)<0).sort((a,b)=>a.platform.y-b.platform.y)[0];
+      if(!above)return false;
+      anchor=above;
+      const to=anchor.platform.y-this.view*(CAMERA_START-.28);
+      cameraPan={from:this.heightCamera,to};
+      const canLand=(a:Anchor)=>screenY(a.platform.y,to,this.view);
+      alternate=safe.filter(a=>a!==anchor&&canLand(a)>=this.view*.12&&canLand(a)<this.view*.93)
+        .sort((a,b)=>Math.abs(canLand(a)-this.view*.54)-Math.abs(canLand(b)-this.view*.54))[0];
     }
     const start=impact??{x:this.player.x,y:this.heightCamera+this.view*(CAMERA_START-.97)};
     const ordinaryCrest=(cameraPan?.to??this.heightCamera)+this.view*(CAMERA_START-.09);
-    const crestY=impact?Math.max(start.y+this.view*.23,ordinaryCrest):
-      Math.max(ordinaryCrest,anchor.pose.y+5,(alternate?.pose.y??-Infinity)+5);
-    if(impact){
-      // For a strike near the top, follow the rising arc enough to stay in
-      // frame, but never scroll the verified required landing out of play.
-      this.heightCamera=Math.max(this.heightCamera,Math.min(
-        crestY-this.view*(CAMERA_START-.08),anchor.pose.y+this.view*.17,
-      ));
-    }
+    const crestY=Math.max(ordinaryCrest,impact?start.y+this.view*.18:-Infinity,
+      anchor.pose.y+5,(alternate?.pose.y??-Infinity)+5);
     const crest={x:(start.x+anchor.pose.x)/2,y:crestY};
     this.player={...this.player,...start,vy:0,ticks:0,cut:true,landed:false};
     const homeCamera=cameraPan?.to??this.heightCamera;
@@ -1099,7 +1076,7 @@ export class Run {
       alternate?screenY(alternate.pose.y,homeCamera,this.view):0);
     const chaseRoom=Math.max(0,Math.min(this.view*.16,this.view*.95-lastTargetY));
     this.flight={start,crest,target:anchor,alternate,tick:0,
-      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,steadyCamera:!impact,homeCamera,chaseRoom,cameraPan};
+      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,homeCamera,chaseRoom,cameraPan};
     this.stock--;
     this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.extraLives};
     if(impact)this.rescue.cause=cause;
@@ -1157,7 +1134,7 @@ export class Run {
       if(f.cameraPan)this.pruneBelowView();
       this.player={...f.target.pose};
       this.armFragileFooting(f.target.platform);
-      this.settleRescueCamera=f.steadyCamera;
+      this.settleRescueCamera=true;
       this.floor=Math.max(this.floor,f.target.platform.id);
       this.flight=undefined;
       this.rescueLanding={frame:this.frames,platformId:f.target.platform.id};

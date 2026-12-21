@@ -173,7 +173,10 @@ export class EndlessScene extends Phaser.Scene {
       this.unlockAudio();
     };
     const keyboardStart = () => { if (!this.hudHasFocus()) startInput(); };
-    const changeSound = () => {
+    const changeSound = (event: MouseEvent) => {
+      // A pointer click should return Space to the game. Keyboard users
+      // activating the control deliberately keep their normal tab focus.
+      if (event.detail > 0) this.audioButton.blur();
       this.audioMode = nextAudioMode(this.audioMode);
       saveAudioMode(() => window.localStorage, this.audioMode);
       this.updateSoundButton();

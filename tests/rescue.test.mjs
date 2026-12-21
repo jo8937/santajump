@@ -236,17 +236,17 @@ test('if the viewport contains only melting footing, rescue eases to the nearest
   const view=640,run=new Run(77,view);
   run.heightCamera=1000;run.highest=1590;
   run.extend=()=>{};
-  const fragile={id:7,x:110,y:1180,width:100,melt:2,meltFragile:true};
+  const softened={id:7,x:110,y:1180,width:100,melt:1};
   const vanished={id:8,x:112,y:1370,width:100,melt:3};
   const above={id:9,x:145,y:1550,width:105};
   const next={id:10,x:195,y:1660,width:105};
   const beyond={id:11,x:210,y:1770,width:105};
-  run.platforms=[fragile,vanished,above,next,beyond];run.specials=[];run.anchors.clear();
+  run.platforms=[softened,vanished,above,next,beyond];run.specials=[];run.anchors.clear();
   for(const p of run.platforms)run.anchors.set(p.id,{platform:p,pose:{...startingMotion(),x:p.x+45,y:p.y}});
   const original=run.heightCamera,event=fall(run);
   assert.equal(event?.platformId,above.id);
   assert.equal(run.heightCamera,original,'no instant reframe on the rescue frame');
-  assert.equal(fragile.meltBreakAt,undefined);
+  assert.equal(softened.meltBreakAt,undefined);
   let prior=original,highestCamera=original;
   for(let i=0;run.rescueFlight&&i<120;i++){
     run.tick(false);
@@ -264,7 +264,7 @@ test('if the viewport contains only melting footing, rescue eases to the nearest
   assert.equal(run.extraLives,0);
   assert.equal(run.highest,1590);
   assert.ok(!run.platforms.includes(vanished));
-  assert.equal(fragile.meltBreakAt,undefined);
+  assert.equal(softened.meltBreakAt,undefined);
 });
 
 test('the temporary chase does not count as a platform leaving the world',()=>{
@@ -302,3 +302,33 @@ test('practice starts at 99, spends stock, and does not silently revive from zer
   assert.equal(r.over,true);
   assert.equal(r.extraLives,0);
 });
+
+for(const cause of ['fall','spike','walker']){
+  test(`${cause} rescue skips melted primary and alternate landings even when they are closer`,()=>{
+    const r=new Run(77,640);
+    r.heightCamera=1000;r.highest=1500;r.extend=()=>{};
+    const melted={id:7,x:95,y:1150,width:100,melt:1};
+    const solid={id:8,x:160,y:1270,width:100};
+    const anotherMelt={id:9,x:205,y:1400,width:100,melt:1};
+    const above={id:10,x:190,y:1510,width:100};
+    const next={id:11,x:140,y:1640,width:100};
+    r.platforms=[melted,solid,anotherMelt,above,next];r.specials=[];r.anchors.clear();
+    for(const p of r.platforms)r.anchors.set(p.id,{platform:p,pose:{...startingMotion(),x:p.x+45,y:p.y}});
+    const impact={x:142,y:1138};
+    if(cause==='fall')fall(r);
+    else{
+      r.spikeStun={...impact,platformId:-1,frame:r.frames,ticksLeft:1,totalTicks:1,cause};
+      r.tick(false);
+      assert.deepEqual({x:r.rescue.x,y:r.rescue.y},impact);
+    }
+    assert.equal(r.rescue?.platformId,solid.id);
+    assert.equal(r.rescueFlight?.alternateId,undefined);
+    finishFlight(r);
+    assert.equal(r.heightCamera,1000);
+    assert.equal(r.player.y,solid.y);
+    r.tick(true);
+    assert.ok(r.player.vy>0);
+    assert.equal(melted.melt,1);
+    assert.equal(anotherMelt.melt,1);
+  });
+}
