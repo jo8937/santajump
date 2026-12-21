@@ -1,0 +1,50 @@
+const {test,expect}=require('@playwright/test');
+
+test('Uranus walker shows the real animated sprite, then its body triggers Classic-style damage',async({page,isMobile},info)=>{
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.walkerGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const animation=await page.evaluate(()=>{
+    const g=window.walkerGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');
+    r.highest=36080;r.heightCamera=35800;
+    r.player={...r.player,x:106,y:36058};
+    r.platforms=[{id:6001,x:61,y:36058,width:102}];
+    r.specials=[{id:-6002,x:230,y:36100,width:100,kind:'walker-ledge'}];
+    const data={x:260,y:36100,direction:1,platformId:-6002,phaseFrame:0,frame:0};
+    r.outerWalker.state={...data,phase:'arrival'};s.paint();
+    const cueIsNotBody=!s.outerWalkerBody.visible;
+    r.outerWalker.state={...data,phase:'walking',phaseFrame:8,frame:35};s.paint();
+    return {cueIsNotBody,key:s.outerWalkerBody.texture.key,frame:Number(s.outerWalkerBody.frame.name),
+      visible:s.outerWalkerBody.visible};
+  });
+  expect(animation).toEqual({cueIsNotBody:true,key:'outer-walker',frame:1,visible:true});
+  if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('outer-walker-uranus.png'),scale:'css'});
+  const hit=await page.evaluate(()=>{
+    const s=window.walkerGame.scene.getScene('EndlessScene');
+    // Start a new ordinary run state so the impact has real canonical anchors.
+    const r=s.run=new s.run.constructor(s.seed,s.heightPx);
+    r.specials=[{id:-6300,x:120,y:95,width:140,kind:'walker-ledge'}];
+    r.player={x:199,y:95,vy:0,direction:1,ticks:0,cut:false,landed:true};
+    r.outerWalker.state={phase:'falling',x:200,y:98,direction:1,platformId:-6300,phaseFrame:4,frame:56};
+    s.paint();const fallFrame=Number(s.outerWalkerBody.frame.name);
+    s.started=true;s.accumulator=0;s.update(s.time.now,17);
+    const at=r.spikeStun;
+    const deathFrame=Number(s.santa.frame.name);
+    for(let i=0;i<14&&r.spikeStun;i++){s.accumulator=0;s.update(s.time.now,17);}
+    return {fallFrame,deathFrame,stun:at,rescue:r.rescue,stock:r.extraLives};
+  });
+  expect(hit.fallFrame).toBe(3);
+  expect(hit.deathFrame).toBe(4);
+  expect(hit.stun.cause).toBe('walker');
+  expect(hit.rescue).toMatchObject({cause:'walker',x:hit.stun.x,y:hit.stun.y,remainingLives:0});
+  expect(hit.stock).toBe(0);
+  expect(errors).toEqual([]);
+});

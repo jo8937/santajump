@@ -4,6 +4,7 @@ import {DEEP_SPACE_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.
 import {WALL_BOOST_METERS, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
 import {LongJump,LONG_JUMP_HOLD_FRAMES,LONG_JUMP_METERS,LONG_JUMP_SPEED} from './longJump.ts';
 import {GiftFever,MAX_RUN_GIFTS,MAX_LIFE_GIFT_TARGET,touchesGift} from './giftFever.ts';
+import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS} from './outerWalker.ts';
 
 export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
@@ -13,9 +14,9 @@ export const METEOR_WARNING_FRAMES = 68;
 export type MeteorNotice = { platformId:number; started:number; impact:number; fromLeft:boolean };
 export type MeteorImpact = { frame:number; x:number; y:number };
 export const SPIKE_STUN_TICKS=12;
-export type SpikeStun={frame:number;platformId:number;x:number;y:number;ticksLeft:number;totalTicks:number};
+export type SpikeStun={frame:number;platformId:number;x:number;y:number;ticksLeft:number;totalTicks:number;cause?:'walker'};
 export type WallEffect = { frame:number; x:number; y:number; side:WallSide };
-export type Rescue = {frame:number; platformId:number; x:number; y:number; remainingLives:number;cause?:'spike'};
+export type Rescue = {frame:number; platformId:number; x:number; y:number; remainingLives:number;cause?:'spike'|'walker'};
 export type RescueFlight = {phase:'rise'|'descent'; targetId:number; alternateId?:number; progress:number};
 
 const RADIUS = 15;
@@ -38,7 +39,7 @@ export type Motion = {
   ticks: number; cut: boolean; landed: boolean;
 };
 export type Gimmick = 'moving' | 'crumble' | 'ice' | 'boost' | 'spike' | 'blink' |
-  'moving-ice' | 'crumble-boost' | 'moving-blink' | 'air-shelf' | 'wall-shelf' | 'long-shelf';
+  'moving-ice' | 'crumble-boost' | 'moving-blink' | 'air-shelf' | 'wall-shelf' | 'long-shelf' | 'walker-ledge';
 export type Platform = {
   id: number; x: number; y: number; width: number;
   kind?: Gimmick; originX?: number; travel?: number; breakAt?: number;
@@ -74,7 +75,7 @@ export function blinkState(p:Platform,frame:number) {
 }
 export type Gift = { id: number; x: number; y: number };
 export type Hint = { releaseAfter: number; landed: Motion; platform: Platform; flightFrames:number };
-type Anchor = {platform:Platform; pose:Motion; flightFrames?:number};
+type Anchor = {platform:Platform; pose:Motion; flightFrames?:number;releaseAfter?:number};
 type Point = Pick<Motion,'x'|'y'>;
 type Flight = {
   start:Point; crest:Point; target:Anchor; alternate?:Anchor; tick:number;
@@ -650,6 +651,7 @@ export class Run {
   private wallBoost=new WallBoost();
   public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
   public spikeStun: SpikeStun|undefined;
+  public walkerHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public spikeHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public rescue: Rescue | undefined;
   private stock = 1;
@@ -689,6 +691,7 @@ export class Run {
   private giftRandom: () => number;
   public readonly fallingGift: FallingGift;
   public readonly giftFever:GiftFever;
+  public readonly outerWalker:OuterWalker;
   private view: number;
 
   constructor(seed: number, viewport = 600, infiniteRescues=false) {
@@ -697,6 +700,7 @@ export class Run {
     this.giftRandom = seedRandom(seed ^ 0x2c9277b5);
     this.fallingGift = new FallingGift(seedRandom(seed ^ 0x8cc72949));
     this.giftFever=new GiftFever(seedRandom(seed ^ 0x3b85f1ca));
+    this.outerWalker=new OuterWalker(seedRandom(seed ^ 0x5225c17b));
     this.meteorRandom = seedRandom(seed ^ 0xa96f4261);
     this.view = viewport;
     this.extend();
@@ -766,7 +770,7 @@ export class Run {
         this.pendingWallRows.push(next.platform);
       if(next.platform.y>=AIR_JUMP_METERS*10+AIR_SHELF_MIN_RISE&&next.platform.id%8===5)
         this.pendingAirRows.push(next.platform);
-      this.anchors.set(next.platform.id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames});
+      this.anchors.set(next.platform.id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames,releaseAfter:next.releaseAfter});
       if (next.platform.id > 1 && this.giftRandom() < .50) {
         const {id, x, y, width} = next.platform;
         this.addGift({id, x: x + width * (.2 + this.giftRandom() * .6), y: y + 34});
@@ -865,7 +869,7 @@ export class Run {
     this.nextMeteorFrame=this.frames+METEOR_WARNING_FRAMES+110+Math.floor(this.meteorRandom()*91);
   }
 
-  private recover(held:boolean,impact?:Point):boolean {
+  private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
     if(!this.infiniteRescues&&!this.stock) return false;
     const hasNext=(p:Platform)=>this.platforms.some(next=>next.id===p.id+1&&this.anchors.get(next.id)?.platform===next);
     let anchor:Anchor | undefined;
@@ -913,7 +917,7 @@ export class Run {
       descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held};
     if(!this.infiniteRescues)this.stock--;
     this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.extraLives};
-    if(impact)this.rescue.cause='spike';
+    if(impact)this.rescue.cause=cause;
     this.sustainedJump.reset();
     this.wallBoost.reset(held);
     this.deepSpaceJump.reset(held);
@@ -967,10 +971,63 @@ export class Run {
     this.giftPickups.push(g);
   }
 
+  private walkerPath(top:number,bottom:number){
+    const active=this.platforms.map(p=>this.anchors.get(p.id)).filter((p):p is Anchor=>Boolean(p));
+    if(this.lastRetiredAnchor&&!active.includes(this.lastRetiredAnchor))active.unshift(this.lastRetiredAnchor);
+    const path:Point[]=[];
+    for(let i=1;i<active.length;i++){
+      const from=active[i-1],to=active[i];
+      if(to.platform.id!==from.platform.id+1||from.pose.y>top+55||to.pose.y<bottom-115||to.releaseAfter===undefined)continue;
+      let pose=from.pose;
+      path.push(pose);
+      for(let f=0;f<(to.flightFrames??100);f++){
+        pose=step(pose,f<to.releaseAfter,this.platforms);
+        path.push(pose);
+      }
+    }
+    return path;
+  }
+
+  private walkerLedges(top:number,bottom:number) {
+    const w=68,proposals:Platform[]=[];
+    for(const row of this.platforms){
+      const y=top-row.y;
+      if(y<(top-bottom)*.10||y>(top-bottom)*((top-bottom)<=520?.37:.49))continue;
+      for(const x of [23,WIDTH-23-w]){
+        if(x+w+SIDE_BY_SIDE_GAP>row.x&&row.x+row.width+SIDE_BY_SIDE_GAP>x)continue;
+        if(this.specials.some(p=>p.y===row.y&&x<p.x+p.width+(p.travel??0)+8&&x+w>p.x-(p.travel??0)-8))continue;
+        proposals.push({id:-4_000_000-row.id*2-Number(x>200),x,y:row.y,width:w,kind:'walker-ledge'});
+      }
+    }
+    return proposals;
+  }
+
+  private hitWalker(top:number,bottom:number){
+    const highest=Math.max(this.highest,this.player.y);
+    const looking=!this.outerWalker.triggered&&highest>=OUTER_WALKER_METERS*10&&highest<OUTER_WALKER_END_METERS*10;
+    if(!this.outerWalker.state&&(!looking||this.frames%5!==0))return false;
+    const proposals=looking?this.walkerLedges(top,bottom):[];
+    const path=looking?this.walkerPath(top,bottom):[];
+    this.outerWalker.tick({highest,top,bottom,ledges:proposals.length?[...this.specials,...proposals]:this.specials,
+      path,unavailableId:this.meteor?.platformId});
+    const encounter=this.outerWalker.state;
+    if(!encounter)return false;
+    if(looking){
+      const ledge=proposals.find(p=>p.id===encounter.platformId);
+      if(ledge)this.specials.push(ledge);
+    }
+    if(!this.outerWalker.contacts(this.player,top,bottom))return false;
+    this.highest=highest;
+    this.walkerHit={frame:this.frames,platformId:encounter.platformId,x:this.player.x,y:this.player.y};
+    this.spikeStun={...this.walkerHit,totalTicks:SPIKE_STUN_TICKS,ticksLeft:SPIKE_STUN_TICKS,cause:'walker'};
+    return true;
+  }
+
   tick(held: boolean) {
     this.giftPickups.length = 0;
     this.rescue=undefined;
     this.spikeHit=undefined;
+    this.walkerHit=undefined;
     this.wallContact=undefined;
     this.wallJump=undefined;
     this.airJump=undefined;
@@ -982,7 +1039,7 @@ export class Run {
       const stun=this.spikeStun;
       if(--stun.ticksLeft>0)return;
       this.spikeStun=undefined;
-      if(!this.recover(held,{x:stun.x,y:stun.y}))this.over=true;
+      if(!this.recover(held,{x:stun.x,y:stun.y},stun.cause))this.over=true;
       return;
     }
     if(this.flight){this.flyRescue(held);return;}
@@ -1055,6 +1112,8 @@ export class Run {
       }
       if(landing&&crumbles(landing)&&landing.breakAt===undefined) landing.breakAt=this.frames+45;
     }
+    const walkerTop=screenY(0,Math.max(this.heightCamera,this.player.y-this.view*.36),this.view);
+    if(this.hitWalker(walkerTop,walkerTop-this.view))return;
     this.giftItems = this.giftItems.filter(g => {
       if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
       if (touchesGift(g,this.player)) {
