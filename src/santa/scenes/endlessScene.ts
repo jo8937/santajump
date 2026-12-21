@@ -521,6 +521,11 @@ export class EndlessScene extends Phaser.Scene {
       img.setPosition(p.x,y).setDisplaySize(p.width,20).setVisible(true).clearTint().setAlpha(1);
       if (p.kind === 'ice' || p.kind === 'moving-ice') img.setTint(0xc1edff);
       if (p.kind === 'boost' || p.kind === 'crumble-boost') img.setTint(0xffdf92);
+      if (p.id===this.run.returningBoostId){
+        this.gimmickGraphic.lineStyle(2,0xffe498,.9).lineBetween(p.x+3,y+1,p.x+p.width-3,y+1);
+        const center=p.x+p.width/2;
+        this.gimmickGraphic.fillStyle(0xffe498,.87).fillTriangle(center-5,y-11,center+5,y-11,center,y-4);
+      }
       if (p.kind==='air-shelf'||p.kind==='long-shelf'||p.kind==='wall-shelf'){
         const tint=p.kind==='air-shelf'?0xd7caff:p.kind==='long-shelf'?0xffdf9b:0xb1f4ed;
         img.setTint(tint);

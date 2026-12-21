@@ -651,6 +651,10 @@ export class Run {
   public get airJumpReady(){return !this.flight&&this.deepSpaceJump.available(this.highest);}
   private wallBoost=new WallBoost();
   public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
+  private launchShelf?:Platform;
+  public get returningBoostId(){
+    return !this.player.landed&&this.player.vy<0?this.launchShelf?.id:undefined;
+  }
   public spikeStun: SpikeStun|undefined;
   public walkerHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public spikeHit: {frame:number;platformId:number;x:number;y:number}|undefined;
@@ -849,6 +853,7 @@ export class Run {
       if(index<0) {this.meteor=undefined; return;}
       if(this.frames<this.meteor.impact) return;
       const hit=this.specials[index];
+      if(hit===this.launchShelf)this.launchShelf=undefined;
       this.specials.splice(index,1);
       this.giftItems=this.giftItems.filter(g=>g.id!==hit.id);
       if(this.player.landed&&this.player.y===hit.y&&overlaps(this.player.x,hit)) {
@@ -871,6 +876,7 @@ export class Run {
   }
 
   private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
+    this.launchShelf=undefined;
     if(!this.infiniteRescues&&!this.stock) return false;
     const hasNext=(p:Platform)=>this.platforms.some(next=>next.id===p.id+1&&this.anchors.get(next.id)?.platform===next);
     let anchor:Anchor | undefined;
@@ -1024,13 +1030,33 @@ export class Run {
     return true;
   }
 
+  // Retain only a reference while offscreen, never an invisible collision.
+  // On the missed descent, bring that one platform into view before crossing it.
+  private easeBackToBoost(){
+    const shelf=this.launchShelf,p=this.player;
+    if(!shelf)return;
+    if(p.landed||p.y<shelf.y){
+      this.launchShelf=undefined;
+      return;
+    }
+    if(p.vy>=0)return;
+    const target=Math.max(0,shelf.y+this.view*.13,p.y+this.view*.1);
+    this.heightCamera=Math.min(this.heightCamera,target);
+    if(screenY(shelf.y,this.heightCamera,this.view)<this.view&&!this.specials.includes(shelf)){
+      this.specials.push(shelf);
+    }
+  }
+
   // Keep scenery/hazards at 60 Hz; only repeat the player's collision-sized step.
-  private moveSanta(held:boolean,active:Platform[],wasOnGround:boolean,advanceWorld:boolean){
+  private moveSanta(held:boolean,wasOnGround:boolean,advanceWorld:boolean){
+    this.easeBackToBoost();
+    const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
     const launching=this.player.landed&&active.find(p=>boosts(p)&&p.y===this.player.y&&overlaps(this.player.x,p));
     const lift=this.player;
     this.player=step(this.player,held,this.platforms.concat(active));
     if(launching&&this.player.vy>0&&!this.player.landed){
       this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
+      this.launchShelf=launching.kind==='boost'&&launching.breakAt===undefined?launching:undefined;
     }
     if(this.sustainedJump.update({
       peak:Math.max(this.highest,this.player.y),held,airborne:!this.player.landed,
@@ -1064,6 +1090,7 @@ export class Run {
       this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
     }
     if(this.player.landed){
+      this.launchShelf=undefined;
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
         this.highest=Math.max(this.highest,this.player.y);
@@ -1073,7 +1100,9 @@ export class Run {
       }
       if(landing&&crumbles(landing)&&landing.breakAt===undefined) landing.breakAt=this.frames+45;
     }
-    const walkerTop=screenY(0,Math.max(this.heightCamera,this.player.y-this.view*.36),this.view);
+    const follow=this.launchShelf&&this.player.vy>0?.54:.36;
+    const nextCamera=Math.max(this.heightCamera,this.player.y-this.view*follow);
+    const walkerTop=screenY(0,nextCamera,this.view);
     if(this.hitWalker(walkerTop,walkerTop-this.view,advanceWorld))return false;
     this.giftItems = this.giftItems.filter(g => {
       if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
@@ -1084,7 +1113,7 @@ export class Run {
       return true;
     });
     this.highest = Math.max(this.highest, this.player.y);
-    this.heightCamera = Math.max(this.heightCamera, this.player.y - this.view * .36);
+    this.heightCamera = nextCamera;
     return true;
   }
 
@@ -1131,10 +1160,9 @@ export class Run {
     if(standing&&(!this.specials.includes(standing)||(blinks(standing)&&!blinkState(standing,this.frames).solid))){
       this.player={...this.player,landed:false,vy:0,ticks:0,cut:true};
     }
-    const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
     let midpoint:Motion|undefined;
     for(let i=0;i<this.santaSpeed;i++){
-      if(!this.moveSanta(held,active,i===0?prior.landed:this.player.landed,i===0))return;
+      if(!this.moveSanta(held,i===0?prior.landed:this.player.landed,i===0))return;
       if(this.player.y<this.heightCamera-this.view*.83)break;
       if(i===0&&this.santaSpeed===2){
         midpoint=this.player;
