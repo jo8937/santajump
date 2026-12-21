@@ -48,6 +48,7 @@ const PHOTOS: Partial<Record<Band,[sheet:'earth'|'space',tile:number,weight:numb
   moon:['space',1,.9], mars:['space',2,.53], jupiter:['space',2,.61],
   saturn:['space',2,.59], uranus:['space',2,.59], neptune:['space',2,.55],
   deep:['space',2,.72], galaxies:['space',2,.69], andromeda:['space',3,.88], 'andromeda-core':['space',3,.93],
+  'andromeda-rift':['space',3,.90], 'last-orbit':['space',3,.86],
 };
 
 function photograph(scene:Phaser.Scene,ctx:CanvasRenderingContext2D,band:Band){
@@ -226,7 +227,7 @@ function far(ctx: CanvasRenderingContext2D, band:Band) {
         ellipse(ctx,tint,0,0,33,33);ctx.restore();
       }
       break;
-    case 'andromeda': case 'andromeda-core':
+    case 'andromeda': case 'andromeda-core': case 'andromeda-rift': case 'last-orbit':
       stars(ctx,113,153);
       ctx.save();
       ctx.translate(109,139);
@@ -415,7 +416,7 @@ export class EndlessScenery {
       slot.sky.setDisplaySize(this.width,this.height*(this.still?1:(1+SEAM)*slot.sky.frame.height/H))
         .setPosition(0,travel.sky+entry);
       const offset=this.still?{far:0,near:0}:scenicOffsets(height,camera,at,this.height);
-      const galaxyCore=id==='andromeda'||id==='andromeda-core';
+      const galaxyCore=id.startsWith('andromeda')||id==='last-orbit';
       const scale=galaxyCore?1+clamp01((meters-at+270)/650)*.105:1;
       const photographedPlanet=['mars','jupiter','saturn','uranus','neptune'].includes(id);
       const photo=PHOTOS[id];

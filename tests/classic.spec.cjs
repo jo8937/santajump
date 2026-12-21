@@ -313,7 +313,7 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
   await page.evaluate(()=>window.classicTestGame.scene.pause('EndlessScene'));
   const stages=[[0,'Nordic Village'],[400,'Snowcap Ridge'],[800,'Glacier Valley'],[1200,'Snowcloud Belt'],
     [1600,'Aurora Arc'],[1700,'Aurora Arc'],[2000,'Lunar Reach'],[2400,'Red Dust'],[2800,'Jupiter Storm'],
-    [3200,'Saturn Rings'],[3600,'Tilted Uranus'],[4000,'Neptune Winds'],[4400,'Deep Space'],[4800,'Distant Galaxies'],[5200,'Andromeda'],[5600,'Andromeda Core']];
+    [3200,'Saturn Rings'],[3600,'Tilted Uranus'],[4000,'Neptune Winds'],[4400,'Deep Space'],[4800,'Distant Galaxies'],[5200,'Andromeda'],[5600,'Andromeda Core'],[6200,'Andromeda Rift'],[6750,'Last Orbit']];
   for (const [m,title] of stages) {
     const view=await page.evaluate(({m})=>{
       const scene=window.classicTestGame.scene.getScene('EndlessScene');
@@ -351,12 +351,12 @@ test('touching the last platform launches Andromeda, then keeps the original CG 
     scene.started=true;
     const run=scene.run;
     run.highest=59985;run.heightCamera=59730;
-    run.player={...run.player,x:185,y:60009,vy:160,landed:false,cut:true};
+    run.player={...run.player,x:185,y:70009,vy:160,landed:false,cut:true};
     for(let id=0;id<31;id++)run.pickUpGift({id:3000+id,x:100,y:100});
     scene.accumulator=0;
     scene.update(scene.time.now,17);
-    window.didNotTriggerWhileRising=scene.endingAt===undefined&&run.highest===60000;
-    run.player={...run.player,y:60003,vy:-220,landed:false,cut:true};
+    window.didNotTriggerWhileRising=scene.endingAt===undefined&&run.highest===70000;
+    run.player={...run.player,y:70003,vy:-220,landed:false,cut:true};
   });
   expect(await page.evaluate(()=>window.didNotTriggerWhileRising)).toBe(true);
   const inFlight=()=>page.evaluate(()=>{
@@ -369,7 +369,7 @@ test('touching the last platform launches Andromeda, then keeps the original CG 
   await expect(page.locator('.star-cg img')).toHaveJSProperty('complete',true);
   expect(await page.locator('.star-cg img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('santajump.endless.record.v1')));
-  expect(record).toEqual({height:60000,gifts:31});
+  expect(record).toEqual({height:70000,gifts:31});
   if(isMobile){
     await page.screenshot({path:info.outputPath('my-star.png'),scale:'css'});
     await page.getByRole('button',{name:'Skip descent'}).click();
@@ -381,7 +381,7 @@ test('touching the last platform launches Andromeda, then keeps the original CG 
     return {seed:s.seed,local:s.run.highest,score:s.run.scoreHeight,lives:s.run.extraLives,gifts:s.run.gifts,
       skillCount:document.querySelectorAll('#unlocked-skills [data-skill]:not([hidden])').length,
       started:s.started,x:s.run.player.x,y:s.run.player.y,label:s.label.text};
-  }),{timeout:8500}).toEqual({seed:(2019+0x9e3779b9)>>>0,local:0,score:60000,lives:5,gifts:31,skillCount:5,started:false,x:200,y:0,label:'6000 m'});
+  }),{timeout:8500}).toEqual({seed:(2019+0x9e3779b9)>>>0,local:0,score:70000,lives:5,gifts:31,skillCount:5,started:false,x:200,y:0,label:'7000 m'});
   if(isMobile)await page.screenshot({path:info.outputPath('next-sky-ground.png'),scale:'css'});
   await expect(page.getByRole('heading',{name:'Run over'})).toHaveCount(0);
   expect(errors).toEqual([]);

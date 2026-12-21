@@ -4,10 +4,10 @@ import {giftTrailCount, SKY_BANDS, skyAt, stageAt, weatherAt, reachedHomeStar, d
 
 test('altitude advances through the landscape, stars, aurora, moon and Andromeda',()=>{
   for(const [i,b] of SKY_BANDS.entries()){
-    assert.equal(b.at,i*400);
+    assert.equal(b.at,i<15?i*400:i===15?6200:6750);
     assert.equal(stageAt(b.at).id,b.id);
   }
-  assert.equal(stageAt(999999).id,'andromeda-core');
+  assert.equal(stageAt(999999).id,'last-orbit');
   assert.equal(stageAt(-30).id,'snowfield');
 });
 
@@ -38,10 +38,10 @@ test('snow starts in the foothills and cuts out above the cloud tops',()=>{
   assert.equal(stageAt(1600).id,'aurora');
 });
 
-test('the secret clear starts exactly at 6000m and descends to the snow',()=>{
-  assert.equal(reachedHomeStar(59999),false);
-  assert.equal(reachedHomeStar(60000),true);
-  assert.equal(descentHeight(0),60000);
+test('the secret clear starts exactly at 7000m and descends to the snow',()=>{
+  assert.equal(reachedHomeStar(69999),false);
+  assert.equal(reachedHomeStar(70000),true);
+  assert.equal(descentHeight(0),70000);
   assert.equal(descentHeight(1),0);
   assert.ok(descentHeight(.5)<descentHeight(.25));
 });

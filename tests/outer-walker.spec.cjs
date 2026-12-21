@@ -53,3 +53,32 @@ test('late walker telegraphs, physically drops in, and contact triggers Classic-
   expect(hit.stock).toBe(2);
   expect(errors).toEqual([]);
 });
+
+
+test('Core warning and falling sprite remain visible even without a side shelf',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.walkerGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const observed=await page.evaluate(()=>{
+    const g=window.walkerGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');
+    r.highest=56400;r.heightCamera=56000;
+    const walker=r.outerWalker,top=r.heightCamera+s.heightPx*.8;
+    const input={highest:r.highest,top,bottom:top-s.heightPx,ledges:[],path:[{x:200,y:56400}]};
+    walker.tick(input);
+    s.paint();
+    const visibleOnCue=s.outerWalkerBody.visible;
+    for(let i=0;i<27;i++)walker.tick(input);
+    const startedAbove=s.screenY(walker.state.y)<0;
+    for(let i=0;i<80&&s.screenY(walker.state.y)<50;i++)walker.tick(input);
+    s.paint();
+    return {visibleOnCue,startedAbove,phase:walker.state.phase,texture:s.outerWalkerBody.texture.key,
+      frame:Number(s.outerWalkerBody.frame.name),visible:s.outerWalkerBody.visible};
+  });
+  expect(observed).toEqual({visibleOnCue:false,startedAbove:true,phase:'drop',texture:'outer-walker',frame:3,visible:true});
+});

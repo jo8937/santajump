@@ -21,6 +21,8 @@ const TILE_STAMPS:Record<Stage['id'],Panel>={
   galaxies:{source:SPACE,rect:[.008,.507,.476,.161],accent:'#d6bbff',index:13},
   andromeda:{source:SPACE,rect:[.508,.506,.485,.233],accent:'#f6c5ff',index:14},
   'andromeda-core':{source:SPACE,rect:[.614,.591,.275,.151],accent:'#ffd98c',index:15},
+  'andromeda-rift':{source:SPACE,rect:[.515,.581,.25,.152],accent:'#e1a3ff',index:16},
+  'last-orbit':{source:SPACE,rect:[.682,.595,.242,.133],accent:'#ffcc8c',index:17},
 };
 const COUNT=Object.keys(TILE_STAMPS).length;
 const keyOf=(id:Stage['id'])=>'travel-stamp-v1-'+id;
