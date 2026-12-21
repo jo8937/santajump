@@ -48,7 +48,7 @@ test('Endless Pause freezes the run, resumes and restarts, without replacing Cla
   if(isMobile) await resume.tap();
   else await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
-  await expect(opener).toBeFocused();
+  await expect(page.locator('canvas')).toBeFocused();
   await expect.poll(audio).toEqual({playing:true,paused:false});
   await expect.poll(async()=>(await state()).frames).toBeGreaterThan(paused.frames);
   if(isMobile) await opener.tap();
@@ -108,7 +108,7 @@ test('Pause and the clickable skills open one guide restricted to the current ru
   await expect(guide.getByText('Tap jump just as you bounce off a wall, even while falling.')).toBeVisible();
   expect(await snapshot()).toEqual(before);
   await dialog.getByRole('button',{name:'Continue'}).click();
-  await expect(opener2).toBeFocused();
+  await expect(page.locator('canvas')).toBeFocused();
 
   await stage(3600);
   await opener.click();
@@ -166,4 +166,33 @@ test('Pause sound setting shares HUD modes and never starts music while frozen',
   await expect(sound).toHaveAccessibleName('Sound: Off');
   await page.reload();
   await expect(page.getByRole('button',{name:'Sound: Muted',exact:true})).toBeVisible();
+});
+
+test('Space operates focused Pause and Continue, then immediately jumps instead of reopening',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,writable:true,configurable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...a){super(...a);window.pauseSpaceGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  const opener=page.getByRole('button',{name:'Pause',exact:true});
+  const dialog=page.getByRole('dialog',{name:'Paused'});
+  const canvas=page.locator('canvas');
+  await expect(opener).toBeVisible();
+  await opener.focus();
+  await page.keyboard.press('Space');
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('button',{name:'Continue'})).toBeFocused();
+  await page.keyboard.down('Space');
+  await expect(dialog).toBeVisible();
+  await page.keyboard.up('Space');
+  await expect(dialog).toBeHidden();
+  await expect(canvas).toBeFocused({timeout:1200});
+  const started=()=>page.evaluate(()=>window.pauseSpaceGame.scene.getScene('EndlessScene').started);
+  expect(await started()).toBe(false);
+  await page.keyboard.press('Space');
+  await expect.poll(started).toBe(true);
+  await expect(dialog).toBeHidden();
+  await expect.poll(()=>page.evaluate(()=>window.pauseSpaceGame.scene.getScene('EndlessScene').run.highest)).toBeGreaterThan(0);
 });

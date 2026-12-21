@@ -103,6 +103,8 @@ export class EndlessScene extends Phaser.Scene {
   create() {
     this.widthPx = this.sys.canvas.width;
     this.heightPx = this.sys.canvas.height;
+    this.sys.canvas.tabIndex=-1;
+    this.sys.canvas.setAttribute('aria-label','SantaJump play area');
     const query = new URLSearchParams(location.search);
     const raw = query.get('seed');
     this.seed = raw !== null && /^\d{1,10}$/.test(raw) && Number(raw) <= 0xffffffff
@@ -184,6 +186,7 @@ export class EndlessScene extends Phaser.Scene {
         if (this.soundBgm.isPlaying) this.soundBgm.pause();
         this.scene.pause();
       },
+      focusGame: () => this.sys.canvas.focus({preventScroll:true}),
       onContinue: () => this.continueFromPause(false),
       onRestart: () => this.continueFromPause(true),
       onSound: () => this.cycleAudioMode(),
@@ -380,7 +383,8 @@ export class EndlessScene extends Phaser.Scene {
 
   private continueFromPause(restart: boolean) {
     this.pendingJump = false;
-    this.waitForRelease = true;
+    this.space.reset();
+    this.waitForRelease=this.input.activePointer.isDown;
     this.events.once('resume', () => {
       if (restart) {
         this.soundBgm.stop();
