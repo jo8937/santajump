@@ -35,6 +35,23 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 #endless-audio[data-audio-mode=quiet]::after { color:#ffe299; }
 #endless-audio:focus-visible { outline: 3px solid #fbde88; outline-offset: 2px; }
 
+#unlocked-skills { position:absolute; z-index:3; top:8px; left:63px; display:grid;
+  grid-template-columns:repeat(2,22px); gap:3px; pointer-events:none; }
+.skill-chip { display:grid; place-items:center; color:var(--skill-tone); width:22px; height:22px;
+  border:1px solid currentColor; border-radius:5px; background:#081052e8; }
+.skill-chip svg { width:16px; height:16px; fill:none; stroke:currentColor;
+  stroke-width:1.9; stroke-linecap:round; stroke-linejoin:round; }
+.skill-hold { --skill-tone:#ffe1a0; }
+.skill-wall { --skill-tone:#a0effe; }
+.skill-air { --skill-tone:#dfc4ff; }
+.skill-recovery { --skill-tone:#ffbc73; }
+@media (max-width:360px) {
+  #unlocked-skills { left:61px; grid-template-columns:repeat(2,18px); gap:2px; }
+  .skill-chip { width:18px; height:18px; }
+  .skill-chip svg { width:14px; height:14px; }
+}
+
+
 .game-start { min-height: 54px; margin-top: 8px; font-size: 18px; }
 .mode-caption { color: #dceefa; text-align: center; font-size: .875rem; }
 .classic-option { min-height: 44px; display: flex; align-items: center; justify-content: center;
