@@ -1,8 +1,8 @@
 # 아키텍처
 
-## 현재 확인한 구조
+## 기존 구조와 현재 빌드
 
-- index.html → build/bundle.js (Git 추적) → src/santa/game.ts. Phaser 3.15.1, TypeScript 2.9.2, webpack 4.15.0. dev script는 사전 webpack 컴파일 후 서버를 연다. 현재 lockfile은 무시되고 dev-server 요구 범위가 넓어 재현 빌드 위험이 있다.
+- index.html은 build/bundle.js를 로드한다. esbuild가 lockfile에 고정된 Phaser 3.15.1의 브라우저 빌드와 src/santa/game.ts를 묶는다. 생성물은 Git에 추가하지 않는다. 이전 webpack 4 + TypeScript 2.9 로더는 제거했고, esbuild의 변환은 정적 타입 검사를 대신하지 않는다.
 - BootScene이 assets/pack.json의 리소스와 오디오를 로드한다. MainScene은 Stage, Arcade 충돌, 카메라, 생명, Pause/Dead/Ending 전환을 관리한다. 배경과 UI는 별도 씬이다.
 - Stage는 25×50 격자에 고정 배열을 배치한다. Santa는 가로 속도 150, Arcade 중력 1300, 벽 반사, 입력을 누른 프레임에 따라 점프 속도를 올린다. 좌우 키 조작은 활성화되어 있지 않다.
 - 브라우저 기준 논리 폭 400, 높이는 최대 800, 기존 viewport는 width=400이다. buildapp은 기존 Cordova 포장용이며 이번 웹 변경의 검증 대상으로 간주하지 않는다.

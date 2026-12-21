@@ -16,3 +16,7 @@ PR에는 명령, 브라우저/기기, 결과, 시드, 실제 캡처를 기록한
 ## 초기 실제 관찰
 
 Chrome for Testing 151, 추적 중인 번들, 로컬 HTTP에서 데스크톱 1280×800과 모바일 터치 에뮬레이션 390×844를 확인했다. 두 환경 모두 캔버스는 생성됐지만 Phaser PackFile이 동기 XHR의 responseType 설정에서 InvalidAccessError를 내며 메인 씬 진입에 실패했다. 따라서 점프·충돌·오디오·엔딩은 아직 검증되지 않았다. Node 24/npm 11에서 현재 manifest를 그대로 설치하면 webpack 4와 최신 webpack-dev-server의 peer 의존성이 충돌한다. 다음 코드 PR에서 이 두 경로를 우선 고친 뒤 검증을 반복한다.
+
+## 클래식 빌드 복구 체크
+
+`npm ci` → `npm run build` → `npm test`. Playwright는 생성된 번들을 실제 HTTP 페이지에서 연다. Chrome 151 데스크톱/터치 에뮬레이션으로 클래식 19층 로딩, 원본 텍스처/오디오 로드, 기존 발판 착지, Space 및 길게 터치한 직후의 위쪽 이동을 확인한다. 엔진은 Phaser 3.15.1 유지. 오디오 청취, 엔딩, 실제 iOS/Safari, 장시간 성능은 이 테스트에 포함되지 않는다.
