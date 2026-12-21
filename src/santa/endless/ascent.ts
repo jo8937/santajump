@@ -924,7 +924,7 @@ export class Run {
         advance(false,true);
         if(motion.landed){
           const target=ahead.find(p=>p.y===motion.y&&overlaps(motion.x,p));
-          if(!target||pads.length!==maxPads||target.y<startY+430)return;
+          if(!target||pads.length!==maxPads||target.y<startY+260)return;
           const exit=shelfExit(motion,target,target,ahead,world,camera,this.view);
           if(!exit)return;
           return {...recipe,...exit,targetId:target.id,fromId:base.id,padIds:pads.map(p=>p.id),
@@ -971,7 +971,7 @@ export class Run {
       this.pendingBoosts.some(pending=>this.tail.y<pending.option.y+1320);
     const skillLookAhead=this.highest>=AIR_JUMP_METERS*10-850?850:
       this.highest>=WALL_BOOST_METERS*10-1090?1090:0;
-    const lateBoostLookAhead=this.highest>=5750&&this.highest<METEOR_ALTITUDE-500?3800:0;
+    const lateBoostLookAhead=this.highest>=5750&&this.highest<METEOR_ALTITUDE-500?4300:0;
     const lookAhead=Math.max(this.view*1.25,skillLookAhead,longLookAhead,lateBoostLookAhead);
     while (this.tail.y < this.heightCamera + lookAhead || this.nextId <= LOOKAHEAD || needsBoostLookahead()) {
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
@@ -1005,7 +1005,7 @@ export class Run {
       // A small, periodic search keeps extra shortcuts occasional. Existing
       // optional pads are reused when possible; otherwise only empty rows qualify.
       if(next.platform.y>=6500&&next.platform.y<METEOR_ALTITUDE-1000&&
-          row%35>=20&&row%35<=26&&row-this.lastLargeBoostRow>=30){
+          row%35>=20&&row%35<=30&&row-this.lastLargeBoostRow>=30){
         const candidate=alternative?.kind==='boost'?alternative:
           !alternative?lowerBoost(this.tail,next.platform,row%3):undefined;
         if(candidate)this.pendingLateBoosts.push({option:candidate,from:this.tail,base:this.previous,placed:candidate===alternative});
@@ -1044,11 +1044,11 @@ export class Run {
       const id=-pending.option.id;
       if(id-this.lastLargeBoostRow<30||this.floor>pending.base.id||
           !this.platforms.some(p=>p.id===id))return false;
-      if(this.tail.y<pending.option.y+1320)return true;
+      if(this.tail.y<pending.option.y+(pending.option.y+3650<METEOR_ALTITUDE?3400:1320))return true;
       const recipe=verifiedBoost(pending.from,pending.base,pending.option,this.platforms,this.specials,this.view,
         aid=>this.anchors.get(aid)?.flightFrames,true);
       let chain:Run['recentBoostChain'];
-      if((id%70>=50||id%70<=26)&&pending.option.y+3650<METEOR_ALTITUDE){
+      if((id%105<20||id%105>30)&&pending.option.y+3650<METEOR_ALTITUDE){
         verifiedBoost(pending.from,pending.base,pending.option,this.platforms,this.specials,this.view,
           undefined,true,approach=>{
             chain=this.planBoostChain(pending.from,pending.option,pending.base,approach,3)??
