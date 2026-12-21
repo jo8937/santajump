@@ -32,7 +32,13 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     const tick=r.tick.bind(r);
     r.tick=held=>{
       tick(held);
-      if (r.rescueLanding) window.rescueLanding={...r.rescueLanding,bgm:s.soundBgm.isPlaying,stock:r.extraLives,over:r.over};
+      if (r.rescueLanding) {
+        const first=!window.rescueLanding;
+        window.rescueLanding={...r.rescueLanding,bgm:s.soundBgm.isPlaying,stock:r.extraLives,over:r.over};
+        // Freeze after recording the first real landing so a slow screenshot
+        // or poll cannot let the character auto-walk into the next fall.
+        if(first)window.rescueGame.scene.pause('EndlessScene');
+      }
     };
     s.paint();
   });
@@ -69,6 +75,7 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
   await expect.poll(scene).toMatchObject({landing:{platformId:expected},hint:'Safe landing',gifts:10,count:1,bgm:true});
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
   const landed=await scene();
+  await page.evaluate(()=>window.rescueGame.scene.resume('EndlessScene'));
   await expect.poll(async()=>(await scene()).f).toBeGreaterThan(landed.landing.frame+2);
   await fall(false);
   await expect.poll(async()=>((await scene()).landing?.frame ?? 0)).toBeGreaterThan(landed.landing.frame);

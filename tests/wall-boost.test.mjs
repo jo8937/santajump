@@ -143,6 +143,7 @@ test('real Run can recover at either wall without taking a life, even after spen
 test('a fall below the visible screen cannot use the recovery window',()=>{
   const run=new Run(77,640);
   run.highest=recoveryAt;run.heightCamera=recoveryAt;
+  run.lastFootingY=recoveryAt-64; // the camera has already reached its new descent floor
   run.wallBoost.spend();
   run.player={...startingMotion(),x:375,y:recoveryAt-165,direction:1,vy:-250,landed:false,cut:true};
   run.tick(true);
