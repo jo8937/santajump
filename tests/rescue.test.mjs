@@ -114,7 +114,7 @@ test('an offscreen checkpoint is skipped instead of dragging the camera back',()
   assert.equal(run.heightCamera,camera);
   assert.ok(!run.platforms.includes(origin));
   finishFlight(run);
-  assert.equal(run.heightCamera,camera);
+  assert.ok(run.heightCamera>=camera);
   assert.deepEqual(run.player,canonicalNext(seed,local.id).landed);
   assert.equal(run.highest,score);
   assert.equal(run.gifts,10);
@@ -123,7 +123,7 @@ test('an offscreen checkpoint is skipped instead of dragging the camera back',()
 });
 
 for(const view of [360,640,800]) for(const speed of [1,2]){
-  test(`falling after a pan retains its exact viewport during star rescue at ${view}px/${speed}×`,()=>{
+  test(`falling after a pan tracks monotonically into an on-screen star rescue at ${view}px/${speed}×`,()=>{
     const seed=77,run=new Run(seed,view);
     let from=startingMotion(),base=startingPlatform,random=seedRandom(seed);
     for(let id=1;id<=16;id++){
@@ -145,10 +145,21 @@ for(const view of [360,640,800]) for(const speed of [1,2]){
       assert.ok(screenY(p.y,camera,view)>=0&&screenY(p.y,camera,view)<view);
     }
     assert.equal(run.heightCamera,camera);
-    finishFlight(run,flight.alternateId!==undefined);
-    assert.equal(run.heightCamera,camera);
+    let prior=camera,didSwitch=false;
+    for(let n=0;n<120&&run.rescueFlight;n++){
+      const f=run.rescueFlight;
+      const switchNow=f.phase==='descent'&&!didSwitch&&f.alternateId!==undefined;
+      didSwitch ||= switchNow;
+      run.tick(switchNow);
+      assert.ok(run.heightCamera>=prior,'rescue never scrolls back down');
+      assert.ok(run.heightCamera-prior<view*.025,'each local camera step is gradual');
+      prior=run.heightCamera;
+    }
+    assert.equal(didSwitch,flight.alternateId!==undefined);
+    assert.equal(run.rescueLanding?.platformId,flight.alternateId??flight.targetId);
+    assert.ok(run.heightCamera>camera,'the viewport had room to rise');
     assert.equal(run.highest,highest);
-    assert.ok(screenY(run.player.y,camera,view)>=0&&screenY(run.player.y,camera,view)<view);
+    assert.ok(screenY(run.player.y,run.heightCamera,view)>=0&&screenY(run.player.y,run.heightCamera,view)<view);
   });
 }
 
@@ -164,7 +175,7 @@ test('a high on-screen landing eases back into normal camera following without a
   const camera=run.heightCamera,event=fall(run);
   assert.equal(event?.platformId,platform.id);
   finishFlight(run);
-  assert.equal(run.heightCamera,camera);
+  assert.ok(run.heightCamera>camera);
   let advanced=false;
   for(let i=0;i<6;i++){
     const before=run.heightCamera;
@@ -247,15 +258,15 @@ test('if the viewport contains only melting footing, rescue eases to the nearest
   let prior=original,highestCamera=original;
   for(let i=0;run.rescueFlight&&i<120;i++){
     run.tick(false);
-    assert.ok(run.heightCamera>=original);
-    assert.ok(Math.abs(run.heightCamera-prior)<view*.055);
+    assert.ok(run.heightCamera>=prior);
+    assert.ok(run.heightCamera-prior<view*.055);
     highestCamera=Math.max(highestCamera,run.heightCamera);
     assert.ok(screenY(run.player.y,run.heightCamera,view)>=0);
     assert.ok(screenY(run.player.y,run.heightCamera,view)<view);
     prior=run.heightCamera;
   }
   assert.ok(run.heightCamera>original);
-  assert.ok(highestCamera>run.heightCamera,'the camera eases back to the landing frame');
+  assert.equal(highestCamera,run.heightCamera,'touchdown stays in the settled viewport');
   assert.equal(run.rescueLanding?.platformId,above.id);
   assert.equal(run.player.y,above.y);
   assert.equal(run.extraLives,2);
@@ -264,7 +275,7 @@ test('if the viewport contains only melting footing, rescue eases to the nearest
   assert.equal(softened.meltBreakAt,undefined);
 });
 
-test('the temporary chase does not count as a platform leaving the world',()=>{
+test('real upward rescue culls and melts a departing platform only once on landing',()=>{
   const r=new Run(77,640);
   r.heightCamera=1000;r.highest=1300;r.extend=()=>{};
   const anchor={id:9,x:145,y:1160,width:105},next={id:10,x:220,y:1290,width:105};
@@ -280,9 +291,9 @@ test('the temporary chase does not count as a platform leaving the world',()=>{
     last=r.heightCamera;
   }
   assert.ok(temporarilyOffscreen);
-  assert.ok(r.specials.includes(atEdge));
-  assert.equal(atEdge.melt,undefined);
-  assert.equal(r.heightCamera,1000);
+  assert.ok(!r.specials.includes(atEdge),'an offscreen platform is never available as bonus footing');
+  assert.equal(atEdge.melt,1);
+  assert.ok(r.heightCamera>1000);
 });
 
 test('practice starts at 99, spends stock, and does not silently revive from zero',()=>{
@@ -321,7 +332,7 @@ for(const cause of ['fall','spike','walker']){
     assert.equal(r.rescue?.platformId,solid.id);
     assert.equal(r.rescueFlight?.alternateId,undefined);
     finishFlight(r);
-    assert.equal(r.heightCamera,1000);
+    assert.ok(r.heightCamera>=1000);
     assert.equal(r.player.y,solid.y);
     r.tick(true);
     assert.ok(r.player.vy>0);
