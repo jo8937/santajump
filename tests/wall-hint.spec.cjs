@@ -29,8 +29,9 @@ test('wall approach fades in on the correct side, then shows the real press wind
     return {first,approach,ready:snapshot(),width:s.widthPx};
   });
   expect(result.first).toMatchObject({visible:true,type:'Graphics',x:result.width-23});
-  expect(result.first.alpha).toBeLessThan(.3);
-  expect(result.approach.alpha).toBeGreaterThan(.7);
+  expect(result.first.alpha).toBeLessThan(.09);
+  expect(result.approach.alpha).toBeGreaterThan(.23);
+  expect(result.approach.alpha).toBeLessThan(.3);
   expect(result.ready).toMatchObject({visible:true,alpha:1,type:'Graphics',x:result.width-23});
   expect(result.ready.commands).toBeGreaterThan(result.approach.commands);
   if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('wall-jump-ready.png'),scale:'css'});

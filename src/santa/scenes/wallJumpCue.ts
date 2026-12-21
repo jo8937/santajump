@@ -24,7 +24,7 @@ export class WallJumpCue {
     if(hint.side!==this.hint?.side||hint.ready!==this.hint?.ready)this.draw(left,hint.ready);
     this.hint=hint;
     const t=this.reduced?1:Math.min(1,Math.max(0,(now-this.enteredAt)/FADE_MS));
-    const alpha=hint.ready?1:.23+.53*(1-(1-t)**2);
+    const alpha=hint.ready?1:.045+.225*(1-(1-t)**2);
     this.icon.setPosition(left?23:this.width-23,Math.max(140,Math.min(this.height-22,screenY-22)))
       .setVisible(true).setAlpha(alpha);
   }

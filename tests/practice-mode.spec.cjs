@@ -23,8 +23,8 @@ test('the public home omits the hidden practice link and ignores a crafted pract
   await expect(page.locator('canvas')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>{
     const scene=window.practiceGame?.scene.getScene('EndlessScene');
-    return scene?.run&&[scene.run.isPractice,scene.run.extraLives];
-  })).toEqual([false,3]);
+    return scene?.run&&[scene.run.isPractice,scene.run.extraLives,scene.run.skillPeak];
+  })).toEqual([false,3,0]);
 });
 
 test('private practice starts at 99, shows gains and spending, and never saves My Star',async({page,isMobile},info)=>{
@@ -48,11 +48,11 @@ test('private practice starts at 99, shows gains and spending, and never saves M
   await expect(page.locator('canvas')).toBeVisible();
   const state=()=>page.evaluate(()=>{
     const s=window.practiceGame?.scene.getScene('EndlessScene');
-    return s?.run&&{practice:s.run.isPractice,lives:s.run.extraLives,
+    return s?.run&&{practice:s.run.isPractice,lives:s.run.extraLives,skills:document.querySelectorAll('#unlocked-skills [data-skill]:not([hidden])').length,
       badge:s.lifeCount?.text,gift:s.nextLifeText?.text,
       gauge:s.progressGift?.visible&&s.nextLifeText?.visible&&s.nextLifeBar?.visible,height:s.run.highest,flight:Boolean(s.run.rescueFlight),over:s.run.over,seed:s.seed};
   });
-  await expect.poll(state).toMatchObject({practice:true,lives:99,badge:'99',gift:'0/10  →  +1',gauge:true});
+  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:5,height:0,badge:'99',gift:'0/10  →  +1',gauge:true});
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
     for(let id=0;id<9;id++)s.run.pickUpGift({id,x:100,y:100});
@@ -74,7 +74,7 @@ test('private practice starts at 99, shows gains and spending, and never saves M
   await expect.poll(state).toMatchObject({practice:true,lives:99,badge:'99',flight:true,over:false});
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'Restart',exact:true}).click();
-  await expect.poll(state).toMatchObject({practice:true,lives:99,badge:'99',height:0,flight:false,over:false,gift:'0/10  →  +1',gauge:true});
+  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:5,badge:'99',height:0,flight:false,over:false,gift:'0/10  →  +1',gauge:true});
   const seed=(await state()).seed;
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');

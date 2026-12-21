@@ -56,7 +56,7 @@ test('a newly unlocked skill gathers light around Santa and highlights just its 
     return {initialCalls,total:window.unlockCalls.length,keys:document.querySelectorAll('.skill-unlocking').length,
       visible:document.querySelectorAll('#unlocked-skills [data-skill]:not([hidden])').length};
   });
-  expect(carry).toEqual({initialCalls:1,total:1,keys:0,visible:4});
+  expect(carry).toEqual({initialCalls:1,total:1,keys:0,visible:5});
 });
 
 test('skill discovery honors quiet, mute and reduced motion',async({page})=>{

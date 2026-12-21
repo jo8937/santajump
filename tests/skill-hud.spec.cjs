@@ -20,7 +20,9 @@ test('skill badges appear beside audio only as skills unlock, without covering t
     [1200,['Wall jump','Long hold jump']],
     [2000,['Wall jump','Long hold jump','Double jump']],
     [2800,['Wall jump','Long hold jump','Double jump','Reverse dive']],
-    [5500,['Wall jump','Long hold jump','Double jump','Reverse dive']]
+    [3599,['Wall jump','Long hold jump','Double jump','Reverse dive']],
+    [3600,['Wall jump','Long hold jump','Double jump','Reverse dive','Last Kick']],
+    [5500,['Wall jump','Long hold jump','Double jump','Reverse dive','Last Kick']]
   ];
   for(const [m,labels] of states){
     await page.evaluate(m=>{

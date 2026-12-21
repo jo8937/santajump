@@ -13,6 +13,8 @@ export class AirJump {
     this.spent=false;
   }
 
+  public get chargeSpent(){return this.spent;}
+
   available(peak:number) {
     return peak>=AIR_JUMP_METERS*10&&!this.spent;
   }
