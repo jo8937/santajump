@@ -1,6 +1,6 @@
 # Run locally
 
-Use Node.js 22 or newer. From a clean checkout:
+Use Node.js 22.18 or newer. From a clean checkout:
 
 ```sh
 npm ci

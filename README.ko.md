@@ -1,6 +1,6 @@
 # 로컬 실행
 
-Node.js 22 이상에서 `npm ci`, `npm run dev`를 실행한 뒤 http://127.0.0.1:3002 에 접속합니다. 정적 호스팅은 `npm run build` 후 저장소의 `index.html`, `build/`, `assets/`, `static/`을 함께 제공합니다. 생성된 번들은 Git에 저장하지 않습니다.
+Node.js 22.18 이상에서 `npm ci`, `npm run dev`를 실행한 뒤 http://127.0.0.1:3002 에 접속합니다. 정적 호스팅은 `npm run build` 후 저장소의 `index.html`, `build/`, `assets/`, `static/`을 함께 제공합니다. 생성된 번들은 Git에 저장하지 않습니다.
 
 브라우저 QA는 `npx playwright install chromium`, `npm test` 순서로 실행합니다. 기존 호환 브라우저는 `CHROMIUM_EXECUTABLE`로 지정할 수 있습니다.
 

@@ -1,5 +1,19 @@
-body {
-    margin:0;
-    padding:0;
-    background-color: #efefef;
-}
+:root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #080b24; color: #fefefe; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+.shell { position: relative; width: min(100%, 400px); margin: 0 auto; }
+#game canvas { display: block; height: auto; max-width: 100%; touch-action: none; }
+.menu { min-height: min(800px, 100svh); background: #081052 url('../assets/bg1.png') center / cover no-repeat;
+  display: flex; align-items: stretch; justify-content: center; flex-direction: column; gap: 12px; padding: 32px; }
+h1, p { margin: 0; }
+h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
+.portrait { object-fit: cover; object-position: left; border-radius: 50%; }
+.eyebrow { color: #a7e7f9; text-transform: uppercase; font-weight: 700; letter-spacing: .13em; font-size: 12px; }
+.action, .mode-back { min-height: 44px; display: flex; align-items: center; justify-content: center;
+  border-radius: 6px; padding: 8px 14px; text-decoration: none; font-weight: 700; color: #fefefe; border: 1px solid #a7e7f9; background: #081052; }
+.action.primary { background: #fefefe; border-color: #fefefe; color: #081052; }
+.action:focus-visible, .mode-back:focus-visible { outline: 3px solid #fbde88; outline-offset: 2px; }
+.mode-back { margin: 8px 10px; font-size: 13px; }
+.result { position: absolute; z-index: 2; inset: 0; display: grid; align-items: center; padding: 25px; background: #080b24b8; }
+.result > div { display: grid; gap: 13px; padding: 22px; background: #081052; border: 1px solid #7eb4c8; border-radius: 9px; }

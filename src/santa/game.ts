@@ -6,6 +6,7 @@ import { EndingScene } from "./scenes/endingScene";
 import { DeadScene } from "./scenes/deadScene";
 import { PauseScene } from "./scenes/pauseScene";
 import { BackGroundScene } from "./scenes/backGroundScene";
+import { EndlessScene } from "./scenes/endlessScene";
 import { UIScene } from "./scenes/uiScene";
 
 // main game configuration
@@ -15,7 +16,7 @@ const config: GameConfig = {
   backgroundColor: "#FFFFFF",
   type: Phaser.AUTO,
   parent: "game",
-  scene: [BootScene, EndingScene, DeadScene, PauseScene, MainScene, BackGroundScene, UIScene],
+  scene: [BootScene, EndingScene, DeadScene, PauseScene, MainScene, BackGroundScene, UIScene, EndlessScene],
   physics: {
     default: "arcade",
     arcade: {
@@ -40,6 +41,11 @@ export class Game extends Phaser.Game {
 
 // when the page is loaded, create our game instance
 window.onload = () => {
+  const mode = new URLSearchParams(location.search).get('mode');
+  if (mode !== 'classic' && mode !== 'endless') return;
+  document.getElementById('mode-menu')!.hidden = true;
+  document.getElementById('mode-back')!.hidden = false;
+
 
   if(window.innerWidth && window.innerHeight){
     // X 375 x 812 (635)     // XR 414 x 896     // nexus 412 x 732     // note9 360 x 740     // Max : 768 x 1024
