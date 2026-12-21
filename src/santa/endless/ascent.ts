@@ -1092,8 +1092,12 @@ export class Run {
     }
     const crest={x:(start.x+anchor.pose.x)/2,y:crestY};
     this.player={...this.player,...start,vy:0,ticks:0,cut:true,landed:false};
+    const homeCamera=cameraPan?.to??this.heightCamera;
+    const lastTargetY=Math.max(screenY(anchor.pose.y,homeCamera,this.view),
+      alternate?screenY(alternate.pose.y,homeCamera,this.view):0);
+    const chaseRoom=Math.max(0,Math.min(this.view*.16,this.view*.95-lastTargetY));
     this.flight={start,crest,target:anchor,alternate,tick:0,
-      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,steadyCamera:!impact,cameraPan};
+      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,steadyCamera:!impact,homeCamera,chaseRoom,cameraPan};
     if(!this.infiniteRescues)this.stock--;
     this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.extraLives};
     if(impact)this.rescue.cause=cause;
@@ -1111,6 +1115,7 @@ export class Run {
     f.tick++;
     const prior=this.player;
     let x:number,y:number;
+    let baseCamera=f.homeCamera;
     if(f.tick<=RESCUE_RISE){
       const t=f.tick/RESCUE_RISE;
       const rise=1-(1-t)*(1-t);
@@ -1118,11 +1123,10 @@ export class Run {
       if(f.cameraPan){
         const {from,to}=f.cameraPan,travel=to-from;
         const smooth=t*t*(3-2*t);
-        this.heightCamera=from+travel*smooth;
+        baseCamera=from+travel*smooth;
         // Interpolate within the moving screen as well as in world space,
         // so Santa cannot outrun the camera during the recovery.
         y=f.start.y+(f.crest.y-f.start.y-travel)*rise+travel*smooth;
-        this.pruneBelowView();
       }else y=f.start.y+(f.crest.y-f.start.y)*rise;
     }else{
       if(held&&!f.wasHeld&&f.alternate&&f.tick<RESCUE_LENGTH-10){
@@ -1140,7 +1144,15 @@ export class Run {
     }
     f.wasHeld=held;
     this.player={...prior,x,y,direction:x===prior.x?prior.direction:x>prior.x?1:-1,vy:(y-prior.y)*60};
+    // Let the upper third lead the ascent without drifting far enough to
+    // hide either highlighted landing. This transient framing does not cull.
+    const upper=Math.max(0,Math.min(1,(.43-screenY(y,baseCamera,this.view)/this.view)/.34));
+    const descent=Math.max(0,(f.tick-RESCUE_RISE)/RESCUE_DESCENT);
+    const ease=(t:number)=>t*t*(3-2*t);
+    this.heightCamera=baseCamera+f.chaseRoom*ease(upper)*(1-ease(descent));
     if(f.tick>=RESCUE_LENGTH){
+      this.heightCamera=f.homeCamera;
+      if(f.cameraPan)this.pruneBelowView();
       this.player={...f.target.pose};
       this.armFragileFooting(f.target.platform);
       this.settleRescueCamera=f.steadyCamera;
