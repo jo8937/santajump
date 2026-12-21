@@ -279,7 +279,8 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
   await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
   await page.evaluate(()=>window.classicTestGame.scene.pause('EndlessScene'));
   const stages=[[0,'Snowfields'],[40,'Snowcap Ridge'],[100,'Glacier Valley'],[175,'Snowcloud Belt'],
-    [270,'Starline'],[410,'Aurora Arc'],[560,'Lunar Reach'],[740,'Andromeda']];
+    [270,'Starline'],[410,'Aurora Arc'],[560,'Lunar Reach'],[780,'Red Dust'],[1080,'Jupiter Storm'],
+    [1450,'Saturn Rings'],[1900,'Tilted Uranus'],[2450,'Neptune Winds'],[3100,'Deep Space'],[3850,'Distant Galaxies'],[4700,'Andromeda']];
   for (const [m,title] of stages) {
     const view=await page.evaluate(({m})=>{
       const scene=window.classicTestGame.scene.getScene('EndlessScene');
@@ -303,5 +304,33 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
     expect(view.trail).toBe(m>=175?3:m>=100?2:m>=40?1:0);
     if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('sky-'+m+'.png'),scale:'css'});
   }
+  expect(errors).toEqual([]);
+});
+
+test('hidden finale locks the record, shows the original CG, then returns to the snow', async ({page,isMobile},info)=>{
+  await observeGame(page);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/?mode=endless&seed=2019');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  await page.evaluate(()=>{
+    const scene=window.classicTestGame.scene.getScene('EndlessScene');
+    scene.started=true;
+    scene.run.highest=55000;
+    scene.run.gifts=31;
+  });
+  await expect(page.getByRole('heading',{name:'My Star',exact:true})).toBeVisible();
+  await expect(page.locator('.star-cg img')).toHaveJSProperty('complete',true);
+  expect(await page.locator('.star-cg img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
+  const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('santajump.endless.record.v1')));
+  expect(record).toEqual({height:55000,gifts:31});
+  if(isMobile){
+    await page.screenshot({path:info.outputPath('my-star.png'),scale:'css'});
+    await page.getByRole('button',{name:'Skip to result'}).click();
+  } else {
+    await expect(page.getByRole('heading',{name:'Back to the snow'})).toBeVisible();
+  }
+  await expect(page.getByRole('heading',{name:'My Star reached'})).toBeVisible({timeout:8500});
+  await expect(page.getByRole('heading',{name:'Run over'})).toHaveCount(0);
   expect(errors).toEqual([]);
 });
