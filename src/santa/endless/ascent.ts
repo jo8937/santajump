@@ -635,6 +635,10 @@ export class Run {
   public frames = 0;
   public santaSpeed:1|2=1;
   public highest = 0;
+  private carriedHeight=0;
+  public get mapSeed(){return this.seed;}
+  public get scoreHeight(){return this.carriedHeight+this.highest;}
+  public get skillPeak(){return Math.max(this.highest,this.carriedHeight>0?HOME_STAR_METERS*10:0);}
   public gifts = 0;
   public giftItems: Gift[] = [];
   public giftPickups: Gift[] = [];
@@ -649,7 +653,7 @@ export class Run {
   public wallJump: WallEffect|undefined;
   public airJump: {frame:number;x:number;y:number}|undefined;
   private deepSpaceJump=new AirJump();
-  public get airJumpReady(){return !this.flight&&this.deepSpaceJump.available(this.highest);}
+  public get airJumpReady(){return !this.flight&&this.deepSpaceJump.available(this.skillPeak);}
   private wallBoost=new WallBoost();
   public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
   private lookbackPeak=0;
@@ -703,7 +707,10 @@ export class Run {
   public readonly outerWalker:OuterWalker;
   private view: number;
 
-  constructor(seed: number, viewport = 600, infiniteRescues=false) {
+  private readonly seed:number;
+
+  constructor(seed:number, viewport = 600, infiniteRescues=false) {
+    this.seed=seed;
     this.infiniteRescues=infiniteRescues;
     this.random = seedRandom(seed);
     this.giftRandom = seedRandom(seed ^ 0x2c9277b5);
@@ -713,6 +720,18 @@ export class Run {
     this.meteorRandom = seedRandom(seed ^ 0xa96f4261);
     this.view = viewport;
     this.extend();
+  }
+
+  nextSky():Run{
+    if(this.highest<HOME_STAR_METERS*10)throw new Error('Cannot continue before reaching My Star');
+    const next=new Run((this.seed+0x9e3779b9)>>>0,this.view,this.infiniteRescues);
+    next.carriedHeight=Math.floor(this.scoreHeight);
+    next.gifts=this.gifts;
+    next.stock=this.stock;
+    next.lifeThreshold=this.lifeThreshold;
+    next.santaSpeed=this.santaSpeed;
+    if(next.giftCapReached){next.giftItems.length=0;next.giftFever.finish();}
+    return next;
   }
 
   private planLongShelf(){
@@ -1109,7 +1128,7 @@ export class Run {
       this.springOrigin=lift.y;
     }
     if(this.sustainedJump.update({
-      peak:Math.max(this.highest,this.player.y),held,airborne:!this.player.landed,
+      peak:Math.max(this.skillPeak,this.player.y),held,airborne:!this.player.landed,
       fromGround:lift.landed,ordinary:!launching,upwardVelocity:this.player.vy,
     })){
       this.player={...this.player,vy:Math.max(this.player.vy,LONG_JUMP_SPEED),cut:true};
@@ -1118,7 +1137,7 @@ export class Run {
     }
     const bounced=!lift.landed&&!this.player.landed&&lift.direction!==this.player.direction;
     const wall=this.wallBoost.update({
-      frame:this.frames,peak:Math.max(this.highest,this.player.y),held,
+      frame:this.frames,peak:Math.max(this.skillPeak,this.player.y),held,
       airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
       descending:lift.vy<0&&this.player.vy<0&&
         screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view,
@@ -1133,7 +1152,7 @@ export class Run {
       if(!wall.recovery)this.lookbackWide=true;
     }
     if(this.deepSpaceJump.update({
-      peak:Math.max(this.highest,this.player.y),held,wallLaunch:Boolean(wall.launch),
+      peak:Math.max(this.skillPeak,this.player.y),held,wallLaunch:Boolean(wall.launch),
       airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
       fromGround:lift.landed||wasOnGround,upwardVelocity:this.player.vy,
     })){

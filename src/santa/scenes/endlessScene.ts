@@ -70,6 +70,8 @@ export class EndlessScene extends Phaser.Scene {
   private stageId = '';
   private giftTrail: Phaser.GameObjects.Image[] = [];
   private endingAt: number | undefined;
+  private followingSky:Run|undefined;
+  private followingSeed:number|undefined;
   private endingDone = false;
   private endingSkip: HTMLButtonElement;
   private accumulator = 0;
@@ -440,18 +442,18 @@ export class EndlessScene extends Phaser.Scene {
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
       const current = this.run.player;
-      const airWasUnlocked=this.run.highest>=AIR_JUMP_METERS*10;
-      const wallWasUnlocked=this.run.highest>=WALL_BOOST_METERS*10;
-      const longWasUnlocked=this.run.highest>=LONG_JUMP_METERS*10;
+      const airWasUnlocked=this.run.skillPeak>=AIR_JUMP_METERS*10;
+      const wallWasUnlocked=this.run.skillPeak>=WALL_BOOST_METERS*10;
+      const longWasUnlocked=this.run.skillPeak>=LONG_JUMP_METERS*10;
       const previousLives = this.run.extraLives;
       this.run.tick(held || this.pendingJump);
       if (this.run.boostLaunch || this.run.longJump || this.run.wallJump)
         this.boostPresentation.start(this.time.now);
       if(this.run.longJump)
         this.flashAirJump(this.run.longJump.x,this.run.longJump.y,true,'hold');
-      else if(!longWasUnlocked&&this.run.highest>=LONG_JUMP_METERS*10)
+      else if(!longWasUnlocked&&this.run.skillPeak>=LONG_JUMP_METERS*10)
         this.flashAirJump(this.run.player.x,this.run.player.y,false,'hold');
-      if(!wallWasUnlocked&&this.run.highest>=WALL_BOOST_METERS*10)
+      if(!wallWasUnlocked&&this.run.skillPeak>=WALL_BOOST_METERS*10)
         this.flashAirJump(this.run.player.x,this.run.player.y,false,'wall');
       if(this.run.airJump) {
         const {x,y}=this.run.airJump;
@@ -459,7 +461,7 @@ export class EndlessScene extends Phaser.Scene {
         this.flashAirJump(x,y,true);
         const volume=VOLUME[this.audioMode].jump;
         if(volume) this.soundJump.play({volume:volume*.62,rate:1.16});
-      }else if(!airWasUnlocked&&this.run.highest>=AIR_JUMP_METERS*10){
+      }else if(!airWasUnlocked&&this.run.skillPeak>=AIR_JUMP_METERS*10){
         this.flashAirJump(this.run.player.x,this.run.player.y,false);
       }
       if(this.run.spikeHit||this.run.walkerHit)this.skillJumpPresentation.reset();
@@ -599,12 +601,12 @@ export class EndlessScene extends Phaser.Scene {
     const available=!this.run.over&&this.resultAt===undefined&&this.endingAt===undefined;
     let show=false;
     for(const {icon,altitude} of this.skills){
-      const unlocked=available&&this.run.highest>=altitude;
+      const unlocked=available&&this.run.skillPeak>=altitude;
       if(icon.hidden===unlocked)icon.hidden=!unlocked;
       show ||= unlocked;
     }
     if(this.skillHud.hidden===show)this.skillHud.hidden=!show;
-    this.label.setText(Math.floor(this.run.highest / 10) + ' m');
+    this.label.setText(Math.floor(this.run.scoreHeight / 10) + ' m');
     this.stats.setText(this.run.isPractice ? 'Practice  ·  Gifts ' + this.run.gifts
       : 'Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
   }
@@ -757,7 +759,10 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private startHomeStar(time: number) {
+    if(this.endingAt!==undefined)return;
     this.endingAt=time;
+    this.followingSky=this.run.nextSky();
+    this.followingSeed=this.followingSky.mapSeed;
     this.lifeAward.reset();
     this.boostPresentation.reset();
     this.skillJumpPresentation.reset();
@@ -776,7 +781,7 @@ export class EndlessScene extends Phaser.Scene {
     if(VOLUME[this.audioMode].gift) this.soundGift.play({volume:VOLUME[this.audioMode].gift});
     // Commit the record before the animation or a potential tab close.
     this.best=saveScoredBest(this.run.isPractice,()=>window.localStorage,
-      {height:Math.floor(this.run.highest),gifts:this.run.gifts},this.best).best;
+      {height:Math.floor(this.run.scoreHeight),gifts:this.run.gifts},this.best).best;
     this.audioButton.hidden=true;
     this.speedButton.hidden=true;
     this.skillHud.hidden=true;
@@ -808,20 +813,29 @@ export class EndlessScene extends Phaser.Scene {
     document.getElementById('star-title')!.textContent='Back to the snow';
     const height=descentHeight(progress);
     this.scenery.paint(height,height,time);
-    this.santa.setVisible(true).setPosition(this.widthPx*.52+Math.sin(progress*14)*12,
-      this.heightPx*(.43+.30*progress));
+    // The platforms coming into view below the falling Santa already belong
+    // to the new seed. The ground stays in the same place at the handoff.
+    const incoming=this.followingSky?.platforms.filter(p=>{
+      const y=screenY(p.y,height,this.heightPx);
+      return height<this.heightPx*.65&&y>=-20&&y<this.heightPx;
+    })??[];
+    incoming.forEach((p,i)=>{
+      const tile=this.platforms[i]??(this.platforms[i]=this.add.image(0,0,'panel').setOrigin(0,0));
+      tile.setPosition(p.x,screenY(p.y,height,this.heightPx)).setDisplaySize(p.width,20)
+        .clearTint().setAlpha(1).setVisible(true);
+    });
+    this.platforms.slice(incoming.length).forEach(p=>p.setVisible(false));
+    this.santa.setVisible(true).setPosition(this.widthPx/2+Math.sin(progress*14)*12*(1-progress),
+      this.heightPx*(.43+.37*progress));
   }
 
   private finishHomeStar() {
-    if(this.endingDone || this.endingAt===undefined) return;
+    if(this.endingDone || this.endingAt===undefined||!this.followingSky||this.followingSeed===undefined)return;
     this.endingDone=true;
-    this.scenery.paint(0,0,this.time.now);
-    this.santa.setVisible(true).setPosition(this.widthPx*.52,this.heightPx*.76);
-    document.getElementById('star-ending')!.hidden=true;
-    this.showResult(true);
+    this.resetRun(this.followingSeed,this.followingSky);
   }
 
-  private showResult(clear = false) {
+  private showResult() {
     this.soundBgm.stop();
     this.soundJump.stop();
     this.soundRescue.stop();
@@ -837,10 +851,9 @@ export class EndlessScene extends Phaser.Scene {
     this.stageStamp.hide();
     const panel = document.getElementById('run-result')!;
     const report = document.getElementById('run-height')!;
-    const score = {height: Math.floor(this.run.highest), gifts: this.run.gifts};
-    const saved = clear ? {best:this.best,improved:false,persisted:false}
-      : saveScoredBest(this.run.isPractice,() => window.localStorage,score,this.best);
-    document.getElementById('run-title')!.textContent = clear ? 'My Star reached' : 'Run over';
+    const score = {height: Math.floor(this.run.scoreHeight), gifts: this.run.gifts};
+    const saved = saveScoredBest(this.run.isPractice,() => window.localStorage,score,this.best);
+    document.getElementById('run-title')!.textContent = 'Run over';
     this.best = saved.best;
     this.paintScore();
     this.audioButton.inert = true;
@@ -853,17 +866,14 @@ export class EndlessScene extends Phaser.Scene {
       + (saved.improved && !saved.persisted ? ' (not saved)' : '');
     document.getElementById('retry-run')!.setAttribute('href',practiceRunHref(this.run.isPractice,this.seed));
     document.getElementById('new-run')!.setAttribute('href',practiceRunHref(this.run.isPractice));
-    panel.toggleAttribute('data-clear', clear);
     panel.hidden = false;
-    if (!clear) {
-      this.rescueHint.setVisible(false);
-      this.paintLife(false,true);
-      this.santa.anims.stop();
-      this.santa.setVisible(false);
-      for (const star of this.giftTrail) star.setVisible(false);
-      this.resultSanta.setVisible(true).setTexture('scg', 2).setAngle(0);
-      this.paintResult(this.resultAt);
-    }
+    this.rescueHint.setVisible(false);
+    this.paintLife(false,true);
+    this.santa.anims.stop();
+    this.santa.setVisible(false);
+    for (const star of this.giftTrail) star.setVisible(false);
+    this.resultSanta.setVisible(true).setTexture('scg', 2).setAngle(0);
+    this.paintResult(this.resultAt);
     document.getElementById('retry-run')!.focus({preventScroll:true});
   }
 
@@ -917,11 +927,10 @@ export class EndlessScene extends Phaser.Scene {
     } else this.resetRun(this.retrySeed!);
   }
 
-  private resetRun(seed: number) {
+  private resetRun(seed:number,continuing?:Run) {
     this.soundRescue.stop();
     const panel = document.getElementById('run-result')!;
     panel.hidden = true;
-    panel.removeAttribute('data-clear');
     panel.classList.remove('retrying');
     (panel.firstElementChild as HTMLElement).inert = false;
     this.resultSanta.setVisible(false);
@@ -935,14 +944,18 @@ export class EndlessScene extends Phaser.Scene {
     this.resultAt = this.retryAt = this.retrySeed = this.endingAt = undefined;
     this.endingDone = false;
     const ending = document.getElementById('star-ending')!;
+    ending.hidden=true;
     ending.classList.remove('returning');
+    if(document.activeElement===this.endingSkip)this.endingSkip.blur();
+    this.followingSky=undefined;
+    this.followingSeed=undefined;
     document.getElementById('star-title')!.textContent = 'My Star';
     this.seed = seed;
     const url = new URL(location.href);
     url.searchParams.set('seed', String(seed));
     history.replaceState(history.state, '', url);
     const speed=this.run.santaSpeed;
-    this.run = new Run(seed, this.heightPx,this.run.isPractice);
+    this.run = continuing??new Run(seed,this.heightPx,this.run.isPractice);
     this.run.santaSpeed=speed;
     this.paintSantaSpeed();
     this.wasSpikeStunned=false;

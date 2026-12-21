@@ -335,7 +335,7 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
   expect(errors).toEqual([]);
 });
 
-test('hidden finale locks the record, shows the original CG, then returns to the snow', async ({page,isMobile},info)=>{
+test('hidden finale locks the record, shows the original CG, then lands on a fresh seed with carryover', async ({page,isMobile},info)=>{
   await observeGame(page);
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
@@ -345,7 +345,7 @@ test('hidden finale locks the record, shows the original CG, then returns to the
     const scene=window.classicTestGame.scene.getScene('EndlessScene');
     scene.started=true;
     scene.run.highest=56000;
-    scene.run.gifts=31;
+    for(let id=0;id<31;id++)scene.run.pickUpGift({id:3000+id,x:100,y:100});
   });
   await expect(page.getByRole('heading',{name:'My Star',exact:true})).toBeVisible();
   await expect(page.locator('.star-cg img')).toHaveJSProperty('complete',true);
@@ -354,11 +354,17 @@ test('hidden finale locks the record, shows the original CG, then returns to the
   expect(record).toEqual({height:56000,gifts:31});
   if(isMobile){
     await page.screenshot({path:info.outputPath('my-star.png'),scale:'css'});
-    await page.getByRole('button',{name:'Skip to result'}).click();
+    await page.getByRole('button',{name:'Skip descent'}).click();
   } else {
     await expect(page.getByRole('heading',{name:'Back to the snow'})).toBeVisible();
   }
-  await expect(page.getByRole('heading',{name:'My Star reached'})).toBeVisible({timeout:8500});
+  await expect.poll(()=>page.evaluate(()=>{
+    const s=window.classicTestGame.scene.getScene('EndlessScene');
+    return {seed:s.seed,local:s.run.highest,score:s.run.scoreHeight,lives:s.run.extraLives,gifts:s.run.gifts,
+      skillCount:document.querySelectorAll('#unlocked-skills [data-skill]:not([hidden])').length,
+      started:s.started,x:s.run.player.x,y:s.run.player.y,label:s.label.text};
+  }),{timeout:8500}).toEqual({seed:(2019+0x9e3779b9)>>>0,local:0,score:56000,lives:3,gifts:31,skillCount:4,started:false,x:200,y:0,label:'5600 m'});
+  if(isMobile)await page.screenshot({path:info.outputPath('next-sky-ground.png'),scale:'css'});
   await expect(page.getByRole('heading',{name:'Run over'})).toHaveCount(0);
   expect(errors).toEqual([]);
 });
