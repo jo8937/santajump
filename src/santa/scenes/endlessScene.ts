@@ -24,6 +24,7 @@ export class EndlessScene extends Phaser.Scene {
   private sceneryHeight=0;
   private sceneryCamera=0;
   private stageBanner: Phaser.GameObjects.Text;
+  private meteorGraphic: Phaser.GameObjects.Graphics;
   private stageId = '';
   private bannerUntil = 0;
   private giftTrail: Phaser.GameObjects.Image[] = [];
@@ -50,6 +51,7 @@ export class EndlessScene extends Phaser.Scene {
     this.best = readBest(() => window.localStorage);
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.scenery = new EndlessScenery(this, this.widthPx, this.heightPx, this.reduceMotion);
+    this.meteorGraphic=this.add.graphics().setDepth(1.7);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
 
     for (const [key, start, end] of [['endless-left', 0, 3], ['endless-right', 5, 8]] as const) {
@@ -217,8 +219,49 @@ export class EndlessScene extends Phaser.Scene {
       img.setPosition(g.x, this.screenY(g.y)).setVisible(true);
     });
     this.giftPool.slice(gifts.length).forEach(img => img.setVisible(false));
+    this.paintMeteor();
     this.label.setText(Math.floor(this.run.highest / 10) + ' m  ·  Gifts ' + this.run.gifts
       + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
+  }
+
+  private paintMeteor() {
+    const g=this.meteorGraphic;
+    g.clear();
+    const event=this.run.meteor, hit=this.run.meteorImpact;
+    if(event){
+      const target=this.run.specials.find(p=>p.id===event.platformId);
+      if(target){
+        const x=target.x+target.width/2, y=this.screenY(target.y);
+        const remaining=event.impact-this.run.frames;
+        g.lineStyle(2,0xffa15c,this.reduceMotion?.72:.59+(Math.sin(this.run.frames*.25)+1)*.16);
+        g.strokeRect(target.x-3,y-3,target.width+6,25);
+        g.fillStyle(0xffc477,.88);
+        g.fillTriangle(x-5,y-27,x+5,y-27,x,y-18);
+        if(remaining<=29&&remaining>=0&&!this.reduceMotion){
+          const t=1-remaining/29, sx=event.fromLeft?-46:this.widthPx+46;
+          const mx=sx+(x-sx)*t, my=-34+(y+34)*t;
+          g.lineStyle(9,0xf26a42,.24);
+          g.lineBetween(mx,my,mx-(x-sx)*.14,my-(y+34)*.14);
+          g.lineStyle(3,0xffb965,.93);
+          g.lineBetween(mx,my,mx-(x-sx)*.11,my-(y+34)*.11);
+          g.fillStyle(0xffebbe,.96);g.fillCircle(mx,my,5);
+        }
+      }
+    }
+    if(hit){
+      const t=(this.run.frames-hit.frame)/29;
+      const y=this.screenY(hit.y);
+      if(this.reduceMotion){
+        g.fillStyle(0xffb866,(1-t)*.43);g.fillCircle(hit.x,y,8);
+      } else {
+        g.lineStyle(2,0xffbd70,(1-t)*.7);g.strokeCircle(hit.x,y,4+t*26);
+        g.fillStyle(0xffb36a,1-t);
+        for(let i=0;i<8;i++){
+          const angle=i/8*Math.PI*2,r=5+t*(23+i%3*7);
+          g.fillCircle(hit.x+Math.cos(angle)*r,y+Math.sin(angle)*r,1.4);
+        }
+      }
+    }
   }
 
   private paintBanner() {
@@ -243,6 +286,7 @@ export class EndlessScene extends Phaser.Scene {
     this.best=saveBest(()=>window.localStorage,{height:Math.floor(this.run.highest),gifts:this.run.gifts}).best;
     this.audioButton.hidden=true;
     this.stageBanner.setVisible(false);
+    this.meteorGraphic.clear();
     this.label.setVisible(false);
     [this.platforms,this.marks,this.giftPool,this.giftTrail].forEach(pool=>pool.forEach(x=>x.setVisible(false)));
     this.santa.setVisible(false);
