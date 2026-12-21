@@ -971,7 +971,7 @@ export class Run {
       this.pendingBoosts.some(pending=>this.tail.y<pending.option.y+1320);
     const skillLookAhead=this.highest>=AIR_JUMP_METERS*10-850?850:
       this.highest>=WALL_BOOST_METERS*10-1090?1090:0;
-    const lateBoostLookAhead=this.highest>=5750&&this.highest<METEOR_ALTITUDE-500?4300:0;
+    const lateBoostLookAhead=this.highest>=5750&&this.highest<METEOR_ALTITUDE-500?3780:0;
     const lookAhead=Math.max(this.view*1.25,skillLookAhead,longLookAhead,lateBoostLookAhead);
     while (this.tail.y < this.heightCamera + lookAhead || this.nextId <= LOOKAHEAD || needsBoostLookahead()) {
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
