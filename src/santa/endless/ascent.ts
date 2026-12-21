@@ -652,6 +652,7 @@ export class Run {
   private wallBoost=new WallBoost();
   public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
   private launchShelf?:Platform;
+  private boostCameraLead=false;
   public get returningBoostId(){
     return !this.player.landed&&this.player.vy<0?this.launchShelf?.id:undefined;
   }
@@ -877,6 +878,7 @@ export class Run {
 
   private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
     this.launchShelf=undefined;
+    this.boostCameraLead=false;
     if(!this.infiniteRescues&&!this.stock) return false;
     const hasNext=(p:Platform)=>this.platforms.some(next=>next.id===p.id+1&&this.anchors.get(next.id)?.platform===next);
     let anchor:Anchor | undefined;
@@ -1057,6 +1059,7 @@ export class Run {
     if(launching&&this.player.vy>0&&!this.player.landed){
       this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
       this.launchShelf=launching.kind==='boost'&&launching.breakAt===undefined?launching:undefined;
+      this.boostCameraLead=Boolean(this.launchShelf);
     }
     if(this.sustainedJump.update({
       peak:Math.max(this.highest,this.player.y),held,airborne:!this.player.landed,
@@ -1100,7 +1103,11 @@ export class Run {
       }
       if(landing&&crumbles(landing)&&landing.breakAt===undefined) landing.breakAt=this.frames+45;
     }
-    const follow=this.launchShelf&&this.player.vy>0?.54:.36;
+    // Blend the wider launch framing out as upward speed is lost. Swapping
+    // the offsets at the crest would move the whole canvas by 18% of its height.
+    if(this.player.vy<=0||this.player.landed)this.boostCameraLead=false;
+    const boostLead=this.boostCameraLead?Math.min(1,this.player.vy/850):0;
+    const follow=.36+.18*boostLead;
     const nextCamera=Math.max(this.heightCamera,this.player.y-this.view*follow);
     const walkerTop=screenY(0,nextCamera,this.view);
     if(this.hitWalker(walkerTop,walkerTop-this.view,advanceWorld))return false;

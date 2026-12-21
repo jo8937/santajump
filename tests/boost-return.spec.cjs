@@ -16,17 +16,20 @@ test('the launch platform comes back into view before a missed big jump can land
     r.player={x:217,y:700,landed:true,direction:1,vy:0,ticks:0,cut:false};
     r.heightCamera=700-s.heightPx*.2;
     r.platforms=[];r.specials=[pad];
-    let hidden=false;
+    let hidden=false,crestDelta;
     for(let i=0;i<130;i++){
+      const priorSpeed=r.player.vy,priorScreen=s.screenY(r.player.y);
       s.accumulator=0;s.update(s.time.now,17);
+      if(priorSpeed>0&&r.player.vy<=0)crestDelta=Math.abs(s.screenY(r.player.y)-priorScreen);
       if(!r.specials.includes(pad)&&s.screenY(pad.y)>=s.heightPx)hidden=true;
       const y=s.screenY(pad.y);
       if(hidden&&r.returningBoostId===pad.id&&y<s.heightPx-14&&r.specials.includes(pad)){
-        return {hidden,highlight:Boolean(s.gimmickGraphic.commandBuffer.length),visible:s.platforms.some(o=>o.visible&&o.x===pad.x&&o.y===y),beforeContact:r.player.y>pad.y,lives:r.extraLives};
+        return {hidden,crestDelta,highlight:Boolean(s.gimmickGraphic.commandBuffer.length),visible:s.platforms.some(o=>o.visible&&o.x===pad.x&&o.y===y),beforeContact:r.player.y>pad.y,lives:r.extraLives};
       }
     }
     return {hidden};
   });
-  expect(proof).toEqual({hidden:true,highlight:true,visible:true,beforeContact:true,lives:1});
+  expect(proof).toMatchObject({hidden:true,highlight:true,visible:true,beforeContact:true,lives:1});
+  expect(proof.crestDelta).toBeLessThan(8);
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('boost-return-shelf.png'),scale:'css'});
 });
