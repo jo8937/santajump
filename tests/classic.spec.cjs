@@ -377,9 +377,16 @@ test('photographic scenery scrolls up from above instead of changing the whole f
       return {ground:panorama.ground?.y,terrain:panorama.ground?.texture.key,layers:panorama.layers.map(layer=>({sky:layer.sky.y,far:layer.far.y,near:layer.near.y,visible:layer.sky.visible}))};
     };
     const village=snap(0),ridge=snap(100),early=snap(210).layers,later=snap(237).layers;
-    return {village,ridge,early,later,photos:['scenery-earth-photo','scenery-space-photo','scenery-planet-photo','scenery-nordic-panorama'].every(k=>game.textures.exists(k))};
+    snap(410);
+    // Loader success alone is insufficient: a gradient without the photo
+    // has no horizontal variation at a constant y in this sky texture.
+    const atlasPixels=panorama.layers[0].sky.texture.context.getImageData(0,90,200,1).data;
+    const green=new Set(Array.from({length:200},(_,i)=>atlasPixels[i*4+1]));
+    snap(237);
+    return {village,ridge,early,later,detail:green.size,photos:['scenery-earth-photo','scenery-space-photo','scenery-planet-photo','scenery-nordic-panorama'].every(k=>game.textures.exists(k))};
   });
   expect(values.photos).toBe(true);
+  expect(values.detail).toBeGreaterThan(15);
   expect(values.village.terrain).toEqual(values.ridge.terrain);
   expect(values.ridge.ground).toBeGreaterThan(values.village.ground);
   expect(values.early[1].visible).toBe(true);
