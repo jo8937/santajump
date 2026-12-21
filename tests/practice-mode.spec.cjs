@@ -48,9 +48,23 @@ test('private practice has infinite rescue, keeps restart mode, and never saves 
   const state=()=>page.evaluate(()=>{
     const s=window.practiceGame?.scene.getScene('EndlessScene');
     return s?.run&&{practice:s.run.isPractice,lives:Number.isFinite(s.run.extraLives)?s.run.extraLives:'unlimited',
-      badge:s.lifeCount?.text,height:s.run.highest,flight:Boolean(s.run.rescueFlight),over:s.run.over,seed:s.seed};
+      badge:s.lifeCount?.text,gift:s.nextLifeText?.text,
+      gauge:s.progressGift?.visible&&s.nextLifeText?.visible&&s.nextLifeBar?.visible,height:s.run.highest,flight:Boolean(s.run.rescueFlight),over:s.run.over,seed:s.seed};
   });
-  await expect.poll(state).toMatchObject({practice:true,lives:'unlimited',badge:'∞'});
+  await expect.poll(state).toMatchObject({practice:true,lives:'unlimited',badge:'∞',gift:'0/10  →  +1',gauge:true});
+  await page.evaluate(()=>{
+    const s=window.practiceGame.scene.getScene('EndlessScene');
+    for(let id=0;id<9;id++)s.run.pickUpGift({id,x:100,y:100});
+    s.paint();
+  });
+  await expect.poll(state).toMatchObject({badge:'∞',gift:'9/10  →  +1',gauge:true});
+  await page.evaluate(()=>{
+    const s=window.practiceGame.scene.getScene('EndlessScene');
+    s.run.pickUpGift({id:9,x:100,y:100});
+    s.paint();
+  });
+  await expect.poll(state).toMatchObject({badge:'∞',gift:'10/20  →  +1',gauge:true});
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('practice-gift-gauge.png'),scale:'css'});
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
     s.started=true;
@@ -59,7 +73,7 @@ test('private practice has infinite rescue, keeps restart mode, and never saves 
   await expect.poll(state).toMatchObject({practice:true,lives:'unlimited',flight:true,over:false});
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'Restart',exact:true}).click();
-  await expect.poll(state).toMatchObject({practice:true,lives:'unlimited',height:0,flight:false,over:false});
+  await expect.poll(state).toMatchObject({practice:true,lives:'unlimited',height:0,flight:false,over:false,gift:'0/10  →  +1',gauge:true});
   const seed=(await state()).seed;
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
