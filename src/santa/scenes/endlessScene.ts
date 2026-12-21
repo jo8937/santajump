@@ -1,10 +1,13 @@
 import {Run, STEP_MS} from '../endless/ascent';
+import {readBest, saveBest, Score} from '../endless/records';
 
 export class EndlessScene extends Phaser.Scene {
   public run: Run;
   private santa: Phaser.GameObjects.Sprite;
   private space: Phaser.Input.Keyboard.Key;
   private platforms: Phaser.GameObjects.Image[] = [];
+  private giftPool: Phaser.GameObjects.Image[] = [];
+  private best: Score;
   private label: Phaser.GameObjects.Text;
   private soundJump: Phaser.Sound.BaseSound;
   private soundBgm: Phaser.Sound.BaseSound;
@@ -23,6 +26,7 @@ export class EndlessScene extends Phaser.Scene {
     this.seed = raw !== null && /^\d{1,10}$/.test(raw) && Number(raw) <= 0xffffffff
       ? Number(raw) : (Math.random() * 0x100000000) >>> 0;
     this.run = new Run(this.seed, this.heightPx);
+    this.best = readBest(() => window.localStorage);
     this.add.image(0, 0, 'bg').setOrigin(0, 0).setDisplaySize(this.widthPx, this.heightPx);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
 
@@ -44,7 +48,7 @@ export class EndlessScene extends Phaser.Scene {
       this.soundJump.destroy();
     });
     this.label = this.add.text(16, 13, '', {
-      fontFamily: 'system-ui, sans-serif', fontSize: '18px', color: '#fefefe',
+      fontFamily: 'system-ui, sans-serif', fontSize: '16px', color: '#fefefe',
       padding: {x: 9, y: 5}, backgroundColor: '#081052'
     }).setDepth(3);
     this.paint();
@@ -80,14 +84,28 @@ export class EndlessScene extends Phaser.Scene {
       img.setPosition(p.x, this.screenY(p.y)).setDisplaySize(p.width, 20).setVisible(true);
     });
     this.platforms.slice(visible.length).forEach(img => img.setVisible(false));
-    this.label.setText(Math.floor(this.run.highest / 10) + ' m');
+    const gifts = this.run.giftItems.filter(g => this.screenY(g.y) > -24 && this.screenY(g.y) < this.heightPx + 24);
+    gifts.forEach((g, i) => {
+      const img = this.giftPool[i] || (this.giftPool[i] = this.add.image(0, 0, 'hukuro').setDisplaySize(25, 25).setDepth(1));
+      img.setPosition(g.x, this.screenY(g.y)).setVisible(true);
+    });
+    this.giftPool.slice(gifts.length).forEach(img => img.setVisible(false));
+    this.label.setText(Math.floor(this.run.highest / 10) + ' m  ·  Gifts ' + this.run.gifts
+      + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
   }
 
   private showResult() {
     this.soundBgm.stop();
     const panel = document.getElementById('run-result')!;
     const report = document.getElementById('run-height')!;
-    report.textContent = Math.floor(this.run.highest / 10) + ' m';
+    const score = {height: Math.floor(this.run.highest), gifts: this.run.gifts};
+    const saved = saveBest(() => window.localStorage, score);
+    this.best = saved.best;
+    report.textContent = Math.floor(score.height / 10) + ' m · Gifts ' + score.gifts;
+    document.getElementById('run-record')!.textContent =
+      (saved.improved && saved.persisted ? 'New best: ' : 'Best: ')
+      + Math.floor(this.best.height / 10) + ' m · Gifts ' + this.best.gifts
+      + (saved.improved && !saved.persisted ? ' (not saved)' : '');
     document.getElementById('retry-run')!.setAttribute('href', '?mode=endless&seed=' + this.seed);
     panel.hidden = false;
     document.getElementById('retry-run')!.focus();

@@ -14,6 +14,7 @@ export type Motion = {
   ticks: number; cut: boolean; landed: boolean;
 };
 export type Platform = { id: number; x: number; y: number; width: number };
+export type Gift = { id: number; x: number; y: number };
 export type Hint = { releaseAfter: number; landed: Motion; platform: Platform };
 
 const stand = (x: number, y: number, direction: Direction): Motion =>
@@ -102,16 +103,20 @@ export class Run {
   public player = startingMotion();
   public platforms: Platform[] = [startingPlatform];
   public highest = 0;
+  public gifts = 0;
+  public giftItems: Gift[] = [];
   public heightCamera = 0;
   public over = false;
   public floor = 0;
   private tail = startingMotion();
   private nextId = 1;
   private random: () => number;
+  private giftRandom: () => number;
   private view: number;
 
   constructor(seed: number, viewport = 600) {
     this.random = seedRandom(seed);
+    this.giftRandom = seedRandom(seed ^ 0x2c9277b5);
     this.view = viewport;
     this.extend();
   }
@@ -121,12 +126,23 @@ export class Run {
       const next = planNext(this.tail, this.nextId++, this.random);
       this.tail = next.landed;
       this.platforms.push(next.platform);
+      if (next.platform.id > 1 && this.giftRandom() < .43) {
+        const {id, x, y, width} = next.platform;
+        this.giftItems.push({id, x: x + width * (.2 + this.giftRandom() * .6), y: y + 34});
+      }
     }
   }
 
   tick(held: boolean) {
     if (this.over) return;
     this.player = step(this.player, held, this.platforms);
+    this.giftItems = this.giftItems.filter(g => {
+      if (Math.abs(this.player.x - g.x) <= 25 && Math.abs(this.player.y + 28 - g.y) <= 22) {
+        this.gifts++;
+        return false;
+      }
+      return g.y >= this.heightCamera - this.view - KEEP_BELOW;
+    });
     this.highest = Math.max(this.highest, this.player.y);
     this.heightCamera = Math.max(this.heightCamera, this.player.y - this.view * .36);
     if (this.player.landed) {
