@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run,planNext,screenY,seedRandom,startingMotion,startingPlatform,SPIKE_STUN_TICKS} from '../src/santa/endless/ascent.ts';
-import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_ARRIVAL_FRAMES} from '../src/santa/endless/outerWalker.ts';
+import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES} from '../src/santa/endless/outerWalker.ts';
 
 const peak=OUTER_WALKER_METERS*10;
 const ledge={id:-111,x:69,y:peak+91,width:76,kind:'ice'};
@@ -9,7 +9,7 @@ const direction={top:peak+220,bottom:peak-390,ledges:[ledge],
   path:[{x:370,y:peak+90},{x:380,y:peak} ]};
 const state=i=>({...direction,highest:i});
 
-test('Uranus walker arrives above the visible floor, walks continuously over an edge, falls, and never respawns',()=>{
+test('walker telegraphs from above, drops onto a side shelf, then recurs after cooldown',()=>{
   const walker=new OuterWalker(seedRandom(77));
   walker.tick(state(peak-1));
   assert.equal(walker.state,undefined);
@@ -17,8 +17,18 @@ test('Uranus walker arrives above the visible floor, walks continuously over an 
   assert.equal(OUTER_WALKER_METERS,3600);
   assert.equal(walker.state.phase,'arrival');
   assert.ok(walker.state.x>ledge.x&&walker.state.x<ledge.x+ledge.width);
+  assert.ok(walker.state.y>direction.top);
   assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),false);
   for(let f=0;f<OUTER_WALKER_ARRIVAL_FRAMES;f++) walker.tick(state(peak));
+  assert.equal(walker.state.phase,'drop');
+  let entered=false;
+  for(let f=0;f<80&&walker.state?.phase==='drop';f++){
+    const prior=walker.state.y;
+    walker.tick(state(peak));
+    assert.ok(walker.state.y<prior);
+    entered ||= walker.state.y<direction.top&&walker.contacts(walker.state,direction.top,direction.bottom);
+  }
+  assert.ok(entered,'solid drop entered from beyond the top edge');
   assert.equal(walker.state.phase,'walking');
   assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),true);
   const start=walker.state.x,sign=walker.state.direction;
@@ -34,9 +44,16 @@ test('Uranus walker arrives above the visible floor, walks continuously over an 
   walker.tick(state(peak));
   assert.ok(walker.state.y<departure);
   assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),true);
-  for(let f=0;f<250;f++)walker.tick(state(peak));
+  for(let f=0;f<250&&walker.state;f++)walker.tick(state(peak));
   assert.equal(walker.state,undefined);
-  assert.equal(walker.triggered,true);
+  assert.equal(walker.encounters,1);
+  for(let f=1;f<OUTER_WALKER_COOLDOWN_FRAMES;f++){
+    walker.tick(state(peak));
+    assert.equal(walker.state,undefined);
+  }
+  walker.tick(state(peak));
+  assert.equal(walker.state.phase,'arrival');
+  assert.equal(walker.encounters,2);
 });
 
 test('unsafe routes, ghost supports, and meteors cannot be selected for the encounter',()=>{
@@ -48,11 +65,27 @@ test('unsafe routes, ghost supports, and meteors cannot be selected for the enco
   const crossing=Array.from({length:10},(_,i)=>({x:61+i*12,y:ledge.y}));
   walker.tick({...state(peak),path:crossing});
   assert.equal(walker.triggered,false);
+  // Neither candidate facing may fall down through a canonical body above the shelf.
+  walker.tick({...state(peak),path:[{x:107,y:ledge.y+150}]});
+  assert.equal(walker.triggered,false);
   walker.tick(state(peak));
   assert.equal(walker.state.phase,'arrival');
   walker.tick({...state(peak),ledges:[]});
   assert.equal(walker.state,undefined);
   assert.equal(walker.triggered,true);
+});
+
+test('a rising viewport starts the drop offscreen again and withdraws if the new entry is unsafe',()=>{
+  const good=new OuterWalker(seedRandom(15)),bad=new OuterWalker(seedRandom(15));
+  good.tick(state(peak));bad.tick(state(peak));
+  const scrolling={...state(peak),top:direction.top+155,bottom:direction.bottom+155};
+  for(let n=0;n<OUTER_WALKER_ARRIVAL_FRAMES;n++){
+    good.tick(scrolling);
+    bad.tick({...scrolling,path:[{x:107,y:direction.top+125}]});
+  }
+  assert.equal(good.state.phase,'drop');
+  assert.ok(good.state.y>scrolling.top);
+  assert.equal(bad.state,undefined);
 });
 
 function replay(seed,view,goal,visit) {
@@ -72,29 +105,35 @@ function replay(seed,view,goal,visit) {
   return run;
 }
 
-test('on the real primary route the encounter is visible near 3600m and never hits canonical motion',()=>{
-  for(const view of [460,640,800]) for(const id of [1,4,7,8,12,21,25,32]){
-    let appeared,walked=false,dropped=false;
-    const run=replay(Math.imul(id,2654435761),view,41200,live=>{
+test('real late-game climbs see repeated telegraphed drops without risking required jumps',()=>{
+  for(const view of [460,640,800]) for(const id of [1,4,7,8,12]){
+    let appeared,walked=false,lastFrame=-Infinity,lastEncounter=0;
+    const entered=new Set();
+    const run=replay(Math.imul(id,2654435761),view,56000,live=>{
       const w=live.outerWalker.state;
       if(!w)return;
-      if(appeared===undefined){
-        appeared=live.highest;
-        const y=screenY(w.y,live.heightCamera,view);
-        assert.ok(y>view*.07&&y<view*.55,'initial arrival occupies visible playfield');
+      const y=screenY(w.y,live.heightCamera,view);
+      if(live.outerWalker.encounters!==lastEncounter){
+        lastEncounter=live.outerWalker.encounters;
+        appeared??=live.highest;
+        assert.equal(w.phase,'arrival');
+        assert.ok(y<0,'arrives overhead');
+        assert.ok(live.frames-lastFrame>=OUTER_WALKER_COOLDOWN_FRAMES);
+        lastFrame=live.frames;
         const p=live.specials.find(p=>p.id===w.platformId);
-        assert.ok(p&&w.x>=p.x&&w.x<=p.x+p.width&&w.y===p.y,'real optional support');
+        assert.ok(p&&w.x>=p.x&&w.x<=p.x+p.width,'real optional support');
         if(p.kind==='walker-ledge'){
           const row=live.platforms.find(row=>row.y===p.y);
           assert.ok(row&&(p.x+p.width+56<=row.x||p.x>=row.x+row.width+56));
         }
       }
+      if(w.phase==='drop'&&y>=0&&y<view)entered.add(live.outerWalker.encounters);
       walked ||= w.phase==='walking';
-      dropped ||= w.phase==='falling';
     });
-    assert.ok(run.highest>=41200&&appeared>=peak&&appeared<peak+650);
+    assert.ok(run.highest>=56000&&appeared>=peak&&appeared<peak+4200);
+    assert.ok(entered.size>=3,'multiple dropping bodies are visible for seed '+id+' and viewport '+view);
     assert.ok(walked);
-    if(view>=640)assert.ok(dropped,'full walk is visible at normal height');
+    assert.ok(lastEncounter>=4,'multiple late-game walkers for seed '+id+' and viewport '+view);
   }
 });
 

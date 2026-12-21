@@ -9,7 +9,7 @@ import {WALL_BOOST_METERS, WallBoost, wallBoostVelocity, type WallSide} from './
 import {LongJump,LONG_JUMP_HOLD_FRAMES,LONG_JUMP_METERS,LONG_JUMP_SPEED} from './longJump.ts';
 import {PERCHED_BOX_OFFSET,platformGiftValue} from './giftBox.ts';
 import {GiftFever,MAX_RUN_GIFTS,MAX_LIFE_GIFT_TARGET,touchesGift} from './giftFever.ts';
-import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS} from './outerWalker.ts';
+import {OuterWalker} from './outerWalker.ts';
 
 export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
@@ -345,10 +345,19 @@ function spikeRunway(origin:Motion,base:Platform,main:Platform,specials:readonly
 function optionalPlatform(from: Motion, base: Platform, main: Platform, index: number,
     allowSpike:boolean, specials:readonly Platform[]): Platform | undefined {
   const scripted=EARLY_OPTIONS[main.id];
-  if (!scripted && (main.id<10 || main.id%2!==0)) return;
+  // Add side routes on previously empty rows, without changing the
+  // tutorial and authored jump motifs. Do not turn every tier into a fork.
+  const addedRow=!scripted&&main.id%2!==0&&main.id>=19&&main.id%6!==1;
+  if (!scripted && (main.id<10 || (main.id%2!==0&&!addedRow))) return;
   const zone=main.y>=8000?3:main.y>=5500?2:main.y>=3000?1:0;
   const poolSize=Math.min(6+zone,MIXED_OPTIONS.length);
-  const raw=scripted??MIXED_OPTIONS[(main.id/2+Math.floor(index/7))%poolSize];
+  // Odd-row additions use their own rotation; the even-row selection
+  // and its accounting stay independent of these additional candidates.
+  const sidePool=zone===0?[0,1,2,3,4]:zone===1?[0,1,2,3,4,6]:
+    zone===2?[0,1,2,3,4,6,7]:[0,1,2,3,4,6,7,8];
+  const angle=Math.floor(main.id/2);
+  const raw=scripted??MIXED_OPTIONS[addedRow?
+    sidePool[(angle+Math.floor(angle/7))%sidePool.length]:(angle+Math.floor(index/7))%poolSize];
   if(raw==='spike'&&allowSpike&&main.id%4===0){
     const runway=spikeRunway(from,base,main,specials);
     if(runway)return runway;
@@ -364,7 +373,14 @@ function optionalPlatform(from: Motion, base: Platform, main: Platform, index: n
   if(space<width+8) return;
   const travel=sliding?Math.min(25,(space-width)/2):0;
   const x=onLeft?(space-width)/2:WIDTH-space/2-width/2;
-  const option:Platform={id:-main.id,x,y:main.y,width,kind,originX:x,travel};
+  const options:Platform[]=[{id:-main.id,x,y:main.y,width,kind,originX:x,travel}];
+  // Offer narrow static alignments near either end of the same safe lane.
+  // Every variant retains full side separation from the required landing.
+  if(addedRow){
+    const min=onLeft?travel:WIDTH-space+travel,max=min+space-width-2*travel;
+    for(const align of [min,max])if(Math.abs(x-align)>4)
+      options.push({...options[0],x:align,originX:align});
+  }
   let ground = from;
   // Sample realistic one-button alternatives while applying the same
   // sustained boost live gameplay applies after the 400m milestone.
@@ -377,15 +393,16 @@ function optionalPlatform(from: Motion, base: Platform, main: Platform, index: n
       const charge=new LongJump();
       for (let frame = 0; frame < 80; frame++) {
         const was=player,held=frame<hold;
-        player=step(player,held,[base,main,option]);
+        player=step(player,held,[base,main]);
         if(charge.update({peak:Math.max(from.y,player.y),held,airborne:!player.landed,
           fromGround:was.landed,ordinary:true,upwardVelocity:player.vy})){
           player={...player,vy:LONG_JUMP_SPEED,cut:true};
         }
-        if (player.landed) {
-          if (player.y === option.y && overlaps(player.x, option)) return option;
-          break;
+        if(!player.landed&&was.y>=main.y&&player.vy<=0&&player.y<=main.y){
+          const option=options.find(p=>overlaps(player.x,p));
+          if(option)return option;
         }
+        if(player.landed)break;
         if (player.y < from.y - 2) break;
       }
     }
@@ -848,8 +865,8 @@ export class Run {
     while (this.tail.y < this.heightCamera + lookAhead || this.nextId <= LOOKAHEAD || needsBoostLookahead()) {
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
       const allowSpike=this.previous.y>=SPIKE_RUNWAY_METERS*10&&this.previous.y<HOME_STAR_METERS*10&&
-        next.platform.id-this.lastRunwayRow>=6;
-      const runwayTurn=allowSpike&&(Number.isFinite(this.lastRunwayRow)?next.platform.id%7===4:next.platform.id%3===1);
+        next.platform.id-this.lastRunwayRow>=5;
+      const runwayTurn=allowSpike&&(Number.isFinite(this.lastRunwayRow)?next.platform.id%3!==0:next.platform.id%3===1);
       const runway=runwayTurn?spikeRunway(this.tail,this.previous,next.platform,this.specials):undefined;
       const alternative=runway??optionalPlatform(this.tail,this.previous,next.platform,this.optionCount,
         allowSpike&&!runwayTurn,this.specials);
@@ -862,8 +879,9 @@ export class Run {
         }
       }else if (alternative) {
         this.specials.push(alternative);
-        this.optionCount++;
-        if ((alternative.y >= METEOR_ALTITUDE && alternative.kind!=='spike') ||
+        const fromOriginalSchedule=next.platform.id<19||next.platform.id%2===0||alternative.kind==='spike';
+        if(fromOriginalSchedule)this.optionCount++;
+        if ((fromOriginalSchedule && alternative.y >= METEOR_ALTITUDE && alternative.kind!=='spike') ||
             (routeMotif(next.platform.id)==='blink-timing'&&alternative.kind==='blink')) {
           const {id,x,y,width} = alternative;
           // Separate bonus collectible; original gifts and route RNG are unchanged.
@@ -1269,11 +1287,11 @@ export class Run {
 
   private hitWalker(top:number,bottom:number,advanceWorld:boolean){
     const highest=Math.max(this.highest,this.player.y);
-    const looking=advanceWorld&&!this.outerWalker.triggered&&highest>=OUTER_WALKER_METERS*10&&highest<OUTER_WALKER_END_METERS*10;
+    const looking=advanceWorld&&this.outerWalker.canSearch(highest,this.frames);
     if(!this.outerWalker.state&&(!looking||this.frames%5!==0))return false;
     const proposals=looking?this.walkerLedges(top,bottom):[];
-    const path=looking?this.walkerPath(top,bottom):[];
-    if(advanceWorld)this.outerWalker.tick({highest,top,bottom,ledges:proposals.length?[...this.specials,...proposals]:this.specials,
+    const path=advanceWorld&&(looking||this.outerWalker.needsEntryProof())?this.walkerPath(top+85,bottom):[];
+    if(advanceWorld)this.outerWalker.tick({frame:this.frames,highest,top,bottom,ledges:proposals.length?[...this.specials,...proposals]:this.specials,
       path,unavailableId:this.meteor?.platformId});
     const encounter=this.outerWalker.state;
     if(!encounter)return false;
