@@ -135,7 +135,8 @@ test('Endless opens from the menu, jumps, ends and retries the same seed', async
   expect(await assets()).toMatchObject({face:0, show:false, started:false, bgm:true, context:'running', tracks:1});
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('santajump.endless.record.v1')))).toEqual(record);
-  await page.getByRole('link',{name:'Mode select'}).click();
+  await page.getByRole('button',{name:'Pause'}).click();
+  await page.getByRole('link',{name:'Title'}).click();
   await expect(page.getByRole('heading',{name:'SantaJump'})).toBeVisible();
   expect(errors).toEqual([]);
 });
@@ -242,6 +243,8 @@ test('live gift feedback sparks once and respects quiet and mute', async ({page}
   await page.goto('/?mode=endless&seed=42');
   const button = page.getByRole('button',{name:/^Sound:/});
   await expect(button).toHaveText('Sound: On');
+  await expect(button).toHaveAttribute('data-audio-mode','on');
+  expect(await button.evaluate(el=>getComputedStyle(el,'::before').backgroundImage)).toContain('bgm-btn.png');
   const canvas = page.locator('canvas');
   await canvas.click({position:{x:80,y:250}});
   await expect.poll(() => page.evaluate(() => {
@@ -250,6 +253,7 @@ test('live gift feedback sparks once and respects quiet and mute', async ({page}
   })).toBe(true);
   await button.click();
   await expect(button).toHaveText('Sound: Quiet');
+  await expect(button).toHaveAttribute('data-audio-label','Quiet');
   await expect.poll(() => page.evaluate(() => window.classicTestGame.scene.getScene('EndlessScene').soundBgm.isPlaying)).toBe(false);
   const fixture = () => page.evaluate(() => {
     const scene = window.classicTestGame.scene.getScene('EndlessScene');
@@ -279,11 +283,13 @@ test('live gift feedback sparks once and respects quiet and mute', async ({page}
   expect(await page.evaluate(() => window.giftAudioCalls)).toEqual([.08]);
   await button.click();
   await expect(button).toHaveText('Sound: Muted');
+  await expect(button).toHaveAttribute('data-audio-label','Off');
   const mutedNext = await fixture();
   await expect.poll(count).toBe(mutedNext);
   expect(await page.evaluate(() => window.giftAudioCalls)).toEqual([.08]);
   await page.reload();
   await expect(button).toHaveText('Sound: Muted');
+  await expect(button).toHaveAttribute('data-audio-label','Off');
   expect(errors).toEqual([]);
 });
 

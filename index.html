@@ -21,6 +21,18 @@
       <div id="game"></div>
       <button id="endless-audio" type="button" hidden>Sound: On</button>
       <a class="mode-back" id="mode-back" href="?" hidden>Mode select</a>
+      <button class="pause-open" id="pause-open" type="button" aria-controls="pause-dialog"
+              aria-haspopup="dialog" hidden><span class="pause-symbol" aria-hidden="true"></span>Pause</button>
+      <dialog class="pause-dialog" id="pause-dialog" aria-labelledby="pause-title">
+        <p class="eyebrow">SantaJump / Endless</p>
+        <h1 id="pause-title">Paused</h1>
+        <div class="pause-options">
+          <button type="button" class="action primary" id="pause-continue" autofocus>Continue</button>
+          <button type="button" class="action" id="pause-restart">Restart</button>
+          <a class="action" href="?mode=classic">Classic mode</a>
+          <a class="action" href="?">Title screen</a>
+        </div>
+      </dialog>
       <section id="star-ending" class="star-ending" aria-labelledby="star-title" hidden>
         <p class="eyebrow">5,600 m · Hidden clear</p>
         <h1 id="star-title">My Star</h1>

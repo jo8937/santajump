@@ -44,7 +44,7 @@ window.onload = () => {
   const mode = new URLSearchParams(location.search).get('mode');
   if (mode !== 'classic' && mode !== 'endless') return;
   document.getElementById('mode-menu')!.hidden = true;
-  document.getElementById('mode-back')!.hidden = false;
+  document.getElementById('mode-back')!.hidden = mode === 'endless';
 
 
   if(window.innerWidth && window.innerHeight){
