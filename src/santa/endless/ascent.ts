@@ -1,3 +1,5 @@
+import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
+import {FallingGift} from './fallingGift.ts';
 import {DEEP_SPACE_METERS, ZONE_SPAN_METERS} from './altitude.ts';
 import {WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
 
@@ -8,8 +10,10 @@ export const METEOR_WARNING_FRAMES = 68;
 
 export type MeteorNotice = { platformId:number; started:number; impact:number; fromLeft:boolean };
 export type MeteorImpact = { frame:number; x:number; y:number };
+export const SPIKE_STUN_TICKS=12;
+export type SpikeStun={frame:number;platformId:number;x:number;y:number;ticksLeft:number;totalTicks:number};
 export type WallEffect = { frame:number; x:number; y:number; side:WallSide };
-export type Rescue = {frame:number; platformId:number; x:number; y:number; remainingLives:number};
+export type Rescue = {frame:number; platformId:number; x:number; y:number; remainingLives:number;cause?:'spike'};
 export type RescueFlight = {phase:'rise'|'descent'; targetId:number; alternateId?:number; progress:number};
 
 const RADIUS = 15;
@@ -32,7 +36,7 @@ export type Motion = {
   ticks: number; cut: boolean; landed: boolean;
 };
 export type Gimmick = 'moving' | 'crumble' | 'ice' | 'boost' | 'spike' | 'blink' |
-  'moving-ice' | 'crumble-boost' | 'moving-blink';
+  'moving-ice' | 'crumble-boost' | 'moving-blink' | 'air-shelf';
 export type Platform = {
   id: number; x: number; y: number; width: number;
   kind?: Gimmick; originX?: number; travel?: number; breakAt?: number;
@@ -189,14 +193,126 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
 }
 
 
+export function spikeBounds(p:Platform) {
+  const width=Math.min(24,p.width*.24);
+  return {x:p.x+(p.width-width)/2,width};
+}
+
+const hitsSpike=(motion:Motion,p:Platform)=>{
+  if(!motion.landed||motion.y!==p.y||!overlaps(motion.x,p))return false;
+  const {x,width}=spikeBounds(p);
+  return motion.x+RADIUS>x&&motion.x-RADIUS<x+width;
+};
+
+type RunwayRoute={wait:number;hold:number;approach:number;walk:number;hop:number;cross:number;exitWait:number;exitHold:number;exit:number};
+
+export function verifyRunway(origin:Motion,base:Platform,main:Platform,pad:Platform,wantsExit=true, onlyHold?:number):RunwayRoute|undefined{
+  const lane=[base,main,pad];
+  const middle=pad.x+pad.width/2;
+  const exitCache=new Map<string,ReturnType<typeof findExit>>();
+  const radius=spikeBounds(pad).width/2+RADIUS;
+  function findExit(pose:Motion){
+    if(!wantsExit)return {exitWait:0,exitHold:0,exit:0};
+    let stand=pose;
+    for(let wait=0;wait<=16&&stand.landed&&!hitsSpike(stand,pad);wait++){
+      if(wait%4===0) for(const hold of [5,8,12,17,25,48]){
+        let jumping=stand;
+        for(let i=0;i<100;i++){
+          jumping=step(jumping,i<hold,lane);
+          if(jumping.y>=main.y+MIN_GAP-1)break;
+          if(jumping.landed){
+            if(jumping.y===main.y&&overlaps(jumping.x,main)) return {exitWait:wait,exitHold:hold,exit:i+1};
+            break;
+          }
+          if(jumping.y<stand.y-2)break;
+        }
+      }
+      stand=step(stand,false,lane);
+    }
+  }
+  const exits=(pose:Motion)=>{
+    const key=pose.x+':'+pose.direction;
+    if(!exitCache.has(key))exitCache.set(key,findExit(pose));
+    return exitCache.get(key);
+  };
+  let starting=origin;
+  for(let wait=0;wait<=(onlyHold===undefined?16:0)&&starting.landed;wait++){
+    if(wait%4===0)for(const hold of onlyHold===undefined?[5,7,9,13,20,33,49]:[onlyHold]){
+      let entering=starting,approach=0;
+      for(let i=0;i<96;i++){
+        entering=step(entering,i<hold,lane);
+        if(entering.y>=main.y+MIN_GAP-1)break;
+        if(entering.landed){
+          if(entering.y===pad.y&&overlaps(entering.x,pad)&&!hitsSpike(entering,pad))approach=i+1;
+          break;
+        }
+        if(entering.y<origin.y-2)break;
+      }
+      if(!approach)continue;
+      const side=entering.x<middle?-1:1;
+      if(side===entering.direction) continue;
+      let at=entering;
+      for(let walk=0;walk<=23&&at.landed&&!hitsSpike(at,pad);walk++){
+        if(Math.abs(at.x-middle)<=radius+14)
+        for(const hop of [3,4,5]){
+          let jumping=at;
+          for(let i=0;i<55;i++){
+            jumping=step(jumping,i<hop,lane);
+            if(jumping.y>=main.y+MIN_GAP-1)break;
+            if(jumping.landed){
+              if(jumping.y===pad.y&&overlaps(jumping.x,pad)&&!hitsSpike(jumping,pad)&&Math.sign(jumping.x-middle)===-side){
+                const exit=exits(jumping);
+                if(exit)return {wait,hold,approach,walk,hop,cross:i+1,...exit};
+              }
+              break;
+            }
+            if(jumping.y<pad.y-2)break;
+          }
+        }
+        at=step(at,false,lane);
+      }
+    }
+    starting=step(starting,false,[base]);
+  }
+}
+
+function spikeRunway(origin:Motion,base:Platform,main:Platform) {
+  const width=126;
+  const left=main.x-SIDE_BY_SIDE_GAP,right=WIDTH-(main.x+main.width+SIDE_BY_SIDE_GAP);
+  const sides:Platform[]=[];
+  if(left>=width)sides.push({id:-main.id,x:(left-width)/2,y:main.y,width,kind:'spike'});
+  if(right>=width)sides.push({id:-main.id,x:WIDTH-(right+width)/2,y:main.y,width,kind:'spike'});
+  for(const pad of sides) if(verifyRunway(origin,base,main,pad)) return pad;
+  if(main.id>9)return;
+
+  // If the side gaps are too narrow, use a clearly lower shelf. The prior
+  // canonical jump rises less than 69px beyond its landing, and the current
+  // canonical jump lands on main above the runway before it could hit it.
+  // It follows that this lowering cannot intercept either canonical jump.
+  for(const gap of [74,91]){
+    const y=base.y+gap;
+    if(main.y-y<24)continue;
+    for(const hold of [5,7,9,13]){
+      const land=trace(origin,hold).find(s=>s.vy<0&&s.y<=y&&s.y>base.y);
+      if(!land)continue;
+      for(const shift of [42,50,33]){
+        const x=Math.max(0,Math.min(WIDTH-width,land.x+land.direction*shift-width/2));
+        const pad:Platform={id:-main.id,x,y,width,kind:'spike'};
+        if(verifyRunway(origin,base,main,pad,true,hold))return pad;
+      }
+    }
+  }
+}
+
 function optionalPlatform(from: Motion, base: Platform, main: Platform, index: number): Platform | undefined {
   const scripted=EARLY_OPTIONS[main.id];
   if (!scripted && (main.id<10 || main.id%2!==0)) return;
   const zone=Math.floor(main.y/(ZONE_SPAN_METERS*10));
   const poolSize=Math.min(6+zone,MIXED_OPTIONS.length);
   const kind=scripted??MIXED_OPTIONS[(main.id/2+Math.floor(index/7))%poolSize];
+  if(kind==='spike')return spikeRunway(from,base,main);
   const sliding=kind==='moving'||kind==='moving-ice'||kind==='moving-blink';
-  const width=kind==='spike'?56:kind==='blink'?64:sliding?74:80;
+  const width=kind==='blink'?64:sliding?74:80;
   const left=main.x-SIDE_BY_SIDE_GAP;
   const right=WIDTH-(main.x+main.width+SIDE_BY_SIDE_GAP);
   // A full moving envelope or static hazard leaves the same 56px gap.
@@ -206,9 +322,6 @@ function optionalPlatform(from: Motion, base: Platform, main: Platform, index: n
   const travel=sliding?Math.min(25,(space-width)/2):0;
   const x=onLeft?(space-width)/2:WIDTH-space/2-width/2;
   const option:Platform={id:-main.id,x,y:main.y,width,kind,originX:x,travel};
-  // Deliberately troublesome, not a recommended route: the pad is visible
-  // and damaging from above, but outside the mandatory takeoff/landing lane.
-  if(kind==='spike') return option;
   let ground = from;
   // Seek a sampled alternate jump onto the neutral midpoint of the optional platform.
   for (let wait = 0; wait <= 32 && ground.landed; wait++) {
@@ -291,6 +404,79 @@ export function verifiedBoost(origin:Motion,base:Platform,option:Platform,requir
   }
 }
 
+type AirShelfRecipe = {platform:Platform;fromId:number;hold:number;tap:number;landing:Motion;exitId:number;exitWait:number;exitHold:number};
+const AIR_SHELF_MIN_RISE=301;
+const AIR_SHELF_MAX_RISE=424;
+
+function visibleAt(world:readonly Platform[],camera:number,view:number) {
+  return world.filter(p=>screenY(p.y,camera,view)<view);
+}
+
+/** A conservative two-leg proof with the real fixed-step motion and fresh-press priority. */
+export function verifiedAirShelf(origin:Motion,base:Platform,row:Platform,required:readonly Platform[],
+    specials:readonly Platform[],view=600):AirShelfRecipe|undefined {
+  const rise=row.y-origin.y;
+  if(origin.y<AIR_JUMP_METERS*10||rise<AIR_SHELF_MIN_RISE||rise>AIR_SHELF_MAX_RISE)return;
+  const ahead=required.filter(p=>p.y>=origin.y&&p.y<=row.y+310);
+  const near=specials.filter(p=>p.y>=origin.y&&p.y<=row.y+310).map(p=>
+    p.travel?{...p,x:(p.originX??p.x)-p.travel,width:p.width+p.travel*2}:p);
+  const world=[...ahead,...near];
+  const cameraStart=Math.max(0,origin.y+69-view*.36);
+  const width=69;
+  const id=-1_000_000-row.id;
+  for(const x of [row.x-SIDE_BY_SIDE_GAP-width,row.x+row.width+SIDE_BY_SIDE_GAP,12,WIDTH-width-12]){
+    if(x<0||x+width>WIDTH||!(x+width+SIDE_BY_SIDE_GAP<=row.x||x>=row.x+row.width+SIDE_BY_SIDE_GAP))continue;
+    if(near.some(p=>p.y===row.y&&p.x<x+width+RADIUS&&p.x+p.width>x-RADIUS))continue;
+    const shelf:Platform={id,x,y:row.y,width,kind:'air-shelf'};
+    const all=[...world,shelf];
+    for(const hold of [8,13,19,23])for(const tap of [20,25,30,36,42]){
+      if(tap<=hold)continue;
+      let motion=origin,camera=cameraStart,usedAir=false;
+      const wall=new WallBoost(),air=new AirJump();
+      for(let frame=0;frame<112;frame++){
+        const held=frame<hold||frame===tap;
+        const prior=motion;
+        motion=step(motion,held,visibleAt(all,camera,view));
+        const bounced=!prior.landed&&!motion.landed&&prior.direction!==motion.direction;
+        const kick=wall.update({frame,peak:motion.y,held,airborne:!motion.landed,
+          contact:bounced?(motion.direction===1?'left':'right'):undefined});
+        if(kick.launch)break;
+        if(air.update({peak:motion.y,held,airborne:!motion.landed,fromGround:prior.landed,wallLaunch:false,upwardVelocity:motion.vy})){
+          if(frame!==tap)break;
+          usedAir=true;
+          wall.spend();
+          motion={...motion,vy:AIR_JUMP_SPEED,cut:true};
+        }
+        camera=Math.max(camera,motion.y-view*.36);
+        if(motion.landed){
+          if(usedAir&&motion.y===shelf.y&&overlaps(motion.x,shelf)){
+            let ready=motion;
+            for(let wait=0;wait<=16&&ready.landed;wait++){
+              if(wait%2===0)for(const exitHold of [7,10,15,21,34]){
+                let out=ready,outCam=camera;
+                for(let n=0;n<92;n++){
+                  out=step(out,n<exitHold,visibleAt(all,outCam,view));
+                  outCam=Math.max(outCam,out.y-view*.36);
+                  if(out.landed){
+                    const to=ahead.find(p=>p.id>row.id&&p.y===out.y&&overlaps(out.x,p));
+                    if(to)return {platform:shelf,fromId:base.id,hold,tap,landing:motion,
+                      exitId:to.id,exitWait:wait,exitHold};
+                    break;
+                  }
+                  if(out.y<shelf.y-3)break;
+                }
+              }
+              ready=step(ready,false,[shelf]);
+            }
+          }
+          break;
+        }
+        if(motion.y<origin.y-3)break;
+      }
+    }
+  }
+}
+
 export function moveX(platform: Platform, tick: number): number {
   return (platform.originX ?? platform.x) + (platform.travel ?? 0) * Math.sin(tick / 48);
 }
@@ -311,8 +497,12 @@ export class Run {
   public meteorImpact: MeteorImpact | undefined;
   public wallContact: WallEffect|undefined;
   public wallJump: WallEffect|undefined;
+  public airJump: {frame:number;x:number;y:number}|undefined;
+  private deepSpaceJump=new AirJump();
+  public get airJumpReady(){return !this.flight&&this.deepSpaceJump.available(this.highest);}
   private wallBoost=new WallBoost();
   public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
+  public spikeStun: SpikeStun|undefined;
   public spikeHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public rescue: Rescue | undefined;
   private stock = 1;
@@ -335,16 +525,21 @@ export class Run {
   private tail = startingMotion();
   private previous = startingPlatform;
   private optionCount = 0;
+  private hasEarlyRunway=false;
   private pendingBoosts:{option:Platform;from:Motion;base:Platform}[]=[];
   public earlyShortcut: (NonNullable<ReturnType<typeof verifiedBoost>> & {platformId:number;fromId:number})|undefined;
+  private pendingAirRows:Platform[]=[];
+  public recentAirShortcut:AirShelfRecipe|undefined;
   private nextId = 1;
   private random: () => number;
   private giftRandom: () => number;
+  public readonly fallingGift: FallingGift;
   private view: number;
 
   constructor(seed: number, viewport = 600) {
     this.random = seedRandom(seed);
     this.giftRandom = seedRandom(seed ^ 0x2c9277b5);
+    this.fallingGift = new FallingGift(seedRandom(seed ^ 0x8cc72949));
     this.meteorRandom = seedRandom(seed ^ 0xa96f4261);
     this.view = viewport;
     this.extend();
@@ -353,9 +548,13 @@ export class Run {
   private extend() {
     const needsBoostLookahead=()=>!this.earlyShortcut&&
       this.pendingBoosts.some(pending=>this.tail.y<pending.option.y+780);
-    while (this.tail.y < this.heightCamera + this.view * 1.25 || this.nextId <= LOOKAHEAD || needsBoostLookahead()) {
+    const lookAhead=Math.max(this.view*1.25,this.highest>=AIR_JUMP_METERS*10-850?850:0);
+    while (this.tail.y < this.heightCamera + lookAhead || this.nextId <= LOOKAHEAD || needsBoostLookahead()) {
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
-      const alternative = optionalPlatform(this.tail, this.previous, next.platform, this.optionCount);
+      const earlyRunway=!this.hasEarlyRunway&&next.platform.id>=3&&next.platform.id<=9
+        ?spikeRunway(this.tail,this.previous,next.platform):undefined;
+      const alternative=earlyRunway??optionalPlatform(this.tail,this.previous,next.platform,this.optionCount);
+      if(alternative?.kind==='spike'&&next.platform.id<=9)this.hasEarlyRunway=true;
       if(routeMotif(next.platform.id)==='boost-bypass'){
         if(!this.earlyShortcut){
           for(const option of [alternative,lowerBoost(this.tail,next.platform,0),lowerBoost(this.tail,next.platform,1),lowerBoost(this.tail,next.platform,2)]){
@@ -375,8 +574,10 @@ export class Run {
       this.previous = next.platform;
       this.tail = next.landed;
       this.platforms.push(next.platform);
+      if(next.platform.y>=AIR_JUMP_METERS*10+AIR_SHELF_MIN_RISE&&next.platform.id%8===5)
+        this.pendingAirRows.push(next.platform);
       this.anchors.set(next.platform.id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames});
-      if (next.platform.id > 1 && this.giftRandom() < .43) {
+      if (next.platform.id > 1 && this.giftRandom() < .50) {
         const {id, x, y, width} = next.platform;
         this.giftItems.push({id, x: x + width * (.2 + this.giftRandom() * .6), y: y + 34});
       }
@@ -392,6 +593,23 @@ export class Run {
       if(recipe){
         this.specials.push(pending.option);
         this.earlyShortcut={...recipe,platformId:pending.option.id,fromId:pending.base.id};
+      }
+      return false;
+    });
+    this.pendingAirRows=this.pendingAirRows.filter(row=>{
+      if(this.tail.y<row.y+295)return true;
+      if(!this.platforms.includes(row))return false;
+      const starts=this.platforms.filter(p=>row.y-p.y>=AIR_SHELF_MIN_RISE&&row.y-p.y<=AIR_SHELF_MAX_RISE);
+      for(const base of starts.slice(-3)){
+        const anchor=this.anchors.get(base.id);
+        if(!anchor)continue;
+        const recipe=verifiedAirShelf(anchor.pose,base,row,this.platforms,this.specials,this.view);
+        if(!recipe)continue;
+        this.specials.push(recipe.platform);
+        this.recentAirShortcut=recipe;
+        const {id,x,y,width}=recipe.platform;
+        this.giftItems.push({id,x:x+width/2,y:y+34});
+        break;
       }
       return false;
     });
@@ -431,7 +649,7 @@ export class Run {
     if(this.highest<METEOR_ALTITUDE||this.frames<this.nextMeteorFrame) return;
     const eligible=this.specials.filter(p=>{
       const y=screenY(p.y,this.heightCamera,this.view);
-      return p.id<0&&p.y>=METEOR_ALTITUDE&&p.breakAt===undefined&&y>this.view*.13&&y<this.view*.74;
+      return p.id<0&&p.kind!=='air-shelf'&&p.y>=METEOR_ALTITUDE&&p.breakAt===undefined&&y>this.view*.13&&y<this.view*.74;
     });
     if(!eligible.length) return;
     const hit=eligible[Math.floor(this.meteorRandom()*eligible.length)];
@@ -440,7 +658,7 @@ export class Run {
     this.nextMeteorFrame=this.frames+METEOR_WARNING_FRAMES+110+Math.floor(this.meteorRandom()*91);
   }
 
-  private recover(held:boolean):boolean {
+  private recover(held:boolean,impact?:Point):boolean {
     if(!this.stock) return false;
     const hasNext=(p:Platform)=>this.platforms.some(next=>next.id===p.id+1&&this.anchors.get(next.id)?.platform===next);
     let anchor:Anchor | undefined;
@@ -472,14 +690,25 @@ export class Run {
     candidates.sort((a,b)=>
       Number(a.platform.y>this.highest)-Number(b.platform.y>this.highest)||
       Math.abs(a.platform.y-anchor!.platform.y)-Math.abs(b.platform.y-anchor!.platform.y));
-    const start={x:this.player.x,y:this.heightCamera+this.view*(CAMERA_START-.97)};
-    const crest={x:(start.x+anchor.pose.x)/2,y:this.heightCamera+this.view*(CAMERA_START-.09)};
+    const start=impact??{x:this.player.x,y:this.heightCamera+this.view*(CAMERA_START-.97)};
+    const ordinaryCrest=this.heightCamera+this.view*(CAMERA_START-.09);
+    const crestY=impact?Math.max(start.y+this.view*.23,ordinaryCrest):ordinaryCrest;
+    if(impact){
+      // For a strike near the top, follow the rising arc enough to stay in
+      // frame, but never scroll the verified required landing out of play.
+      this.heightCamera=Math.max(this.heightCamera,Math.min(
+        crestY-this.view*(CAMERA_START-.08),anchor.pose.y+this.view*.17,
+      ));
+    }
+    const crest={x:(start.x+anchor.pose.x)/2,y:crestY};
     this.player={...this.player,...start,vy:0,ticks:0,cut:true,landed:false};
     this.flight={start,crest,target:anchor,alternate:candidates[0],tick:0,
       descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held};
     this.stock--;
     this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.stock};
+    if(impact)this.rescue.cause='spike';
     this.wallBoost.reset(held);
+    this.deepSpaceJump.reset(held);
     this.pruneBelowView();
     return true;
   }
@@ -518,15 +747,32 @@ export class Run {
     }
   }
 
+  private pickUpGift(g:Gift) {
+    this.gifts++;
+    if(this.gifts===this.lifeThreshold){
+      this.stock++;
+      this.lifeThreshold*=2;
+    }
+    this.giftPickups.push(g);
+  }
+
   tick(held: boolean) {
     this.giftPickups.length = 0;
     this.rescue=undefined;
     this.spikeHit=undefined;
     this.wallContact=undefined;
     this.wallJump=undefined;
+    this.airJump=undefined;
     this.boostLaunch=undefined;
     this.rescueLanding=undefined;
     if (this.over) return;
+    if(this.spikeStun){
+      const stun=this.spikeStun;
+      if(--stun.ticksLeft>0)return;
+      this.spikeStun=undefined;
+      if(!this.recover(held,{x:stun.x,y:stun.y}))this.over=true;
+      return;
+    }
     if(this.flight){this.flyRescue(held);return;}
     this.frames++;
     // Cull before collision as well as after the camera rises. The renderer
@@ -571,12 +817,21 @@ export class Run {
       this.player={...this.player,vy:wallBoostVelocity(this.player.vy),cut:true};
       this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch};
     }
+    if(this.deepSpaceJump.update({
+      peak:Math.max(this.highest,this.player.y),held,wallLaunch:Boolean(wall.launch),
+      airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83,
+      fromGround:lift.landed||prior.landed,upwardVelocity:this.player.vy,
+    })){
+      this.wallBoost.spend();
+      this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
+      this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
+    }
     if(this.player.landed){
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
-      if(landing?.kind==='spike'){
+      if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
         this.highest=Math.max(this.highest,this.player.y);
         this.spikeHit={frame:this.frames,platformId:landing.id,x:this.player.x,y:this.player.y};
-        if(!this.recover(held))this.over=true;
+        this.spikeStun={...this.spikeHit,ticksLeft:SPIKE_STUN_TICKS,totalTicks:SPIKE_STUN_TICKS};
         return;
       }
       if(landing&&crumbles(landing)&&landing.breakAt===undefined) landing.breakAt=this.frames+45;
@@ -584,18 +839,16 @@ export class Run {
     this.giftItems = this.giftItems.filter(g => {
       if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
       if (Math.abs(this.player.x - g.x) <= 25 && Math.abs(this.player.y + 28 - g.y) <= 22) {
-        this.gifts++;
-        if(this.gifts===this.lifeThreshold){
-          this.stock++;
-          this.lifeThreshold*=2;
-        }
-        this.giftPickups.push(g);
+        this.pickUpGift(g);
         return false;
       }
       return true;
     });
     this.highest = Math.max(this.highest, this.player.y);
     this.heightCamera = Math.max(this.heightCamera, this.player.y - this.view * .36);
+    const top=screenY(0,this.heightCamera,this.view);
+    const falling=this.fallingGift.tick({frame:this.frames,highest:this.highest,top,bottom:top-this.view,player:this.player});
+    if(falling) this.pickUpGift(falling);
     this.pruneBelowView();
     if (this.player.landed) {
       const p = this.platforms.find(p => p.y === this.player.y && overlaps(this.player.x, p));
