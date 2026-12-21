@@ -17,8 +17,8 @@ test('wall approach fades in on the correct side, then shows the real press wind
     r.player={x:335,y:6000,direction:1,vy:-130,ticks:18,cut:true,landed:false};
     const t=s.time.now;
     const snapshot=()=>{
-      const l=s.wallJumpCue.label;
-      return {visible:l.visible,text:l.text,alpha:l.alpha,x:l.x,origin:l.originX};
+      const l=s.wallJumpCue.icon;
+      return {visible:l.visible,alpha:l.alpha,x:l.x,type:l.type,commands:l.commandBuffer.length};
     };
     s.paint();
     const first=snapshot();
@@ -28,15 +28,16 @@ test('wall approach fades in on the correct side, then shows the real press wind
     s.accumulator=0;s.update(t+87,17);
     return {first,approach,ready:snapshot(),width:s.widthPx};
   });
-  expect(result.first).toMatchObject({visible:true,text:'Wall jump',origin:1});
+  expect(result.first).toMatchObject({visible:true,type:'Graphics',x:result.width-23});
   expect(result.first.alpha).toBeLessThan(.3);
   expect(result.approach.alpha).toBeGreaterThan(.7);
-  expect(result.ready).toEqual({visible:true,text:'Jump now!',alpha:1,x:result.width-10,origin:1});
+  expect(result.ready).toMatchObject({visible:true,alpha:1,type:'Graphics',x:result.width-23});
+  expect(result.ready.commands).toBeGreaterThan(result.approach.commands);
   if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('wall-jump-ready.png'),scale:'css'});
   const after=await page.evaluate(()=>{
     const s=window.wallHintGame.scene.getScene('EndlessScene');
     s.pendingJump=true;s.accumulator=0;s.update(s.time.now+17,17);
-    return {launch:s.run.wallJump?.side,visible:s.wallJumpCue.label.visible,v:s.run.player.vy};
+    return {launch:s.run.wallJump?.side,visible:s.wallJumpCue.icon.visible,v:s.run.player.vy};
   });
   expect(after).toEqual({launch:'right',visible:false,v:1250});
 });
