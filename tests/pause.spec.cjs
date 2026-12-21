@@ -30,13 +30,21 @@ test('Endless Pause freezes the run, resumes and restarts, without replacing Cla
   if(isMobile) await opener.tap();
   else await page.keyboard.press('Escape');
   await expect(dialog).toBeVisible();
+  const depth=await dialog.evaluate(el=>{
+    const alpha=value=>Number(value.match(/, ([0-9.]+)\)$/)?.[1] ?? 1);
+    return {panel:alpha(getComputedStyle(el).backgroundColor),
+      backdrop:alpha(getComputedStyle(el,'::backdrop').backgroundColor)};
+  });
+  expect(depth.panel).toBeGreaterThan(.5);
+  expect(depth.panel).toBeLessThan(.7);
+  expect(depth.backdrop).toBeLessThan(.3);
   const resume=dialog.getByRole('button',{name:'Continue'});
   await expect(resume).toBeFocused();
   await expect.poll(audio).toEqual({playing:false,paused:true});
   const paused=await state();
   await page.waitForTimeout(250);
   expect(await state()).toEqual(paused);
-  if(isMobile) await dialog.screenshot({path:info.outputPath('pause-menu.png'),scale:'css'});
+  if(isMobile) await page.screenshot({path:info.outputPath('pause-menu.png'),scale:'css'});
   if(isMobile) await resume.tap();
   else await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
