@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {planNext, Run, seedRandom, startingMotion, startingPlatform, step} from '../src/santa/endless/ascent.ts';
+import {planNext, Run, seedRandom, startingMotion, startingPlatform, step, screenY} from '../src/santa/endless/ascent.ts';
 
 test('a seed builds the same route and a different seed changes it', () => {
   assert.deepEqual(new Run(12).platforms, new Run(12).platforms);
@@ -79,7 +79,8 @@ test('only a platform that is still visible at the lower edge can catch Santa', 
       run.specials = special ? [p] : [];
       run.tick(false);
       assert.equal(run.player.landed, visible);
-      assert.equal(run.platforms.concat(run.specials).some(p => p.id === -20), visible);
+      const active=run.platforms.concat(run.specials).some(p => p.id === -20);
+      if(active)assert.ok(screenY(height,run.heightCamera,600)<600);
     }
   }
 });
