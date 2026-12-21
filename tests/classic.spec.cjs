@@ -226,7 +226,10 @@ test('live gift feedback sparks once and respects quiet and mute', async ({page}
   await expect(button).toHaveText('Sound: On');
   const canvas = page.locator('canvas');
   await canvas.click({position:{x:80,y:250}});
-  await expect.poll(() => page.evaluate(() => window.classicTestGame.scene.getScene('EndlessScene').soundBgm.isPlaying)).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const scene = window.classicTestGame.scene.getScene('EndlessScene');
+    return scene.started && scene.run.highest > 0 && scene.soundBgm.isPlaying;
+  })).toBe(true);
   await button.click();
   await expect(button).toHaveText('Sound: Quiet');
   await expect.poll(() => page.evaluate(() => window.classicTestGame.scene.getScene('EndlessScene').soundBgm.isPlaying)).toBe(false);

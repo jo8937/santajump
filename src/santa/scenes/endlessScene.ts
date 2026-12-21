@@ -20,6 +20,7 @@ export class EndlessScene extends Phaser.Scene {
   private reduceMotion = false;
   private accumulator = 0;
   private started = false;
+  private pendingJump = false;
   private seed: number;
   private widthPx: number;
   private heightPx: number;
@@ -58,7 +59,8 @@ export class EndlessScene extends Phaser.Scene {
       if (context?.state === 'suspended') void context.resume().catch(() => {});
       this.applyAudioMode();
     };
-    const keyboardStart = () => { if (document.activeElement !== this.audioButton) startBgm(); };
+    const startInput = () => { this.pendingJump = true; startBgm(); };
+    const keyboardStart = () => { if (document.activeElement !== this.audioButton) startInput(); };
     const changeSound = () => {
       this.audioMode = nextAudioMode(this.audioMode);
       saveAudioMode(() => window.localStorage, this.audioMode);
@@ -68,12 +70,12 @@ export class EndlessScene extends Phaser.Scene {
       this.applyAudioMode();
     };
     this.audioButton.addEventListener('click', changeSound);
-    this.input.on('pointerdown', startBgm);
+    this.input.on('pointerdown', startInput);
     this.input.keyboard.on('keydown-SPACE', keyboardStart);
     this.events.once('shutdown', () => {
       this.audioButton.removeEventListener('click', changeSound);
       this.audioButton.hidden = true;
-      this.input.off('pointerdown', startBgm);
+      this.input.off('pointerdown', startInput);
       this.input.keyboard.off('keydown-SPACE', keyboardStart);
       this.soundBgm.destroy();
       this.soundJump.destroy();
@@ -132,14 +134,15 @@ export class EndlessScene extends Phaser.Scene {
     const held = this.input.activePointer.isDown
       || (this.space.isDown && document.activeElement !== this.audioButton);
     if (!this.started) {
-      if (!held) return;
+      if (!held && !this.pendingJump) return;
       this.started = true;
     }
     this.accumulator += Math.min(delta, STEP_MS * 5);
     while (this.accumulator >= STEP_MS) {
       this.accumulator -= STEP_MS;
       const current = this.run.player;
-      this.run.tick(held);
+      this.run.tick(held || this.pendingJump);
+      this.pendingJump = false;
       const jump = VOLUME[this.audioMode].jump;
       if (jump && current.landed && this.run.player.ticks === 1 && this.run.player.vy > 0) this.soundJump.play({volume: jump});
       for (const gift of this.run.giftPickups) this.showGiftPickup(gift);
