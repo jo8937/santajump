@@ -102,6 +102,7 @@ test('one fresh descent press chooses another real platform without consuming an
 test('an offscreen checkpoint is skipped instead of dragging the camera back',()=>{
   const seed=61,view=360,run=new Run(seed,view);
   award(run,10);
+  const origin=run.platforms.find(p=>p.id===0);
   const first=run.platforms.find(p=>p.id===1);
   run.highest=Math.min(first.y-1,110);
   run.heightCamera=95;
@@ -111,7 +112,7 @@ test('an offscreen checkpoint is skipped instead of dragging the camera back',()
   assert.ok(local&&local.id>0);
   assert.ok(screenY(local.y,camera,view)>=0&&screenY(local.y,camera,view)<view);
   assert.equal(run.heightCamera,camera);
-  assert.ok(!run.platforms.includes(startingPlatform));
+  assert.ok(!run.platforms.includes(origin));
   finishFlight(run);
   assert.equal(run.heightCamera,camera);
   assert.deepEqual(run.player,canonicalNext(seed,local.id).landed);

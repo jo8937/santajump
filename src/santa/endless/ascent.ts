@@ -29,6 +29,9 @@ const LOOKAHEAD = 7;
 export const CAMERA_START = .8;
 export const SIDE_BY_SIDE_GAP = 56;
 const PREFERRED_STAGGER = 54;
+const PLATFORM_HEIGHT=20;
+const MELT_LIMIT=3;
+export const FRAGILE_FOOTING_FRAMES=20;
 
 export function screenY(height: number, camera: number, view: number): number {
   return view * CAMERA_START + camera - height;
@@ -44,6 +47,9 @@ export type Gimmick = 'moving' | 'crumble' | 'ice' | 'boost' | 'spike' | 'blink'
 export type Platform = {
   id: number; x: number; y: number; width: number;
   kind?: Gimmick; originX?: number; travel?: number; breakAt?: number;
+  melt?: number; // 0–2 while usable; 3 permanently retired
+  meltFragile?: true;
+  meltBreakAt?: number;
 };
 const EARLY_OPTIONS: Partial<Record<number,Gimmick>> = {
   2:'moving',4:'crumble',5:'ice',8:'moving',
@@ -630,7 +636,8 @@ export function moveX(platform: Platform, tick: number): number {
 
 export class Run {
   public player = startingMotion();
-  public platforms: Platform[] = [startingPlatform];
+  private readonly firstPlatform:Platform={...startingPlatform};
+  public platforms: Platform[] = [this.firstPlatform];
   public specials: Platform[] = [];
   public frames = 0;
   public santaSpeed:1|2=1;
@@ -661,6 +668,9 @@ export class Run {
   private springOrigin:number|undefined;
   private parkedAnchors:Anchor[]=[];
   private parkedSpecials:Platform[]=[];
+  private previouslyVisible=new Set<Platform>();
+  private visibleCamera=0;
+  private meltVisits=new Map<Platform,boolean>(); // current offscreen visit and its deep charge only
   private boostCameraLead=false;
   public spikeStun: SpikeStun|undefined;
   public walkerHit: {frame:number;platformId:number;x:number;y:number}|undefined;
@@ -682,13 +692,13 @@ export class Run {
       alternateId:f.tick<RESCUE_LENGTH-10?f.alternate?.platform.id:undefined,progress:f.tick/RESCUE_LENGTH};
   }
 
-  private anchors = new Map<number,Anchor>([[0,{platform:startingPlatform,pose:startingMotion()}]]);
+  private anchors = new Map<number,Anchor>([[0,{platform:this.firstPlatform,pose:startingMotion()}]]);
   private lastRetiredAnchor: Anchor | undefined;
   private nextMeteorFrame = 0;
   private meteorRandom: () => number;
 
   private tail = startingMotion();
-  private previous = startingPlatform;
+  private previous = this.firstPlatform;
   private optionCount = 0;
   private lastRunwayRow=-Infinity;
   public recentLongShortcut:LongShelfRecipe|undefined;
@@ -720,6 +730,7 @@ export class Run {
     this.meteorRandom = seedRandom(seed ^ 0xa96f4261);
     this.view = viewport;
     this.extend();
+    this.rememberVisiblePlatforms();
   }
 
   nextSky():Run{
@@ -859,11 +870,85 @@ export class Run {
     return lowestLookbackY(this.lookbackPeak,this.view,1-CAMERA_START,this.lookbackWide,this.springOrigin);
   }
 
+  private rememberVisiblePlatforms(){
+    this.previouslyVisible.clear();
+    const mark=(p:Platform)=>{
+      const y=screenY(p.y,this.heightCamera,this.view);
+      // Same rectangle as the foreground renderer, not its lookahead.
+      if(y>-PLATFORM_HEIGHT&&y<this.view){
+        this.previouslyVisible.add(p);
+        this.meltVisits.delete(p);
+      }
+    };
+    this.platforms.forEach(mark);
+    this.specials.forEach(mark);
+    this.visibleCamera=this.heightCamera;
+    for(const p of this.meltVisits.keys()){
+      if(p!==this.lastRetiredAnchor?.platform&&!this.platforms.includes(p)&&!this.specials.includes(p)&&
+        !this.parkedAnchors.some(a=>a.platform===p)&&!this.parkedSpecials.includes(p))this.meltVisits.delete(p);
+    }
+  }
+
+  private markMelted(p:Platform){
+    p.melt=MELT_LIMIT;
+    this.meltVisits.delete(p);
+    if(this.lastRetiredAnchor?.platform===p)this.lastRetiredAnchor=undefined;
+    if(this.meteor?.platformId===p.id)this.meteor=undefined;
+    this.giftItems=this.giftItems.filter(g=>g.id!==p.id);
+  }
+
+  private removeFragileFooting(p:Platform){
+    this.markMelted(p);
+    if(this.anchors.get(p.id)?.platform===p)this.anchors.delete(p.id);
+    this.platforms=this.platforms.filter(other=>other!==p);
+    this.specials=this.specials.filter(other=>other!==p);
+    this.parkedAnchors=this.parkedAnchors.filter(a=>a.platform!==p);
+    this.parkedSpecials=this.parkedSpecials.filter(other=>other!==p);
+  }
+
+  private meltStage(p:Platform){
+    if((p.melt??0)+1<MELT_LIMIT){
+      p.melt=(p.melt??0)+1;
+      return false;
+    }
+    this.markMelted(p);
+    return true;
+  }
+
+  private meltInDeepBand(p:Platform){
+    if(this.meltVisits.get(p)!==false||screenY(p.y,this.heightCamera,this.view)<this.view*1.5)return false;
+    this.meltVisits.set(p,true);
+    p.meltFragile=true;
+    return this.meltStage(p);
+  }
+
+  private armFragileFooting(p:Platform|undefined){
+    if(p?.meltFragile&&p.meltBreakAt===undefined)p.meltBreakAt=this.frames+FRAGILE_FOOTING_FRAMES;
+  }
+
+  private expireFragileFooting(){
+    for(const p of this.platforms.concat(this.specials)){
+      if(p.meltBreakAt===undefined||p.meltBreakAt>this.frames)continue;
+      if(this.player.landed&&this.player.y===p.y&&overlaps(this.player.x,p))
+        this.player={...this.player,landed:false,vy:0,ticks:0,cut:true};
+      this.removeFragileFooting(p);
+    }
+  }
+
+  private meltOnExit(p:Platform,advanced:boolean){
+    if((p.melt??0)>=MELT_LIMIT)return true;
+    if(p.meltBreakAt!==undefined){this.markMelted(p);return true;}
+    if(!advanced||!this.previouslyVisible.has(p))return false;
+    this.meltVisits.set(p,false);
+    return this.meltStage(p)||this.meltInDeepBand(p);
+  }
+
   private refreshLookback(){
     const floor=this.parkFloor();
     const visible=(p:Platform)=>screenY(p.y,this.heightCamera,this.view)<this.view;
     const count=this.platforms.length;
     if(this.parkedAnchors.length)this.parkedAnchors=trimLookback(this.parkedAnchors,a=>a.platform.y,floor,LOOKBACK_REQUIRED_LIMIT).filter(a=>{
+      if((a.platform.melt??0)>=MELT_LIMIT)return false;
       if(!visible(a.platform))return true;
       if(!this.anchors.has(a.platform.id)){
         this.platforms.push(a.platform);
@@ -874,20 +959,31 @@ export class Run {
     if(this.platforms.length!==count)this.platforms.sort((a,b)=>a.id-b.id);
     if(this.parkedSpecials.length)this.parkedSpecials=trimLookback(this.parkedSpecials.filter(p=>p.breakAt===undefined||p.breakAt>this.frames),
       p=>p.y,floor,LOOKBACK_OPTIONAL_LIMIT).filter(p=>{
+      if((p.melt??0)>=MELT_LIMIT)return false;
       if(!visible(p))return true;
       if(moves(p))p.x=moveX(p,this.frames);
       this.specials.push(p);
       return false;
     });
+    this.rememberVisiblePlatforms();
   }
 
   private pruneBelowView() {
     const floor=this.parkFloor();
+    const advanced=this.heightCamera>this.visibleCamera;
+    // Charge before depth trimming: a shallow visit can cross the deep
+    // boundary in one substep even if the board won't fit the new cache.
+    if(advanced){
+      for(const a of this.parkedAnchors)this.meltInDeepBand(a.platform);
+      for(const p of this.parkedSpecials)this.meltInDeepBand(p);
+      if(this.lastRetiredAnchor)this.meltInDeepBand(this.lastRetiredAnchor.platform);
+    }
     const visible=(p:Platform)=>screenY(p.y,this.heightCamera,this.view)<this.view;
     this.platforms=this.platforms.filter(p=>{
-      if(visible(p))return true;
+      if(visible(p)&&(p.melt??0)<MELT_LIMIT)return true;
+      const destroyed=this.meltOnExit(p,advanced);
       const anchor=this.anchors.get(p.id);
-      if(anchor?.platform===p){
+      if(!destroyed&&anchor?.platform===p){
         if(p.y<=this.highest&&(!this.lastRetiredAnchor||p.y>this.lastRetiredAnchor.platform.y))this.lastRetiredAnchor=anchor;
         if(p.y>=floor)this.parkedAnchors.push(anchor);
       }
@@ -895,8 +991,8 @@ export class Run {
       return false;
     });
     this.specials=this.specials.filter(p=>{
-      if(visible(p))return true;
-      if(p.y>=floor&&(p.breakAt===undefined||p.breakAt>this.frames))this.parkedSpecials.push(p);
+      if(visible(p)&&(p.melt??0)<MELT_LIMIT)return true;
+      if(!this.meltOnExit(p,advanced)&&p.y>=floor&&(p.breakAt===undefined||p.breakAt>this.frames))this.parkedSpecials.push(p);
       return false;
     });
     // The lookback never retains consumed, missed, or destroyed gifts.
@@ -936,13 +1032,16 @@ export class Run {
   private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
     this.boostCameraLead=false;
     if(!this.infiniteRescues&&!this.stock) return false;
-    const hasNext=(p:Platform)=>this.platforms.some(next=>next.id===p.id+1&&this.anchors.get(next.id)?.platform===next);
+    const unspent=(p:Platform)=>(p.melt??0)<MELT_LIMIT&&p.meltBreakAt===undefined;
+    const hasNext=(p:Platform)=>unspent(p)&&this.platforms.some(next=>
+      next.id===p.id+1&&unspent(next)&&this.anchors.get(next.id)?.platform===next);
     const playable=()=>this.platforms.flatMap(p=>{
       const a=this.anchors.get(p.id);
       return a?.platform===p&&hasNext(p)?[a]:[];
     });
     const viewY=(a:Anchor)=>screenY(a.platform.y,this.heightCamera,this.view);
     const notYetReached=(a:Anchor)=>Number(a.platform.y>this.highest);
+    const fragile=(a:Anchor)=>Number(Boolean(a.platform.meltFragile));
     let anchor:Anchor|undefined;
     let alternate:Anchor|undefined;
     if(!impact){
@@ -950,13 +1049,13 @@ export class Run {
       // reached platform in the middle of that view, near Santa's lane.
       const local=playable().filter(a=>viewY(a)>=0&&viewY(a)<this.view);
       const fitness=(a:Anchor)=>Math.abs(viewY(a)-this.view*.56)+Math.abs(a.pose.x-this.player.x)*.24;
-      local.sort((a,b)=>notYetReached(a)-notYetReached(b)||fitness(a)-fitness(b)||b.platform.y-a.platform.y);
+      local.sort((a,b)=>fragile(a)-fragile(b)||notYetReached(a)-notYetReached(b)||fitness(a)-fitness(b)||b.platform.y-a.platform.y);
       [anchor]=local;
       if(!anchor)return false;
       alternate=local.find(a=>a!==anchor&&viewY(a)>=this.view*.12&&viewY(a)<this.view*.93);
     }else{
       // Contact damage still starts the boost at the actual point of impact.
-      anchor=playable().filter(a=>!notYetReached(a)).sort((a,b)=>b.platform.y-a.platform.y)[0];
+      anchor=playable().filter(a=>!notYetReached(a)).sort((a,b)=>fragile(a)-fragile(b)||b.platform.y-a.platform.y)[0];
       if(!anchor&&this.lastRetiredAnchor&&hasNext(this.lastRetiredAnchor.platform)){
         anchor=this.lastRetiredAnchor;
         this.platforms.unshift(anchor.platform);
@@ -966,7 +1065,7 @@ export class Run {
       const y=viewY(anchor);
       if(y<this.view*.14||y>this.view*.77)this.heightCamera=Math.max(0,anchor.platform.y-this.view*.11);
       alternate=playable().filter(a=>a!==anchor&&viewY(a)>this.view*.19&&viewY(a)<this.view*.85).sort((a,b)=>
-        notYetReached(a)-notYetReached(b)||Math.abs(a.platform.y-anchor!.platform.y)-Math.abs(b.platform.y-anchor!.platform.y))[0];
+        fragile(a)-fragile(b)||notYetReached(a)-notYetReached(b)||Math.abs(a.platform.y-anchor!.platform.y)-Math.abs(b.platform.y-anchor!.platform.y))[0];
     }
     const start=impact??{x:this.player.x,y:this.heightCamera+this.view*(CAMERA_START-.97)};
     const ordinaryCrest=this.heightCamera+this.view*(CAMERA_START-.09);
@@ -991,6 +1090,7 @@ export class Run {
     this.deepSpaceJump.reset(held);
     this.resetLookback();
     this.pruneBelowView();
+    if(this.flight.alternate&&(this.flight.alternate.platform.melt??0)>=MELT_LIMIT)this.flight.alternate=undefined;
     return true;
   }
 
@@ -1022,6 +1122,7 @@ export class Run {
     this.player={...prior,x,y,direction:x===prior.x?prior.direction:x>prior.x?1:-1,vy:(y-prior.y)*60};
     if(f.tick>=RESCUE_LENGTH){
       this.player={...f.target.pose};
+      this.armFragileFooting(f.target.platform);
       this.settleRescueCamera=f.steadyCamera;
       this.floor=Math.max(this.floor,f.target.platform.id);
       this.flight=undefined;
@@ -1120,7 +1221,15 @@ export class Run {
     const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
     const launching=this.player.landed&&active.find(p=>boosts(p)&&p.y===this.player.y&&overlaps(this.player.x,p));
     const lift=this.player;
-    this.player=step(this.player,held,this.platforms.concat(active));
+    const world=this.platforms.concat(active);
+    const used=lift.landed&&world.find(p=>p.meltBreakAt!==undefined&&p.y===lift.y&&overlaps(lift.x,p));
+    this.player=step(this.player,held,world);
+    if(used&&(!this.player.landed||this.player.y!==used.y||!overlaps(this.player.x,used)))
+      this.removeFragileFooting(used);
+    if(this.player.landed&&(!lift.landed||this.player.y!==lift.y)){
+      const landing=world.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
+      this.armFragileFooting(landing);
+    }
     if(launching&&this.player.vy>0&&!this.player.landed){
       this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
       this.boostCameraLead=launching.kind==='boost';
@@ -1217,6 +1326,7 @@ export class Run {
     }
     if(this.flight){this.flyRescue(held);return;}
     this.frames++;
+    this.expireFragileFooting();
     // Cull before collision as well as after the camera rises. The renderer
     // shares this boundary, so no invisible platform can support Santa.
     this.pruneBelowView();
@@ -1274,5 +1384,6 @@ export class Run {
       return;
     }
     this.extend();
+    this.rememberVisiblePlatforms();
   }
 }
