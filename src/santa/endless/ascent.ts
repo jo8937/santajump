@@ -666,6 +666,7 @@ export class Run {
   private lifeThreshold = 10;
   public rescueLanding: {frame:number;platformId:number} | undefined;
   private flight: Flight | undefined;
+  private settleRescueCamera=false;
   public get extraLives() {return this.infiniteRescues?Infinity:this.stock;}
   public get isPractice() {return this.infiniteRescues;}
   private readonly infiniteRescues:boolean;
@@ -917,38 +918,41 @@ export class Run {
     this.boostCameraLead=false;
     if(!this.infiniteRescues&&!this.stock) return false;
     const hasNext=(p:Platform)=>this.platforms.some(next=>next.id===p.id+1&&this.anchors.get(next.id)?.platform===next);
-    let anchor:Anchor | undefined;
-    for(const p of this.platforms){
-      const candidate=this.anchors.get(p.id);
-      if(candidate?.platform===p&&p.y<=this.highest&&(!anchor||p.y>anchor.platform.y)&&hasNext(p)) anchor=candidate;
-    }
-    // A high jump may sweep the last reached platform below the screen
-    // before landing. Restore only the immediately preceding real anchor,
-    // and only if its verified next platform is still in the live route.
-    if(!anchor&&this.lastRetiredAnchor&&hasNext(this.lastRetiredAnchor.platform)){
-      anchor=this.lastRetiredAnchor;
-      this.platforms.unshift(anchor.platform);
-      this.anchors.set(anchor.platform.id,anchor);
-    }
-    if(!anchor) return false;
-
-    const y=screenY(anchor.platform.y,this.heightCamera,this.view);
-    if(y<this.view*.14||y>this.view*.77){
-      this.heightCamera=Math.max(0,anchor.platform.y-this.view*.11);
-    }
-    const candidates:Anchor[]=[];
-    for(const p of this.platforms){
-      const candidate=this.anchors.get(p.id),screen=screenY(p.y,this.heightCamera,this.view);
-      if(candidate?.platform===p&&p.id!==anchor.platform.id&&hasNext(p)&&screen>this.view*.19&&screen<this.view*.85){
-        candidates.push(candidate);
+    const playable=()=>this.platforms.flatMap(p=>{
+      const a=this.anchors.get(p.id);
+      return a?.platform===p&&hasNext(p)?[a]:[];
+    });
+    const viewY=(a:Anchor)=>screenY(a.platform.y,this.heightCamera,this.view);
+    const notYetReached=(a:Anchor)=>Number(a.platform.y>this.highest);
+    let anchor:Anchor|undefined;
+    let alternate:Anchor|undefined;
+    if(!impact){
+      // A miss should keep the camera that was just on screen. Prefer a
+      // reached platform in the middle of that view, near Santa's lane.
+      const local=playable().filter(a=>viewY(a)>=0&&viewY(a)<this.view);
+      const fitness=(a:Anchor)=>Math.abs(viewY(a)-this.view*.56)+Math.abs(a.pose.x-this.player.x)*.24;
+      local.sort((a,b)=>notYetReached(a)-notYetReached(b)||fitness(a)-fitness(b)||b.platform.y-a.platform.y);
+      [anchor]=local;
+      if(!anchor)return false;
+      alternate=local.find(a=>a!==anchor&&viewY(a)>=this.view*.12&&viewY(a)<this.view*.93);
+    }else{
+      // Contact damage still starts the boost at the actual point of impact.
+      anchor=playable().filter(a=>!notYetReached(a)).sort((a,b)=>b.platform.y-a.platform.y)[0];
+      if(!anchor&&this.lastRetiredAnchor&&hasNext(this.lastRetiredAnchor.platform)){
+        anchor=this.lastRetiredAnchor;
+        this.platforms.unshift(anchor.platform);
+        this.anchors.set(anchor.platform.id,anchor);
       }
+      if(!anchor)return false;
+      const y=viewY(anchor);
+      if(y<this.view*.14||y>this.view*.77)this.heightCamera=Math.max(0,anchor.platform.y-this.view*.11);
+      alternate=playable().filter(a=>a!==anchor&&viewY(a)>this.view*.19&&viewY(a)<this.view*.85).sort((a,b)=>
+        notYetReached(a)-notYetReached(b)||Math.abs(a.platform.y-anchor!.platform.y)-Math.abs(b.platform.y-anchor!.platform.y))[0];
     }
-    candidates.sort((a,b)=>
-      Number(a.platform.y>this.highest)-Number(b.platform.y>this.highest)||
-      Math.abs(a.platform.y-anchor!.platform.y)-Math.abs(b.platform.y-anchor!.platform.y));
     const start=impact??{x:this.player.x,y:this.heightCamera+this.view*(CAMERA_START-.97)};
     const ordinaryCrest=this.heightCamera+this.view*(CAMERA_START-.09);
-    const crestY=impact?Math.max(start.y+this.view*.23,ordinaryCrest):ordinaryCrest;
+    const crestY=impact?Math.max(start.y+this.view*.23,ordinaryCrest):
+      Math.max(ordinaryCrest,anchor.pose.y+5,(alternate?.pose.y??-Infinity)+5);
     if(impact){
       // For a strike near the top, follow the rising arc enough to stay in
       // frame, but never scroll the verified required landing out of play.
@@ -958,8 +962,8 @@ export class Run {
     }
     const crest={x:(start.x+anchor.pose.x)/2,y:crestY};
     this.player={...this.player,...start,vy:0,ticks:0,cut:true,landed:false};
-    this.flight={start,crest,target:anchor,alternate:candidates[0],tick:0,
-      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held};
+    this.flight={start,crest,target:anchor,alternate,tick:0,
+      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held,steadyCamera:!impact};
     if(!this.infiniteRescues)this.stock--;
     this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.extraLives};
     if(impact)this.rescue.cause=cause;
@@ -999,6 +1003,7 @@ export class Run {
     this.player={...prior,x,y,direction:x===prior.x?prior.direction:x>prior.x?1:-1,vy:(y-prior.y)*60};
     if(f.tick>=RESCUE_LENGTH){
       this.player={...f.target.pose};
+      this.settleRescueCamera=f.steadyCamera;
       this.floor=Math.max(this.floor,f.target.platform.id);
       this.flight=undefined;
       this.rescueLanding={frame:this.frames,platformId:f.target.platform.id};
@@ -1079,7 +1084,7 @@ export class Run {
 
   private followDescent(){
     const p=this.player;
-    if(p.landed||p.vy>=0)return;
+    if(p.landed||p.vy>=0||p.y<this.heightCamera-this.view*.83)return;
     const floor=this.parkFloor();
     const goal=Math.max(0,floor+this.view*(1-CAMERA_START)-2,p.y-this.view*.02);
     if(goal>=this.heightCamera)return;
@@ -1152,7 +1157,9 @@ export class Run {
     if(this.player.vy<=0||this.player.landed)this.boostCameraLead=false;
     const boostLead=this.boostCameraLead?Math.min(1,this.player.vy/850):0;
     const follow=.36+.18*boostLead;
-    const nextCamera=Math.max(this.heightCamera,this.player.y-this.view*follow);
+    const goalCamera=Math.max(this.heightCamera,this.player.y-this.view*follow);
+    const nextCamera=this.settleRescueCamera?Math.min(goalCamera,this.heightCamera+this.view*.022):goalCamera;
+    if(nextCamera>=goalCamera)this.settleRescueCamera=false;
     const walkerTop=screenY(0,nextCamera,this.view);
     if(this.hitWalker(walkerTop,walkerTop-this.view,advanceWorld))return false;
     this.giftItems = this.giftItems.filter(g => {
