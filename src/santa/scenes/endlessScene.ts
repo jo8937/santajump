@@ -1,4 +1,4 @@
-import {giftTrailCount, stageAt} from '../endless/skyBands';
+import {descentHeight, giftTrailCount, HOME_STAR_METERS, reachedHomeStar, stageAt} from '../endless/skyBands';
 import {EndlessScenery} from './endlessScenery';
 import {Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
@@ -25,6 +25,9 @@ export class EndlessScene extends Phaser.Scene {
   private stageId = '';
   private bannerUntil = 0;
   private giftTrail: Phaser.GameObjects.Image[] = [];
+  private endingAt: number | undefined;
+  private endingDone = false;
+  private endingSkip: HTMLButtonElement;
   private accumulator = 0;
   private started = false;
   private pendingJump = false;
@@ -58,6 +61,10 @@ export class EndlessScene extends Phaser.Scene {
     this.soundBgm = this.sound.add('bgm', {loop: true, volume: .35});
     this.audioButton = document.getElementById('endless-audio') as HTMLButtonElement;
     this.audioButton.hidden = false;
+    this.endingSkip = document.getElementById('star-skip') as HTMLButtonElement;
+    const skip = () => this.finishHomeStar();
+    this.endingSkip.addEventListener('click', skip);
+    this.events.once('shutdown', () => this.endingSkip.removeEventListener('click', skip));
     this.audioMode = readAudioMode(() => window.localStorage);
     this.updateSoundButton();
     const startBgm = () => {
@@ -114,7 +121,7 @@ export class EndlessScene extends Phaser.Scene {
     const {bgm} = VOLUME[this.audioMode];
     if (!bgm) {
       this.soundBgm.stop();
-    } else if (this.audioUnlocked && !this.run.over && !this.soundBgm.isPlaying) {
+    } else if (this.audioUnlocked && !this.run.over && this.endingAt===undefined && !this.soundBgm.isPlaying) {
       this.soundBgm.play({volume: bgm, loop: true});
     }
   }
@@ -141,6 +148,7 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    if (this.endingAt !== undefined) { this.paintHomeStar(_time); return; }
     if (this.run.over) return;
     const held = this.input.activePointer.isDown
       || (this.space.isDown && document.activeElement !== this.audioButton);
@@ -157,6 +165,7 @@ export class EndlessScene extends Phaser.Scene {
       const jump = VOLUME[this.audioMode].jump;
       if (jump && current.landed && this.run.player.ticks === 1 && this.run.player.vy > 0) this.soundJump.play({volume: jump});
       for (const gift of this.run.giftPickups) this.showGiftPickup(gift);
+      if (reachedHomeStar(this.run.highest)) { this.startHomeStar(_time); return; }
       if (this.run.over) {
         this.showResult();
         break;
@@ -216,12 +225,57 @@ export class EndlessScene extends Phaser.Scene {
     this.stageBanner.setVisible(remaining>0).setAlpha(this.reduceMotion?1:Math.max(0,Math.min(1,remaining/460)));
   }
 
-  private showResult() {
+  private startHomeStar(time: number) {
+    this.endingAt=time;
+    this.pendingJump=false;
+    this.soundBgm.stop();
+    this.soundJump.stop();
+    if(VOLUME[this.audioMode].gift) this.soundGift.play({volume:VOLUME[this.audioMode].gift});
+    // Commit the record before the animation or a potential tab close.
+    this.best=saveBest(()=>window.localStorage,{height:Math.floor(this.run.highest),gifts:this.run.gifts}).best;
+    this.audioButton.hidden=true;
+    this.stageBanner.setVisible(false);
+    this.label.setVisible(false);
+    [this.platforms,this.marks,this.giftPool,this.giftTrail].forEach(pool=>pool.forEach(x=>x.setVisible(false)));
+    this.santa.setVisible(false);
+    this.scenery.paint(HOME_STAR_METERS*10,HOME_STAR_METERS*10,time);
+    document.getElementById('star-ending')!.hidden=false;
+    this.endingSkip.focus();
+  }
+
+  private paintHomeStar(time: number) {
+    if(this.endingDone || this.endingAt===undefined) return;
+    const elapsed=Math.max(0,time-this.endingAt);
+    const descentAt=this.reduceMotion?1800:2300;
+    if(elapsed<descentAt) { this.scenery.paint(HOME_STAR_METERS*10,HOME_STAR_METERS*10,time); return; }
+    if(this.reduceMotion || elapsed>=7000) { this.finishHomeStar(); return; }
+    const progress=(elapsed-descentAt)/(7000-descentAt);
+    const overlay=document.getElementById('star-ending')!;
+    overlay.classList.add('returning');
+    document.getElementById('star-title')!.textContent='Back to the snow';
+    const height=descentHeight(progress);
+    this.scenery.paint(height,height,time);
+    this.santa.setVisible(true).setPosition(this.widthPx*.52+Math.sin(progress*14)*12,
+      this.heightPx*(.43+.30*progress));
+  }
+
+  private finishHomeStar() {
+    if(this.endingDone || this.endingAt===undefined) return;
+    this.endingDone=true;
+    this.scenery.paint(0,0,this.time.now);
+    this.santa.setVisible(true).setPosition(this.widthPx*.52,this.heightPx*.76);
+    document.getElementById('star-ending')!.hidden=true;
+    this.showResult(true);
+  }
+
+  private showResult(clear = false) {
     this.soundBgm.stop();
     const panel = document.getElementById('run-result')!;
     const report = document.getElementById('run-height')!;
     const score = {height: Math.floor(this.run.highest), gifts: this.run.gifts};
-    const saved = saveBest(() => window.localStorage, score);
+    const saved = clear ? {best:this.best,improved:false,persisted:false}
+      : saveBest(() => window.localStorage, score);
+    document.getElementById('run-title')!.textContent = clear ? 'My Star reached' : 'Run over';
     this.best = saved.best;
     report.textContent = Math.floor(score.height / 10) + ' m · Gifts ' + score.gifts;
     document.getElementById('run-record')!.textContent =
