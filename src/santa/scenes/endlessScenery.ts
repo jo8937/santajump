@@ -1,9 +1,59 @@
-import {SKY_BANDS, skyAt, weatherAt, clamp01, stageAt} from '../endless/skyBands';
+import {SKY_BANDS, skyAt, weatherAt, clamp01, scenicOffsets, travelOffsets} from '../endless/skyBands';
 
 type Band = typeof SKY_BANDS[number]['id'];
 type Point = readonly [number, number];
 const W = 200, H = 340;
-const PREFIX = 'scenery-v1-';
+const PREFIX = 'scenery-photo-v3-';
+const SEAM = .035;
+const PHOTOS: Record<Band,[sheet:'earth'|'space',tile:number,weight:number]> = {
+  snowfield:['earth',0,.94], mountains:['earth',1,.93], glacier:['earth',2,.91],
+  clouds:['earth',3,.94], stars:['earth',3,.61], aurora:['space',0,.94],
+  moon:['space',1,.9], mars:['space',2,.53], jupiter:['space',2,.61],
+  saturn:['space',2,.59], uranus:['space',2,.59], neptune:['space',2,.55],
+  deep:['space',2,.72], galaxies:['space',2,.69], andromeda:['space',3,.88],
+};
+
+function photograph(scene:Phaser.Scene,ctx:CanvasRenderingContext2D,band:Band){
+  const [sheet,tile,weight]=PHOTOS[band];
+  const key='scenery-'+sheet+'-photo';
+  if(!scene.textures.exists(key)) return;
+  const img=scene.textures.get(key).getSourceImage() as HTMLImageElement;
+  if(!img.width||!img.height)return;
+  // Crop exact atlas quadrants; a two-pixel guard avoids colored seams.
+  const halfW=img.width/2, halfH=img.height/2;
+  const left=tile%2*halfW, top=Math.floor(tile/2)*halfH;
+  const sw=Math.min(halfW-4,(halfH-4)*W/H);
+  const sh=Math.min(halfH-4,(halfW-4)*H/W);
+  ctx.save();
+  ctx.globalAlpha=weight;
+  ctx.drawImage(img,left+(halfW-sw)/2,top+(halfH-sh)/2,sw,sh,0,0,W,H);
+  ctx.globalAlpha=1;
+  const shade=ctx.createLinearGradient(0,0,0,H);
+  shade.addColorStop(0,'rgba(13,19,35,.17)');
+  shade.addColorStop(.52,'rgba(10,17,37,.25)');
+  shade.addColorStop(1,'rgba(10,17,38,.20)');
+  ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
+  ctx.restore();
+}
+
+const PLANET_TILE: Partial<Record<Band,number>> = {mars:0,jupiter:1,saturn:2,uranus:3,neptune:4};
+function photographedPlanet(scene:Phaser.Scene,ctx:CanvasRenderingContext2D,band:Band):boolean {
+  const tile=PLANET_TILE[band], key='scenery-planet-photo';
+  if(tile===undefined||!scene.textures.exists(key)) return false;
+  const img=scene.textures.get(key).getSourceImage() as HTMLImageElement;
+  if(!img.width||!img.height) return false;
+  const cw=img.width/3,ch=img.height/2;
+  const size=band==='jupiter'||band==='saturn'?165:138;
+  const x=band==='uranus'?35:42,y=band==='saturn'?67:63;
+  ctx.drawImage(img,tile%3*cw+3,Math.floor(tile/3)*ch+3,cw-6,ch-6,x,y,size,size);
+  ctx.globalCompositeOperation='destination-in';
+  const opacity=ctx.createRadialGradient(x+size*.5,y+size*.5,size*.38,x+size*.5,y+size*.5,size*.50);
+  opacity.addColorStop(0,'rgba(255,255,255,1)');
+  opacity.addColorStop(1,'rgba(255,255,255,0)');
+  ctx.fillStyle=opacity;ctx.fillRect(0,0,W,H);
+  ctx.globalCompositeOperation='source-over';
+  return true;
+}
 
 function points(ctx: CanvasRenderingContext2D, color: string, vertices: readonly Point[]) {
   ctx.fillStyle = color;
@@ -235,12 +285,12 @@ export class EndlessScenery {
     for(let i=0;i<4;i++)this.driftingMist.push(scene.add.image(0,0,key).setDepth(-8).setVisible(false));
   }
 
-  private setBand(slot:Layers,index:number) {
+  private setBand(slot:Layers,index:number,incoming:boolean) {
     if(slot.index===index) return;
     slot.index=index;
     const band=SKY_BANDS[index];
     [slot.sky,slot.far,slot.near].forEach((image,j)=>{
-      const key=PREFIX+band.id+'-'+j;
+      const key=PREFIX+band.id+'-'+j+(j===0&&incoming?'-edge':'');
       if(!this.scene.textures.exists(key)){
         const texture=this.scene.textures.createCanvas(key,W,H);
         const ctx=texture.context;
@@ -248,7 +298,7 @@ export class EndlessScenery {
           const tone=ctx.createLinearGradient(0,0,0,H);
           band.colors.forEach((color,n)=>tone.addColorStop([0,.54,1][n],color));
           ctx.fillStyle=tone;ctx.fillRect(0,0,W,H);
-        } else if(j===1) far(ctx,band.id);
+        } else if(j===1) { if(!photographedPlanet(this.scene,ctx,band.id)) far(ctx,band.id); }
         else near(ctx,band.id);
         texture.refresh();
       }
@@ -263,16 +313,23 @@ export class EndlessScenery {
     this.layers.forEach((slot,k)=>{
       const slotVisible=k===0||low!==high;
       const index=k===0?low:high;
-      const opacity=k===0?1-mix:mix;
-      if(slotVisible) this.setBand(slot,index);
+      const travel=this.still?{sky:0,far:0,near:0}:travelOffsets(mix,this.height);
+      const entry=!this.still&&k===1?-this.height:0;
+      const opacity=this.still?(k===0?1-mix:mix):1;
+      if(slotVisible) this.setBand(slot,index,k===1);
       slot.sky.setVisible(slotVisible).setAlpha(k===0?1:opacity);
+      slot.sky.setDisplaySize(this.width,this.height*(1+SEAM))
+        .setPosition(0,travel.sky+entry);
       const {at,id}=SKY_BANDS[index];
-      const shift=this.still?0:clamp01((camera/10-at+57)/105);
-      const scale=id==='andromeda'?1+shift*.105:1;
-      slot.far.setVisible(slotVisible&&opacity>0).setAlpha(opacity)
-        .setPosition((1-scale)*this.width/2,shift*22+(1-scale)*this.height*.36)
+      const offset=this.still?{far:0,near:0}:scenicOffsets(height,camera,at,this.height);
+      const scale=id==='andromeda'?1+clamp01((meters-at+270)/650)*.105:1;
+      const photographedPlanet=['mars','jupiter','saturn','uranus','neptune'].includes(id);
+      const loadedPhoto=this.scene.textures.exists('scenery-'+PHOTOS[id][0]+'-photo');
+      const emphasis=loadedPhoto?(photographedPlanet?.88:id==='moon'||id==='andromeda'?0:id==='aurora'?.25:.26):1;
+      slot.far.setVisible(slotVisible&&opacity>0&&emphasis>0).setAlpha(opacity*emphasis)
+        .setPosition((1-scale)*this.width/2,travel.far+entry+offset.far+(1-scale)*this.height*.36)
         .setDisplaySize(this.width*scale,this.height*scale);
-      slot.near.setVisible(slotVisible&&opacity>0).setAlpha(opacity).setY(shift*52);
+      slot.near.setVisible(slotVisible&&opacity>0).setAlpha(opacity*(loadedPhoto?.38:1)).setY(travel.near+entry+offset.near);
     });
 
     const g=this.movement;
@@ -315,10 +372,18 @@ export class EndlessScenery {
         if(!this.still){const x=(t*.000095+j*.29)%1;g.fillStyle(j?0xd7c2ff:0xbcffe5,aurora*.45);g.fillEllipse(x*this.width,y(x)+3,35,4);}
       }
     }
+    const touring=clamp01((meters-540)/170) * clamp01((5050-meters)/350);
+    if(touring>0) for (let i=0;i<11;i++){
+      const tick=t*(.014+(i%4)*.006);
+      const x=(i*101.1+(i%2?tick*.32:-tick*.22)%this.width+this.width)%this.width;
+      const y=(i*53+tick)%this.height;
+      g.lineStyle(1, i%3===0?0xe7d7fb:0xb2d6fd, touring*(.11+(i%3)*.055));
+      g.beginPath();g.moveTo(x,y);g.lineTo(x+(i%2?1:-1),y+(this.still?1:5+i%5));g.strokePath();
+    }
     const jupiter=weights('jupiter');
-    if(jupiter>0){
+    if(jupiter>0&&!this.scene.textures.exists('scenery-planet-photo')){
       const x=this.width*(.75+Math.sin(t*.0005)*.037);
-      const y=this.height*.475+Math.sin(t*.001)*2+clamp01((camera/10-1080+57)/105)*22;
+      const y=this.height*.475+Math.sin(t*.001)*2+(this.still?0:scenicOffsets(height,camera,1080,this.height).far);
       g.fillStyle(0x875568,jupiter*.83);g.fillEllipse(x,y,this.width*.105,this.height*.023);
       g.fillStyle(0xe1a389,jupiter*.86);g.fillEllipse(x+Math.sin(t*.002)*3,y,this.width*.065,this.height*.013);
     }

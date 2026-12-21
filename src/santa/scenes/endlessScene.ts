@@ -1,4 +1,4 @@
-import {descentHeight, giftTrailCount, HOME_STAR_METERS, reachedHomeStar, stageAt} from '../endless/skyBands';
+import {descentHeight, easeScenery, giftTrailCount, HOME_STAR_METERS, reachedHomeStar, stageAt} from '../endless/skyBands';
 import {EndlessScenery} from './endlessScenery';
 import {Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
@@ -21,6 +21,8 @@ export class EndlessScene extends Phaser.Scene {
   private audioUnlocked = false;
   private reduceMotion = false;
   private scenery: EndlessScenery;
+  private sceneryHeight=0;
+  private sceneryCamera=0;
   private stageBanner: Phaser.GameObjects.Text;
   private stageId = '';
   private bannerUntil = 0;
@@ -171,11 +173,13 @@ export class EndlessScene extends Phaser.Scene {
         break;
       }
     }
-    this.paint();
+    this.paint(delta);
   }
 
-  private paint() {
-    this.scenery.paint(this.run.highest, this.run.heightCamera, this.time.now);
+  private paint(delta?: number) {
+    this.sceneryHeight=delta===undefined?this.run.highest:easeScenery(this.sceneryHeight,this.run.highest,delta);
+    this.sceneryCamera=delta===undefined?this.run.heightCamera:easeScenery(this.sceneryCamera,this.run.heightCamera,delta);
+    this.scenery.paint(this.sceneryHeight, this.sceneryCamera, this.time.now);
     this.paintBanner();
     const {player} = this.run;
     this.santa.setPosition(player.x, this.screenY(player.y));
@@ -214,7 +218,7 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private paintBanner() {
-    const zone=stageAt(this.run.highest/10);
+    const zone=stageAt(this.sceneryHeight/10);
     const now=this.time.now;
     if(zone.id!==this.stageId) {
       this.stageId=zone.id;

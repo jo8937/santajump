@@ -358,3 +358,34 @@ test('modern engine still reaches and restarts the original Classic ending', asy
   await expect.poll(()=>page.evaluate(()=>window.classicTestGame.scene.getScene('MainScene').sys.isActive())).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('photographic scenery scrolls up from above instead of changing the whole frame', async ({page,isMobile},info)=>{
+  await observeGame(page);
+  const errors=[];
+  page.on('pageerror',error=>errors.push(error.message));
+  await page.goto('/?mode=endless&seed=2019');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const values=await page.evaluate(()=>{
+    const game=window.classicTestGame;
+    game.scene.pause('EndlessScene');
+    const scene=game.scene.getScene('EndlessScene');
+    const panorama=scene.scenery;
+    const snap=(m)=>{
+      scene.run.highest=m*10;
+      scene.run.heightCamera=Math.max(0,m*10-250);
+      scene.paint();
+      return panorama.layers.map(layer=>({sky:layer.sky.y,far:layer.far.y,near:layer.near.y,visible:layer.sky.visible}));
+    };
+    const early=snap(12), later=snap(22);
+    return {early,later,photos:['scenery-earth-photo','scenery-space-photo','scenery-planet-photo'].every(k=>game.textures.exists(k))};
+  });
+  expect(values.photos).toBe(true);
+  expect(values.early[1].visible).toBe(true);
+  expect(values.early[1].sky).toBeLessThan(0);
+  expect(values.early[0].sky).toBeGreaterThan(0);
+  expect(values.later[1].sky).toBeGreaterThan(values.early[1].sky);
+  expect(values.early[1].far).toBeLessThan(0);
+  expect(values.later[1].near-values.early[1].near).toBeGreaterThan(values.later[1].far-values.early[1].far);
+  if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('photo-crossfade.png'),scale:'css'});
+  expect(errors).toEqual([]);
+});
