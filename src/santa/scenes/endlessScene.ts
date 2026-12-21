@@ -13,7 +13,8 @@ import {LAST_KICK_METERS} from '../endless/lastKick';
 import {LastKickJet} from './lastKickJet';
 import {REVERSE_DIVE_METERS} from '../endless/reverseDive';
 import {LONG_JUMP_METERS} from '../endless/longJump';
-import {GIFT_FEVER_FRAMES} from '../endless/giftFever';
+import {FEVER_BOX_SIZE,GIFT_BOX_SIZE} from '../endless/giftBox';
+import {GIFT_FEVER_FRAMES,GIFT_FEVER_ID_BASE} from '../endless/giftFever';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, Score} from '../endless/records';
@@ -274,7 +275,7 @@ export class EndlessScene extends Phaser.Scene {
       fontFamily:'system-ui, sans-serif', fontSize:'15px', fontStyle:'bold',color:'#fefefe',
       stroke:'#081052', strokeThickness:3
     }).setOrigin(0,.5).setDepth(9);
-    this.progressGift = this.add.image(x-33,114,'gift-box-red').setDisplaySize(15,15).setDepth(9);
+    this.progressGift = this.add.image(x-33,114,'gift-box-red').setDisplaySize(18,18).setDepth(9);
     this.nextLifeText = this.add.text(x+6,107,'', {
       fontFamily:'system-ui, sans-serif', fontSize:'11px', fontStyle:'bold',color:'#fff3cd'
     }).setOrigin(.5,0).setDepth(9);
@@ -428,7 +429,7 @@ export class EndlessScene extends Phaser.Scene {
     const bonus=gift.value===10;
     if(bonus){
       const text=this.add.text(gift.x,this.screenY(gift.y)-12,'+'+gift.credited,{
-        color:'#ffe9a3',fontFamily:'system-ui,sans-serif',fontSize:'18px',fontStyle:'bold',stroke:'#562913',strokeThickness:3,
+        color:'#ccffd9',fontFamily:'system-ui,sans-serif',fontSize:'18px',fontStyle:'bold',stroke:'#103332',strokeThickness:3,
       }).setDepth(5).setOrigin(.5,1).setName('gift-box-bonus');
       this.tweens.add({targets:text,y:text.y-(this.reduceMotion?0:25),alpha:0,duration:650,
         ease:'Sine.easeOut',onComplete:()=>text.destroy()});
@@ -438,7 +439,7 @@ export class EndlessScene extends Phaser.Scene {
       const angle = -Math.PI * .5 + i * 2 * Math.PI / count;
       const sparkle = this.add.image(gift.x, this.screenY(gift.y), 'gift-spark')
         .setDepth(4).setDisplaySize(i === 0 ? 16 : 10, i === 0 ? 16 : 10);
-      if(bonus)sparkle.setTint(0xffd378);
+      if(bonus)sparkle.setTint(0x85ffc1);
       sparkle.name = 'gift-sparkle';
       this.tweens.add({
         targets: sparkle,
@@ -630,12 +631,15 @@ export class EndlessScene extends Phaser.Scene {
     const parcel=this.run.fallingGift.parcel;
     const gifts: Gift[] = [...this.run.giftItems,...this.run.giftFever.drops];
     if(parcel) gifts.push(parcel);
-    const visibleGifts=gifts.filter(g=>this.screenY(g.y)>-24&&this.screenY(g.y)<this.heightPx+24);
+    const giftSupports=new Set(visible.filter(p=>blinkState(p,this.run.frames).solid).map(p=>p.id));
+    const visibleGifts=gifts.filter(g=>(!g.perched||giftSupports.has(g.id))&&
+      this.screenY(g.y)>-GIFT_BOX_SIZE&&this.screenY(g.y)<this.heightPx+GIFT_BOX_SIZE);
     visibleGifts.forEach((g, i) => {
-      const key=g.value===10?'gift-box-gold':'gift-box-red';
+      const key=g.value===10?'gift-box-green':'gift-box-red';
       const img = this.giftPool[i] || (this.giftPool[i] = this.add.image(0,0,key).setDepth(1));
       if(img.texture.key!==key)img.setTexture(key);
-      img.setPosition(g.x,this.screenY(g.y)).setDisplaySize(g.id<=-200000000?27:25,g.id<=-200000000?27:25).setVisible(true);
+      const size=g.id<=GIFT_FEVER_ID_BASE?FEVER_BOX_SIZE:GIFT_BOX_SIZE;
+      img.setPosition(g.x,this.screenY(g.y)).setDisplaySize(size,size).setVisible(true);
     });
     this.giftPool.slice(visibleGifts.length).forEach(img => img.setVisible(false));
     this.paintMeteor();

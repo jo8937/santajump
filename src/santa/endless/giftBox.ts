@@ -1,3 +1,6 @@
+export const GIFT_BOX_SIZE=34;
+export const FEVER_BOX_SIZE=36;
+export const PERCHED_BOX_OFFSET=GIFT_BOX_SIZE/2;
 export const RARE_GIFT_VALUE=10;
 export const RARE_GIFT_INTERVAL=32;
 

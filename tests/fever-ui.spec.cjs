@@ -30,7 +30,7 @@ test('the cloud fever rains visible gifts once and 160 is the last extra life',a
     }
     const visibleHeight = r.giftFever.drops.map(d=>s.screenY(d.y));
     return {early,entry,visibleHeight, phase:r.giftFever.phase, wave:r.giftFever.wave, drops:r.giftFever.drops.length,
-      banner:s.feverBanner.visible?s.feverBanner.text:null, sprites:s.giftPool.filter(o=>o.visible&&o.displayWidth===27).length};
+      banner:s.feverBanner.visible?s.feverBanner.text:null, sprites:s.giftPool.filter(o=>o.visible&&o.displayWidth===36).length};
   });
   expect(effect).toMatchObject({early:'ready',phase:'active',wave:1});
   expect(effect.drops).toBeGreaterThan(0);
