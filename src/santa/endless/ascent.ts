@@ -651,11 +651,11 @@ export class Run {
   public get airJumpReady(){return !this.flight&&this.deepSpaceJump.available(this.highest);}
   private wallBoost=new WallBoost();
   public boostLaunch: {frame:number;platformId:number;x:number;y:number}|undefined;
-  private launchShelf?:Platform;
+  private lastFootingY=0;
+  // These immutable required platforms are inert while below the screen.
+  // Optional, breaking platforms are never restored by the camera.
+  private parkedAnchors:Anchor[]=[];
   private boostCameraLead=false;
-  public get returningBoostId(){
-    return !this.player.landed&&this.player.vy<0?this.launchShelf?.id:undefined;
-  }
   public spikeStun: SpikeStun|undefined;
   public walkerHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public spikeHit: {frame:number;platformId:number;x:number;y:number}|undefined;
@@ -840,6 +840,10 @@ export class Run {
       if(anchor?.platform===p&&p.y<=this.highest&&(!this.lastRetiredAnchor||p.y>this.lastRetiredAnchor.platform.y)){
         this.lastRetiredAnchor=anchor;
       }
+      if(anchor?.platform===p&&p.y>=this.lastFootingY-this.view*.12&&p.y<=this.lastFootingY+this.view*.72){
+        if(!this.parkedAnchors.includes(anchor))this.parkedAnchors.push(anchor);
+        if(this.parkedAnchors.length>12)this.parkedAnchors.shift();
+      }
       this.anchors.delete(p.id);
       return false;
     });
@@ -854,7 +858,6 @@ export class Run {
       if(index<0) {this.meteor=undefined; return;}
       if(this.frames<this.meteor.impact) return;
       const hit=this.specials[index];
-      if(hit===this.launchShelf)this.launchShelf=undefined;
       this.specials.splice(index,1);
       this.giftItems=this.giftItems.filter(g=>g.id!==hit.id);
       if(this.player.landed&&this.player.y===hit.y&&overlaps(this.player.x,hit)) {
@@ -877,7 +880,6 @@ export class Run {
   }
 
   private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
-    this.launchShelf=undefined;
     this.boostCameraLead=false;
     if(!this.infiniteRescues&&!this.stock) return false;
     const hasNext=(p:Platform)=>this.platforms.some(next=>next.id===p.id+1&&this.anchors.get(next.id)?.platform===next);
@@ -1032,34 +1034,41 @@ export class Run {
     return true;
   }
 
-  // Retain only a reference while offscreen, never an invisible collision.
-  // On the missed descent, bring that one platform into view before crossing it.
-  private easeBackToBoost(){
-    const shelf=this.launchShelf,p=this.player;
-    if(!shelf)return;
-    if(p.landed||p.y<shelf.y){
-      this.launchShelf=undefined;
-      return;
-    }
-    if(p.vy>=0)return;
-    const target=Math.max(0,shelf.y+this.view*.13,p.y+this.view*.1);
-    this.heightCamera=Math.min(this.heightCamera,target);
-    if(screenY(shelf.y,this.heightCamera,this.view)<this.view&&!this.specials.includes(shelf)){
-      this.specials.push(shelf);
-    }
+  private rememberFooting(y:number){
+    if(y===this.lastFootingY)return;
+    this.lastFootingY=y;
+    this.parkedAnchors=this.parkedAnchors.filter(a=>a.platform.y>=y-this.view*.12);
+  }
+
+  private followDescent(){
+    const p=this.player,base=this.lastFootingY;
+    if(p.landed||p.vy>=0||p.y<base-this.view*.23)return;
+    const goal=Math.max(0,base+this.view*.1,p.y+this.view*.08);
+    if(goal>=this.heightCamera)return;
+    this.heightCamera=Math.max(goal,this.heightCamera-Math.max(24,this.view*.045));
+    const count=this.platforms.length;
+    this.parkedAnchors=this.parkedAnchors.filter(a=>{
+      const platform=a.platform;
+      if(screenY(platform.y,this.heightCamera,this.view)>=this.view)return true;
+      if(!this.anchors.has(platform.id)){
+        this.platforms.push(platform);
+        this.anchors.set(platform.id,a);
+      }
+      return false;
+    });
+    if(this.platforms.length!==count)this.platforms.sort((a,b)=>a.id-b.id);
   }
 
   // Keep scenery/hazards at 60 Hz; only repeat the player's collision-sized step.
   private moveSanta(held:boolean,wasOnGround:boolean,advanceWorld:boolean){
-    this.easeBackToBoost();
+    this.followDescent();
     const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
     const launching=this.player.landed&&active.find(p=>boosts(p)&&p.y===this.player.y&&overlaps(this.player.x,p));
     const lift=this.player;
     this.player=step(this.player,held,this.platforms.concat(active));
     if(launching&&this.player.vy>0&&!this.player.landed){
       this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
-      this.launchShelf=launching.kind==='boost'&&launching.breakAt===undefined?launching:undefined;
-      this.boostCameraLead=Boolean(this.launchShelf);
+      this.boostCameraLead=launching.kind==='boost';
     }
     if(this.sustainedJump.update({
       peak:Math.max(this.highest,this.player.y),held,airborne:!this.player.landed,
@@ -1093,7 +1102,7 @@ export class Run {
       this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
     }
     if(this.player.landed){
-      this.launchShelf=undefined;
+      this.rememberFooting(this.player.y);
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
         this.highest=Math.max(this.highest,this.player.y);
@@ -1149,6 +1158,7 @@ export class Run {
     // shares this boundary, so no invisible platform can support Santa.
     this.pruneBelowView();
     const prior = this.player;
+    if(prior.landed)this.rememberFooting(prior.y);
     const standing = prior.landed && this.specials.find(p => p.y === prior.y && overlaps(prior.x, p));
     this.specials = this.specials.filter(p => p.breakAt === undefined || p.breakAt > this.frames);
     for (const p of this.specials) {
