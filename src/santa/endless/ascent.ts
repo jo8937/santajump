@@ -7,6 +7,8 @@ export const METEOR_WARNING_FRAMES = 68;
 
 export type MeteorNotice = { platformId:number; started:number; impact:number; fromLeft:boolean };
 export type MeteorImpact = { frame:number; x:number; y:number };
+export type Rescue = {frame:number; platformId:number; x:number; y:number; remainingLives:number};
+export type RescueFlight = {phase:'rise'|'descent'; targetId:number; alternateId?:number; progress:number};
 
 const RADIUS = 15;
 const LOW_X = 24;
@@ -35,6 +37,15 @@ export type Platform = {
 const STAGGER: readonly Gimmick[] = ['moving', 'crumble', 'ice', 'boost'];
 export type Gift = { id: number; x: number; y: number };
 export type Hint = { releaseAfter: number; landed: Motion; platform: Platform };
+type Anchor = {platform:Platform; pose:Motion};
+type Point = Pick<Motion,'x'|'y'>;
+type Flight = {
+  start:Point; crest:Point; target:Anchor; alternate?:Anchor; tick:number;
+  descentFrom:Point; descentAt:number; wasHeld:boolean;
+};
+const RESCUE_RISE = 44;
+const RESCUE_DESCENT = 40;
+const RESCUE_LENGTH = RESCUE_RISE+RESCUE_DESCENT;
 
 const stand = (x: number, y: number, direction: Direction): Motion =>
   ({x, y, direction, vy: 0, ticks: 0, cut: false, landed: true});
@@ -183,6 +194,23 @@ export class Run {
   public floor = 0;
   public meteor: MeteorNotice | undefined;
   public meteorImpact: MeteorImpact | undefined;
+  public rescue: Rescue | undefined;
+  private stock = 0;
+  private lifeThreshold = 10;
+  private waitingForRescueJump = false;
+  private rescueInputReleased = false;
+  private flight: Flight | undefined;
+  public get extraLives() {return this.stock;}
+  public get nextLifeAt() {return this.lifeThreshold;}
+  public get awaitingRescueInput() {return this.waitingForRescueJump;}
+  public get rescueFlight():RescueFlight|undefined {
+    const f=this.flight;
+    if(f) return {phase:f.tick<RESCUE_RISE?'rise':'descent',targetId:f.target.platform.id,
+      alternateId:f.tick<RESCUE_LENGTH-10?f.alternate?.platform.id:undefined,progress:f.tick/RESCUE_LENGTH};
+  }
+
+  private anchors = new Map<number,Anchor>([[0,{platform:startingPlatform,pose:startingMotion()}]]);
+  private lastRetiredAnchor: Anchor | undefined;
   private nextMeteorFrame = 0;
   private meteorRandom: () => number;
 
@@ -218,6 +246,7 @@ export class Run {
       this.previous = next.platform;
       this.tail = next.landed;
       this.platforms.push(next.platform);
+      this.anchors.set(next.platform.id,{platform:next.platform,pose:next.landed});
       if (next.platform.id > 1 && this.giftRandom() < .43) {
         const {id, x, y, width} = next.platform;
         this.giftItems.push({id, x: x + width * (.2 + this.giftRandom() * .6), y: y + 34});
@@ -227,7 +256,15 @@ export class Run {
 
   private pruneBelowView() {
     const onOrAboveBottom = (p: Platform) => screenY(p.y, this.heightCamera, this.view) < this.view;
-    this.platforms = this.platforms.filter(onOrAboveBottom);
+    this.platforms = this.platforms.filter(p=>{
+      if(onOrAboveBottom(p)) return true;
+      const anchor=this.anchors.get(p.id);
+      if(anchor?.platform===p&&p.y<=this.highest&&(!this.lastRetiredAnchor||p.y>this.lastRetiredAnchor.platform.y)){
+        this.lastRetiredAnchor=anchor;
+      }
+      this.anchors.delete(p.id);
+      return false;
+    });
     this.specials = this.specials.filter(onOrAboveBottom);
   }
 
@@ -260,9 +297,96 @@ export class Run {
     this.nextMeteorFrame=this.frames+METEOR_WARNING_FRAMES+110+Math.floor(this.meteorRandom()*91);
   }
 
+  private recover(held:boolean):boolean {
+    if(!this.stock) return false;
+    const hasNext=(p:Platform)=>this.platforms.some(next=>next.id===p.id+1&&this.anchors.get(next.id)?.platform===next);
+    let anchor:Anchor | undefined;
+    for(const p of this.platforms){
+      const candidate=this.anchors.get(p.id);
+      if(candidate?.platform===p&&p.y<=this.highest&&(!anchor||p.y>anchor.platform.y)&&hasNext(p)) anchor=candidate;
+    }
+    // A high jump may sweep the last reached platform below the screen
+    // before landing. Restore only the immediately preceding real anchor,
+    // and only if its verified next platform is still in the live route.
+    if(!anchor&&this.lastRetiredAnchor&&hasNext(this.lastRetiredAnchor.platform)){
+      anchor=this.lastRetiredAnchor;
+      this.platforms.unshift(anchor.platform);
+      this.anchors.set(anchor.platform.id,anchor);
+    }
+    if(!anchor) return false;
+
+    const y=screenY(anchor.platform.y,this.heightCamera,this.view);
+    if(y<this.view*.14||y>this.view*.77){
+      this.heightCamera=Math.max(0,anchor.platform.y-this.view*.11);
+    }
+    const candidates:Anchor[]=[];
+    for(const p of this.platforms){
+      const candidate=this.anchors.get(p.id),screen=screenY(p.y,this.heightCamera,this.view);
+      if(candidate?.platform===p&&p.id!==anchor.platform.id&&hasNext(p)&&screen>this.view*.19&&screen<this.view*.85){
+        candidates.push(candidate);
+      }
+    }
+    candidates.sort((a,b)=>
+      Number(a.platform.y>this.highest)-Number(b.platform.y>this.highest)||
+      Math.abs(a.platform.y-anchor!.platform.y)-Math.abs(b.platform.y-anchor!.platform.y));
+    const start={x:this.player.x,y:this.heightCamera+this.view*(CAMERA_START-.97)};
+    const crest={x:(start.x+anchor.pose.x)/2,y:this.heightCamera+this.view*(CAMERA_START-.09)};
+    this.player={...this.player,...start,vy:0,ticks:0,cut:true,landed:false};
+    this.flight={start,crest,target:anchor,alternate:candidates[0],tick:0,
+      descentFrom:crest,descentAt:RESCUE_RISE,wasHeld:held};
+    this.stock--;
+    this.rescue={frame:this.frames,platformId:anchor.platform.id,x:this.player.x,y:this.player.y,remainingLives:this.stock};
+    this.pruneBelowView();
+    return true;
+  }
+
+  private flyRescue(held:boolean) {
+    const f=this.flight!;
+    f.tick++;
+    const prior=this.player;
+    let x:number,y:number;
+    if(f.tick<=RESCUE_RISE){
+      const t=f.tick/RESCUE_RISE;
+      const rise=1-(1-t)*(1-t);
+      x=f.start.x+(f.crest.x-f.start.x)*rise;
+      y=f.start.y+(f.crest.y-f.start.y)*rise;
+    }else{
+      if(held&&!f.wasHeld&&f.alternate&&f.tick<RESCUE_LENGTH-10){
+        // One fresh tap on descent lifts/brakes the drop and retargets
+        // the landing. No arbitrary lateral control or extra stock.
+        f.target=f.alternate;
+        f.alternate=undefined;
+        f.descentFrom={x:prior.x,y:prior.y};
+        f.descentAt=f.tick-1;
+      }
+      const t=(f.tick-f.descentAt)/(RESCUE_LENGTH-f.descentAt);
+      const ease=t*t*(3-2*t);
+      x=f.descentFrom.x+(f.target.pose.x-f.descentFrom.x)*ease;
+      y=f.descentFrom.y+(f.target.pose.y-f.descentFrom.y)*t*t;
+    }
+    f.wasHeld=held;
+    this.player={...prior,x,y,direction:x===prior.x?prior.direction:x>prior.x?1:-1,vy:(y-prior.y)*60};
+    if(f.tick>=RESCUE_LENGTH){
+      this.player={...f.target.pose};
+      this.floor=Math.max(this.floor,f.target.platform.id);
+      this.flight=undefined;
+      // Stop on the exact verified launch point until the next fresh
+      // press, rather than running off-screen during the recovery cue.
+      this.waitingForRescueJump=true;
+      this.rescueInputReleased=!held;
+    }
+  }
+
   tick(held: boolean) {
     this.giftPickups.length = 0;
+    this.rescue=undefined;
     if (this.over) return;
+    if(this.flight){this.flyRescue(held);return;}
+    if(this.waitingForRescueJump){
+      if(!held) this.rescueInputReleased=true;
+      if(!held||!this.rescueInputReleased) return;
+      this.waitingForRescueJump=false;
+    }
     this.frames++;
     // Cull before collision as well as after the camera rises. The renderer
     // shares this boundary, so no invisible platform can support Santa.
@@ -292,6 +416,10 @@ export class Run {
       if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
       if (Math.abs(this.player.x - g.x) <= 25 && Math.abs(this.player.y + 28 - g.y) <= 22) {
         this.gifts++;
+        if(this.gifts===this.lifeThreshold){
+          this.stock++;
+          this.lifeThreshold*=2;
+        }
         this.giftPickups.push(g);
         return false;
       }
@@ -305,7 +433,7 @@ export class Run {
       if (p) this.floor = Math.max(p.id, this.floor);
     }
     if (this.player.y < this.heightCamera - this.view * .83) {
-      this.over = true;
+      if(!this.recover(held)) this.over=true;
       return;
     }
     this.extend();
