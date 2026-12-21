@@ -87,7 +87,7 @@ test('only the middle of the long spike runway hurts, with a real walking hit an
   assert.deepEqual(spikeBounds(pad),{x:91,width:24});
   const on=(x,y,vy,landed=false,withRescue=true)=>{
     const run=new Run(8);run.specials=[pad];
-    if(!withRescue)run.stock=0;
+    if(!withRescue)run.stock=1;
     run.player={x,y,vy,direction:1,ticks:8,cut:!landed,landed};
     run.tick(false);
     return run;

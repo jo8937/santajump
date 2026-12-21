@@ -187,11 +187,11 @@ test('real late-game climbs see repeated telegraphed drops without risking requi
 });
 
 test('contact behaves like a spike: hit pose freezes, stock revives right there, zero stock ends the run',()=>{
-  for(const withStock of [true,false]){
+  for(const stock of [2,1,0]){
     const run=replay(77,640,39500,r=>r.outerWalker.state?.phase==='walking'?false:undefined);
     const marker=run.outerWalker.state;
     assert.ok(marker?.phase==='walking');
-    run.stock=withStock?1:0;
+    run.stock=stock;
     run.player={...startingMotion(),x:marker.x,y:marker.y};
     run.tick(false);
     assert.ok(run.walkerHit);
@@ -206,11 +206,16 @@ test('contact behaves like a spike: hit pose freezes, stock revives right there,
     }
     run.tick(false);
     assert.equal(run.spikeStun,undefined);
-    if(!withStock){assert.equal(run.over,true);continue;}
+    if(stock<=1){
+      assert.equal(run.over,true);
+      assert.equal(run.extraLives,0);
+      assert.equal(run.rescueFlight,undefined);
+      continue;
+    }
     assert.equal(run.rescue.cause,'walker');
     assert.equal(run.rescue.x,hit.x);
     assert.equal(run.rescue.y,hit.y);
-    assert.equal(run.extraLives,0);
+    assert.equal(run.extraLives,1);
     const safe=run.platforms.find(p=>p.id===run.rescue.platformId);
     assert.ok(safe&&safe.id>=0);
     while(run.rescueFlight)run.tick(false);

@@ -18,7 +18,7 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     const {run}=s;
     const support=run.platforms.find(p=>p.y===run.player.y && run.player.x>p.x-15 && run.player.x<p.x+p.width+15);
     return {text:s.nextLifeText.text,count:s.lifeHats.filter(h=>h.visible&&h.alpha===1).length,stock:run.extraLives,overflow:s.lifeCount.visible?s.lifeCount.text:null,gifts:run.gifts,bgm:s.soundBgm.isPlaying,
-      flight:run.rescueFlight,landing:window.rescueLanding,f:run.frames,hint:s.rescueHint.visible?s.rescueHint.text:'',lastSupport:support?.id,
+      flight:run.rescueFlight??null,over:run.over,landing:window.rescueLanding,f:run.frames,hint:s.rescueHint.visible?s.rescueHint.text:'',lastSupport:support?.id,
       awardStars:s.children.list.filter(o=>o.name==='life-award-star').length, sparks:s.children.list.filter(o=>o.name==='rescue-star').length, spentAt:window.spentAt, burstAt:window.burstAt, y:s.santa.y, height:s.heightPx};
   });
   await page.evaluate(()=>{
@@ -89,7 +89,7 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
   const landed=await scene();
   await page.evaluate(()=>window.rescueGame.scene.resume('EndlessScene'));
   await expect.poll(async()=>(await scene()).f).toBeGreaterThan(landed.landing.frame+2);
-  for(const stock of [2,1,0]){
+  for(const stock of [2,1]){
     await fall(false);
     await page.evaluate(()=>window.rescueGame.scene.resume('EndlessScene'));
     await expect.poll(scene).toMatchObject({landing:{stock,bgm:true,over:false},count:stock});
@@ -97,6 +97,7 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
   await fall(false);
   await page.evaluate(()=>window.rescueGame.scene.resume('EndlessScene'));
   await expect(page.getByRole('heading',{name:'Run over'})).toBeVisible();
-  await expect.poll(scene).toMatchObject({gifts:10,count:0,bgm:false});
+  await expect.poll(scene).toMatchObject({gifts:10,stock:0,count:0,bgm:false,flight:null,over:true});
+  if(isMobile)await page.locator(".shell").screenshot({path:info.outputPath("SantaJump-마지막-모자.png"),scale:"css"});
   expect(errors).toEqual([]);
 });

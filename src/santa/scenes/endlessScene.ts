@@ -546,11 +546,11 @@ export class EndlessScene extends Phaser.Scene {
       }
       else if(wallCue) this.flashWall(wallCue,false);
       this.pendingJump = false;
+      if(this.run.extraLives<previousLives) this.lifeAward.spend(this.lifeEffectX(previousLives),89);
       if (this.run.rescue) {
         this.boostPresentation.reset();
         this.skillJumpPresentation.reset();
-        const run=this.run, {x,y,remainingLives,cause}=run.rescue!;
-        this.lifeAward.spend(this.lifeEffectX(remainingLives+1),89);
+        const run=this.run, {x,y,cause}=run.rescue;
         // Let the HUD register the spent charge first. The simulation never waits.
         const cueDelay=cause==='spike'||cause==='walker'?65:(this.reduceMotion?65:115);
         this.time.delayedCall(cueDelay,()=>{

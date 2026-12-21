@@ -187,10 +187,10 @@ test('a high on-screen landing eases back into normal camera following without a
   assert.ok(advanced);
 });
 
-test('the three starting lives are spent once each, and the next fall is actual game over',()=>{
+test('three hats grant two rescues; the third fall spends the last hat and ends the run',()=>{
   const run=new Run(7);
   assert.equal(run.extraLives,3);
-  for(const remaining of [2,1,0]){
+  for(const remaining of [2,1]){
     assert.equal(fall(run).remainingLives,remaining);
     finishFlight(run);
     assert.equal(run.extraLives,remaining);
@@ -201,6 +201,8 @@ test('the three starting lives are spent once each, and the next fall is actual 
   assert.equal(run.frames,frame+1);
   assert.equal(run.rescueLanding,undefined);
   assert.equal(fall(run),undefined);
+  assert.equal(run.extraLives,0);
+  assert.equal(run.rescueFlight,undefined);
   assert.equal(run.over,true);
 });
 
@@ -304,9 +306,8 @@ test('practice starts at 99, spends stock, and does not silently revive from zer
   assert.equal(fall(r)?.remainingLives,99);
   finishFlight(r);
   r.stock=1;
-  assert.equal(fall(r)?.remainingLives,0);
-  finishFlight(r);
   assert.equal(fall(r),undefined);
+  assert.equal(r.rescueFlight,undefined);
   assert.equal(r.over,true);
   assert.equal(r.extraLives,0);
 });
