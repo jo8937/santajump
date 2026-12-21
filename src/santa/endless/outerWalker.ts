@@ -1,9 +1,12 @@
-import {ZONE_SPAN_METERS} from './altitude.ts';
+import {HOME_STAR_METERS,ZONE_SPAN_METERS} from './altitude.ts';
 
 export const OUTER_WALKER_METERS=9*ZONE_SPAN_METERS;
-export const OUTER_WALKER_END_METERS=10*ZONE_SPAN_METERS;
+export const OUTER_WALKER_END_METERS=HOME_STAR_METERS;
 export const OUTER_WALKER_ARRIVAL_FRAMES=27;
-const MAX_AGE=218;
+export const OUTER_WALKER_COOLDOWN_FRAMES=180;
+const MAX_AGE=245;
+const OFFSCREEN_MARGIN=42;
+const DROP_START_SPEED=235;
 const WALK_SPEED=1.28;
 const GRAVITY=18.5;
 const EDGE=3;
@@ -11,13 +14,13 @@ const WALKER_HEIGHT=36;
 const SANTA_HEIGHT=43;
 const BODY_SUM=34;
 
-type Phase='arrival'|'walking'|'falling';
+type Phase='arrival'|'drop'|'walking'|'falling';
 type Side=-1|1;
 type Point={x:number;y:number};
 export type OuterWalkerState={phase:Phase;x:number;y:number;direction:Side;
   platformId:number;phaseFrame:number;frame:number;};
 type Ledge={id:number;x:number;y:number;width:number;kind?:string;travel?:number;breakAt?:number;};
-type WalkerInput={highest:number;top:number;bottom:number;ledges:readonly Ledge[];
+type WalkerInput={frame?:number;highest:number;top:number;bottom:number;ledges:readonly Ledge[];
   unavailableId?:number;path:readonly Point[];};
 
 const available=(p:Ledge,blocked?:number)=>p.id<0&&p.id!==blocked&&p.width>=62&&
@@ -30,7 +33,12 @@ function bodyOverlap(w:Point,p:Point,pad=0) {
 function startX(p:Ledge,d:Side){return p.x+p.width*(d===1?.27:.73);}
 function leaves(p:Ledge,x:number,d:Side){return d===1?x>=p.x+p.width+EDGE:x<=p.x-EDGE;}
 
-function clearTrajectory(p:Ledge,d:Side,bottom:number,path:readonly Point[]){
+function clearTrajectory(p:Ledge,d:Side,top:number,bottom:number,path:readonly Point[]){
+  const spawnX=startX(p,d);
+  const spawnY=top+OFFSCREEN_MARGIN;
+  // The falling entry has a constant x and sweeps the entire vertical span.
+  if(path.some(q=>Math.abs(q.x-spawnX)<BODY_SUM+5&&q.y<spawnY+WALKER_HEIGHT+5&&
+    q.y+SANTA_HEIGHT+5>p.y))return false;
   // Prove against all required poses in the visible height range, not
   // their arrival times. Replay the same walk and falling equations below.
   let x=startX(p,d),y=p.y,vy=45,falling=false;
@@ -42,14 +50,30 @@ function clearTrajectory(p:Ledge,d:Side,bottom:number,path:readonly Point[]){
   return true;
 }
 
-/** A single lethal actor, placed only if its whole motion misses the primary route. */
+/** At most one lethal actor; each complete motion must miss the primary route. */
 export class OuterWalker {
   public state:OuterWalkerState|undefined;
   public triggered=false;
+  public encounters=0;
+  private clock=0;
+  private nextSpawnFrame=0;
   private fallSpeed=0;
   private lowestY=0;
   private readonly random:()=>number;
   constructor(random:()=>number){this.random=random;}
+
+  canSearch(highest:number,frame:number){
+    return !this.state&&frame>=this.nextSpawnFrame&&highest>=OUTER_WALKER_METERS*10&&highest<OUTER_WALKER_END_METERS*10;
+  }
+
+  needsEntryProof(){
+    return this.state?.phase==='arrival'&&this.state.phaseFrame+1>=OUTER_WALKER_ARRIVAL_FRAMES;
+  }
+
+  private clear(){
+    this.state=undefined;
+    this.nextSpawnFrame=this.clock+OUTER_WALKER_COOLDOWN_FRAMES;
+  }
 
   contacts(player:Point,top:number,bottom:number){
     const s=this.state;
@@ -57,9 +81,10 @@ export class OuterWalker {
   }
 
   tick(i:WalkerInput){
+    this.clock=i.frame??this.clock+1;
     const s=this.state;
     if(!s){
-      if(this.triggered||i.highest<OUTER_WALKER_METERS*10||i.highest>=OUTER_WALKER_END_METERS*10||!i.path.length)return;
+      if(!this.canSearch(i.highest,this.clock)||!i.path.length)return;
       const view=i.top-i.bottom;
       const candidates=i.ledges.filter(p=>{
         const screenY=i.top-p.y;
@@ -71,10 +96,12 @@ export class OuterWalker {
         const preferred=p.x<28?1:p.x+p.width>372?-1:p.x+p.width/2<198?-1:p.x+p.width/2>202?1:salt;
         for(const direction of [preferred,-preferred] as Side[]){
           if(direction===1&&p.x+p.width>377||direction===-1&&p.x<23)continue;
-          if(!clearTrajectory(p,direction,i.bottom,i.path))continue;
+          if(!clearTrajectory(p,direction,i.top,i.bottom,i.path))continue;
           this.triggered=true;
+          this.encounters++;
+          this.fallSpeed=DROP_START_SPEED;
           this.lowestY=i.bottom-42;
-          this.state={phase:'arrival',x:startX(p,direction),y:p.y,direction,
+          this.state={phase:'arrival',x:startX(p,direction),y:i.top+OFFSCREEN_MARGIN,direction,
             platformId:p.id,phaseFrame:0,frame:0};
           return;
         }
@@ -84,7 +111,7 @@ export class OuterWalker {
 
     const age=s.frame+1;
     if(age>=MAX_AGE||s.y<Math.max(i.bottom-42,this.lowestY)||s.x<-30||s.x>430){
-      this.state=undefined;
+      this.clear();
       return;
     }
     if(s.phase==='falling'){
@@ -97,13 +124,27 @@ export class OuterWalker {
     // already scrolled out, do not keep an invisible collider alive.
     const p=i.ledges.find(p=>p.id===s.platformId);
     if(!p){
-      this.state=undefined;
+      this.clear();
       return;
     }
     if(s.phase==='arrival'){
-      const arrives=s.phaseFrame+1>=OUTER_WALKER_ARRIVAL_FRAMES;
-      this.state={...s,y:p.y,phase:arrives?'walking':'arrival',frame:age,
+      const arrives=this.needsEntryProof();
+      // The camera may rise during the warning. Re-certify at the actual
+      // release position, and withdraw if that updated drop is unsafe.
+      if(arrives&&(!i.path.length||!available(p,i.unavailableId)||!clearTrajectory(p,s.direction,i.top,i.bottom,i.path))){
+        this.clear();
+        return;
+      }
+      this.state={...s,y:i.top+OFFSCREEN_MARGIN,phase:arrives?'drop':'arrival',frame:age,
         phaseFrame:arrives?0:s.phaseFrame+1};
+      return;
+    }
+
+    if(s.phase==='drop'){
+      this.fallSpeed+=GRAVITY;
+      const y=Math.max(p.y,s.y-this.fallSpeed/60);
+      this.state={...s,y,phase:y===p.y?'walking':'drop',frame:age,
+        phaseFrame:y===p.y?0:s.phaseFrame+1};
       return;
     }
 

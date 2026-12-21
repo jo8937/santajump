@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('Uranus walker shows the real animated sprite, then its body triggers Classic-style damage',async({page,isMobile},info)=>{
+test('late walker telegraphs, physically drops in, and contact triggers Classic-style damage',async({page,isMobile},info)=>{
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
@@ -18,14 +18,19 @@ test('Uranus walker shows the real animated sprite, then its body triggers Class
     r.player={...r.player,x:106,y:36058};
     r.platforms=[{id:6001,x:61,y:36058,width:102}];
     r.specials=[{id:-6002,x:230,y:36100,width:100,kind:'walker-ledge'}];
-    const data={x:260,y:36100,direction:1,platformId:-6002,phaseFrame:0,frame:0};
-    r.outerWalker.state={...data,phase:'arrival'};s.paint();
-    const cueIsNotBody=!s.outerWalkerBody.visible;
-    r.outerWalker.state={...data,phase:'walking',phaseFrame:8,frame:35};s.paint();
-    return {cueIsNotBody,key:s.outerWalkerBody.texture.key,frame:Number(s.outerWalkerBody.frame.name),
-      visible:s.outerWalkerBody.visible};
+    const top=r.heightCamera+s.heightPx*.8;
+    const input={highest:r.highest,top,bottom:top-s.heightPx,ledges:r.specials,path:[{x:90,y:36040}]};
+    const walker=r.outerWalker;
+    walker.tick(input);s.paint();
+    const cueIsNotBody=!s.outerWalkerBody.visible&&walker.state.phase==='arrival';
+    const beginsAbove=s.screenY(walker.state.y)<0;
+    for(let i=0;i<130&&walker.state?.phase==='arrival';i++)walker.tick(input);
+    for(let i=0;i<130&&s.screenY(walker.state.y)<90;i++)walker.tick(input);
+    s.paint();
+    return {cueIsNotBody,beginsAbove,key:s.outerWalkerBody.texture.key,drop:walker.state.phase==='drop',
+      frame:Number(s.outerWalkerBody.frame.name),visible:s.outerWalkerBody.visible};
   });
-  expect(animation).toEqual({cueIsNotBody:true,key:'outer-walker',frame:1,visible:true});
+  expect(animation).toEqual({cueIsNotBody:true,beginsAbove:true,key:'outer-walker',drop:true,frame:3,visible:true});
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('outer-walker-uranus.png'),scale:'css'});
   const hit=await page.evaluate(()=>{
     const s=window.walkerGame.scene.getScene('EndlessScene');

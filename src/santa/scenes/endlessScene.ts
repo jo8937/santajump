@@ -825,15 +825,19 @@ export class EndlessScene extends Phaser.Scene {
     body.setVisible(false);
     if(!state||this.run.over||this.endingAt!==undefined) return;
     const {x,direction,phase,phaseFrame}=state,y=this.screenY(state.y);
-    if(y< -16||y>=this.heightPx+12) return;
     if(phase==='arrival'){
-      const radius=this.reduceMotion?12:11+Math.min(7,phaseFrame/3);
-      glow.lineStyle(1.5,0xc381ff,.85).strokeEllipse(x,y-2,radius*2,8);
-      glow.fillStyle(0x88f5ed,.82).fillCircle(x,y-12,2);
+      // Fixed screen-edge warning. The collider/body remain above the view
+      // until the telegraph gives an actual drop into the visible playfield.
+      const cueY=x>this.widthPx-106?143:66;
+      const radius=this.reduceMotion?13:11+Math.min(7,phaseFrame/3);
+      glow.lineStyle(1.5,0xd398ff,.86).strokeEllipse(x,cueY,radius*2,11);
+      glow.lineBetween(x-5,cueY+5,x,cueY+10).lineBetween(x,cueY+10,x+5,cueY+5);
+      glow.fillStyle(0x88f5ed,.82).fillCircle(x,cueY-3,2.5);
       return;
     }
+    if(y< -16||y>=this.heightPx+12) return;
     const walkingFrame=[0,1,2,1][Math.floor(phaseFrame/7)%4];
-    const falling=phase==='falling';
+    const falling=phase==='falling'||phase==='drop';
     body.setPosition(x,y).setFlipX(direction<0).setFrame(falling?3:walkingFrame).setVisible(true)
       .setAngle(this.reduceMotion||!falling?0:direction*Math.min(13,phaseFrame*.45));
     // Tiny violet rim light differentiates the solid body from the dark sky.
