@@ -22,3 +22,9 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
   padding: 0 9px; border: 1px solid #7eb4c8; border-radius: 6px; background: #081052;
   color: #fefefe; font: 600 13px system-ui, sans-serif; cursor: pointer; }
 #endless-audio:focus-visible { outline: 3px solid #fbde88; outline-offset: 2px; }
+
+.game-start { min-height: 54px; margin-top: 8px; font-size: 18px; }
+.mode-caption { color: #dceefa; text-align: center; font-size: .875rem; }
+.classic-option { min-height: 44px; display: flex; align-items: center; justify-content: center;
+  align-self: center; padding: 0 10px; color: #fefefe; font-size: .875rem; text-underline-offset: 3px; }
+.classic-option:focus-visible { outline: 3px solid #fbde88; outline-offset: 2px; }
