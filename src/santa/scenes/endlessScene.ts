@@ -5,6 +5,7 @@ import {EndlessPauseMenu} from './endlessPauseMenu';
 import {blinkState, spikeBounds, Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {BoostPresentation} from './boostPresentation';
 import {SkillJumpPresentation} from './skillJumpPresentation';
+import {WallJumpCue} from './wallJumpCue';
 import {SkillUnlockPresentation} from './skillUnlockPresentation';
 import {AIR_JUMP_METERS} from '../endless/airJump';
 import {WALL_BOOST_METERS} from '../endless/wallBoost';
@@ -71,6 +72,7 @@ export class EndlessScene extends Phaser.Scene {
   private wasSpikeStunned=false;
   private boostPresentation: BoostPresentation;
   private skillJumpPresentation: SkillJumpPresentation;
+  private wallJumpCue: WallJumpCue;
   private lifeAward: LifeAwardPresentation;
   private stageId = '';
   private giftTrail: Phaser.GameObjects.Image[] = [];
@@ -113,6 +115,7 @@ export class EndlessScene extends Phaser.Scene {
     }).setOrigin(.5,0).setDepth(6).setVisible(false);
     this.boostPresentation=new BoostPresentation(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.skillJumpPresentation=new SkillJumpPresentation(this,this.reduceMotion);
+    this.wallJumpCue=new WallJumpCue(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.skillUnlock=new SkillUnlockPresentation(this,this.reduceMotion);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
 
@@ -528,6 +531,7 @@ export class EndlessScene extends Phaser.Scene {
     const {player} = this.run;
     const centerOffset=this.santa.displayHeight*.42;
     this.skillUnlock.paint(now,player.x,this.screenY(player.y)-centerOffset);
+    this.wallJumpCue.paint(now,this.run.wallHint,this.screenY(player.y)-centerOffset);
     const angle=this.skillJumpPresentation.paint(now,player.x,player.y+centerOffset,y=>this.screenY(y));
     this.santa.setOrigin(.5,angle ? .5 : .92).setAngle(angle)
       .setPosition(player.x,this.screenY(player.y)-(angle?centerOffset:0));
@@ -851,6 +855,7 @@ export class EndlessScene extends Phaser.Scene {
     this.lifeAward.reset();
     this.boostPresentation.reset();
     this.skillJumpPresentation.reset();
+    this.wallJumpCue.hide();
     this.santa.setOrigin(.5,.92).setAngle(0);
     this.gimmickGraphic.clear();
     this.priorMelting.clear();
@@ -942,6 +947,7 @@ export class EndlessScene extends Phaser.Scene {
     const saved = saveScoredBest(this.run.isPractice,() => window.localStorage,score,this.best);
     document.getElementById('run-title')!.textContent = 'Run over';
     this.best = saved.best;
+    this.wallJumpCue.hide();
     this.paintScore();
     this.audioButton.inert = true;
     this.speedButton.inert=true;
@@ -1017,6 +1023,7 @@ export class EndlessScene extends Phaser.Scene {
   private resetRun(seed:number,continuing?:Run) {
     this.soundRescue.stop();
     this.resetSkillUnlock();
+    this.wallJumpCue.hide();
     const panel = document.getElementById('run-result')!;
     panel.hidden = true;
     panel.classList.remove('retrying');

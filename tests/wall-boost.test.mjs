@@ -138,3 +138,41 @@ test('a fall below the visible screen cannot use the recovery window',()=>{
   assert.equal(run.wallJump,undefined);
   assert.equal(run.wallContact,undefined);
 });
+
+test('wall hint predicts only the wall ahead and shows a real next-tick input window',()=>{
+  for(const side of ['left','right']){
+    const r=new Run(77,640);
+    r.extend=()=>{};r.highest=threshold;r.heightCamera=threshold-250;
+    placeNearWall(r,side,-120);
+    const inward={...r.player,direction:side==='left'?1:-1};
+    r.player=inward;
+    assert.equal(r.wallHint,undefined);
+    placeNearWall(r,side,-120);
+    assert.deepEqual(r.wallHint,{side,ready:false});
+    r.tick(false);
+    assert.deepEqual(r.wallHint,{side,ready:true});
+    for(let i=0;i<WALL_BOOST_FRAMES-2;i++){
+      r.tick(false);
+      assert.deepEqual(r.wallHint,{side,ready:true});
+    }
+    r.tick(false);
+    assert.equal(r.wallHint,undefined);
+    r.tick(true);
+    assert.equal(r.wallJump,undefined);
+  }
+});
+
+test('wall hint is hidden before unlock, on the ground and with the shared charge spent',()=>{
+  const r=new Run(77,640);r.heightCamera=threshold-250;
+  r.highest=threshold-10;
+  placeNearWall(r,'left',-120);
+  r.player={...r.player,y:threshold-10};
+  assert.equal(r.wallHint,undefined);
+  r.highest=threshold;
+  assert.deepEqual(r.wallHint,{side:'left',ready:false});
+  r.player={...r.player,landed:true};
+  assert.equal(r.wallHint,undefined);
+  placeNearWall(r,'left');
+  r.wallBoost.spend();
+  assert.equal(r.wallHint,undefined);
+});
