@@ -2,7 +2,7 @@ import {ZONE_SPAN_METERS} from './altitude.ts';
 
 export const WALL_BOOST_METERS=1.5*ZONE_SPAN_METERS;
 export const WALL_BOOST_SPEED=1250;
-export const WALL_BOOST_FRAMES=8; // contact frame plus the next seven fixed steps
+export const WALL_BOOST_FRAMES=9; // 150 ms: contact frame and the next eight fixed steps
 export type WallSide='left'|'right';
 export type WallBoostInput = {
   frame:number;

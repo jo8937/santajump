@@ -17,8 +17,9 @@ test('the hidden wall skill arms only on a genuine 600m contact and allows the c
   assert.deepEqual(simulate(skill,5,true,'left'),{});
 });
 
-test('held inputs never trigger, the eighth fixed step closes the window, and a new landing resets it',()=>{
+test('held inputs never trigger, the ninth fixed step closes the window, and a new landing resets it',()=>{
   const skill=new WallBoost;
+  assert.equal(WALL_BOOST_FRAMES,9);
   simulate(skill,1,true,undefined,false);
   assert.deepEqual(simulate(skill,2,true,'left'),{armed:'left'});
   assert.equal(simulate(skill,3,true).launch,undefined);
@@ -113,7 +114,7 @@ test('ascent and descent are the same wall skill, both open at 600m and use one 
   assert.equal(fall(8,false,'right').armed,undefined);
 });
 
-test('a descending wall kick works on either side, unless air or wall already spent the charge',()=>{
+test('a descending wall kick works on either side, unless the wall charge was already spent',()=>{
   for(const side of ['left','right'])for(const spent of [false,true]){
     const run=new Run(77,640);
     run.highest=threshold;run.heightCamera=threshold-200;
@@ -162,7 +163,7 @@ test('wall hint predicts only the wall ahead and shows a real next-tick input wi
   }
 });
 
-test('wall hint is hidden before unlock, on the ground and with the shared charge spent',()=>{
+test('wall hint is hidden before unlock, on the ground and with the wall charge spent',()=>{
   const r=new Run(77,640);r.heightCamera=threshold-250;
   r.highest=threshold-10;
   placeNearWall(r,'left',-120);
