@@ -1,6 +1,8 @@
+import {DEEP_SPACE_METERS} from './altitude.ts';
+
 export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
-export const METEOR_ALTITUDE = 31000;
+export const METEOR_ALTITUDE = DEEP_SPACE_METERS * 10;
 export const METEOR_WARNING_FRAMES = 68;
 
 export type MeteorNotice = { platformId:number; started:number; impact:number; fromLeft:boolean };

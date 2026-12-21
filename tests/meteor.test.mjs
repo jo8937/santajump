@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {METEOR_ALTITUDE, METEOR_WARNING_FRAMES, planNext, Run, seedRandom, startingMotion, startingPlatform} from '../src/santa/endless/ascent.ts';
 
+import {HOME_STAR_METERS} from '../src/santa/endless/altitude.ts';
+
 function fixture(seed=63, altitude=METEOR_ALTITUDE){
   const run=new Run(seed);
   run.highest=altitude;
@@ -53,7 +55,7 @@ test('canonical paths still reach the secret-clear altitude through real meteor 
   for(let seed=1;seed<=14;seed++){
     const run=new Run(seed),random=seedRandom(seed);
     let prev=startingMotion(),previous=startingPlatform,seen=0;
-    for(let id=1;id<=620&&run.highest<55000;id++){
+    for(let id=1;id<=620&&run.highest<HOME_STAR_METERS*10;id++){
       const next=planNext(prev,id,random,previous);
       for(let tick=0;tick<115&&run.floor<id;tick++){
         run.tick(tick<next.releaseAfter);
@@ -64,7 +66,7 @@ test('canonical paths still reach the secret-clear altitude through real meteor 
       prev=next.landed;
       previous=next.platform;
     }
-    assert.ok(run.highest>=55000);
+    assert.ok(run.highest>=HOME_STAR_METERS*10);
     impacts+=seen;
     if(seen)involvedSeeds++;
   }

@@ -4,8 +4,43 @@ import {SKY_BANDS, skyAt, weatherAt, clamp01, scenicOffsets, travelOffsets, nord
 type Band = typeof SKY_BANDS[number]['id'];
 type Point = readonly [number, number];
 const W = 200, H = 340;
-const PREFIX = 'scenery-photo-v3-';
+const PREFIX = 'scenery-photo-v4-';
 const SEAM = .035;
+const ORBIT_SEAM = .235;
+const orbitFrom = (band:Band) => band==='moon'||band==='mars';
+const orbitTo = (band:Band) => band==='mars'||band==='jupiter';
+const seamFor = (band:Band, incoming:boolean) => incoming&&orbitTo(band)?ORBIT_SEAM:SEAM;
+
+function aerialWash(ctx:CanvasRenderingContext2D,band:Band){
+  // Only terrestrial background photos are subject to aerial perspective.
+  if(band!=='snowfield'&&band!=='mountains'&&band!=='glacier'&&band!=='clouds') return;
+  const tint=ctx.createLinearGradient(0,0,0,H);
+  tint.addColorStop(0,'rgba(133,171,203,.16)');
+  tint.addColorStop(.57,'rgba(133,171,203,.10)');
+  tint.addColorStop(1,'rgba(104,133,171,0)');
+  ctx.fillStyle=tint;ctx.fillRect(0,0,W,H);
+}
+
+function makeOrbitalBridge(scene:Phaser.Scene){
+  const key=PREFIX+'orbital-bridge';
+  if(scene.textures.exists(key)) return key;
+  const texture=scene.textures.createCanvas(key,W,120),ctx=texture.context;
+  // The strip's shared night-sky tone is only visible while changing
+  // zones. Once settled, the undimmed photo has no added haze or vignette.
+  const bridge=ctx.createLinearGradient(0,0,0,120);
+  for(const [p,a] of [[0,0],[.18,.11],[.4,.51],[.52,.68],[.7,.39],[.87,.12],[1,0]]){
+    bridge.addColorStop(p,`rgba(18,29,55,${a})`);
+  }
+  ctx.fillStyle=bridge;ctx.fillRect(0,0,W,120);
+  for(let i=0;i<42;i++){
+    const x=(19+i*71)%W,y=9+(i*37)%102;
+    const alpha=.42*Math.sin(Math.PI*y/120);
+    ellipse(ctx,`rgba(184,207,244,${alpha})`,x,y,i%6===0?.75:.39,i%6===0?.75:.39);
+  }
+  texture.refresh();
+  return key;
+}
+
 const PHOTOS: Record<Band,[sheet:'earth'|'space',tile:number,weight:number]> = {
   snowfield:['earth',0,.94], mountains:['earth',1,.93], glacier:['earth',2,.91],
   clouds:['earth',3,.94], aurora:['space',0,.94],
@@ -250,6 +285,8 @@ export class EndlessScenery {
   private vfx: AtmosphereVfx;
   private driftingMist: Phaser.GameObjects.Image[]=[];
   private ground?: Phaser.GameObjects.Image;
+  private terrainHaze?: Phaser.GameObjects.Image;
+  private orbitalBridge?: Phaser.GameObjects.Image;
   public visibleBands: number[]=[];
   constructor(private scene:Phaser.Scene,private width:number,private height:number,private still:boolean) {
     for(let i=0;i<2;i++) {
@@ -259,7 +296,20 @@ export class EndlessScenery {
     if(scene.textures.exists('scenery-nordic-panorama')) {
       this.ground=scene.add.image(0,0,'scenery-nordic-panorama').setOrigin(.5,0)
         .setDepth(-39.5).setTint(0xd6e0f2);
+      const hazeKey=PREFIX+'distance-haze';
+      if(!scene.textures.exists(hazeKey)){
+        const tex=scene.textures.createCanvas(hazeKey,4,128), ctx=tex.context;
+        const mist=ctx.createLinearGradient(0,0,0,128);
+        mist.addColorStop(0,'rgba(117,160,213,.245)');
+        mist.addColorStop(.53,'rgba(114,155,206,.17)');
+        mist.addColorStop(.81,'rgba(121,162,207,.085)');
+        mist.addColorStop(1,'rgba(131,175,214,.015)');
+        ctx.fillStyle=mist;ctx.fillRect(0,0,4,128);tex.refresh();
+      }
+      this.terrainHaze=scene.add.image(0,0,hazeKey).setOrigin(.5,0).setDepth(-39.45);
     }
+    if(!still) this.orbitalBridge=scene.add.image(0,0,makeOrbitalBridge(scene))
+      .setOrigin(0,.5).setDepth(-38.9).setVisible(false);
     this.vfx = new AtmosphereVfx(scene,width,height,still);
     const key=PREFIX+'moving-mist';
     if(!scene.textures.exists(key)) {
@@ -283,22 +333,43 @@ export class EndlessScenery {
     slot.index=index;
     const band=SKY_BANDS[index];
     [slot.sky,slot.far,slot.near].forEach((image,j)=>{
-      const key=PREFIX+band.id+'-'+j+(j===0&&incoming?'-edge':'');
+      const feather=j===0&&incoming&&!this.still;
+      const key=PREFIX+band.id+'-'+j+(feather?'-edge':'');
       if(!this.scene.textures.exists(key)){
-        const texture=this.scene.textures.createCanvas(key,W,H);
+        const seam=seamFor(band.id,feather);
+        const canvasH=Math.round(H*(1+seam)/(1+SEAM));
+        const texture=this.scene.textures.createCanvas(key,W,canvasH);
         const ctx=texture.context;
         if(j===0){
           const tone=ctx.createLinearGradient(0,0,0,H);
           band.colors.forEach((color,n)=>tone.addColorStop([0,.54,1][n],color));
           ctx.fillStyle=tone;ctx.fillRect(0,0,W,H);
           photograph(this.scene,ctx,band.id);
-          if(incoming){
-            const edge=ctx.createLinearGradient(0,0,0,H);
+          aerialWash(ctx,band.id);
+          if(feather){
+            // Extend into the feather rather than scaling the visible
+            // photograph. The view must not jump when this slot becomes
+            // the outgoing sky. Mirrored pixels only live below its crop.
+            const extra=canvasH-H;
+            if(extra>0){
+              const tail=ctx.getImageData(0,H-extra,W,extra);
+              const flipped=ctx.createImageData(W,extra);
+              for(let y=0;y<extra;y++){
+                const row=(extra-y-1)*W*4;
+                flipped.data.set(tail.data.subarray(row,row+W*4),y*W*4);
+              }
+              ctx.putImageData(flipped,0,H);
+            }
+            const edge=ctx.createLinearGradient(0,0,0,canvasH);
+            const start=H/(1+SEAM)/canvasH;
             edge.addColorStop(0,'white');
-            edge.addColorStop(1/(1+SEAM),'white');
-            edge.addColorStop(1,'rgba(255,255,255,0)');
+            edge.addColorStop(start,'white');
+            for(let i=1;i<=5;i++){
+              const t=i/5,remaining=1-t*t*(3-2*t);
+              edge.addColorStop(start+(1-start)*t,`rgba(255,255,255,${remaining})`);
+            }
             ctx.globalCompositeOperation='destination-in';
-            ctx.fillStyle=edge;ctx.fillRect(0,0,W,H);
+            ctx.fillStyle=edge;ctx.fillRect(0,0,W,canvasH);
             ctx.globalCompositeOperation='source-over';
           }
         } else if(j===1) { if(!photographedPlanet(this.scene,ctx,band.id)) far(ctx,band.id); }
@@ -317,14 +388,16 @@ export class EndlessScenery {
     const leavingGround=hasGround && high>=3;
     if(this.ground){
       this.ground.setVisible(hasGround);
+      this.terrainHaze?.setVisible(hasGround);
       if(hasGround){
         const source=this.scene.textures.get('scenery-nordic-panorama').getSourceImage() as HTMLImageElement;
-        const tall=this.height*2.65;
+        const tall=this.height*2.76;
         const width=Math.max(this.width,tall*source.width/source.height);
         const handoff=leavingGround&&!this.still?travelOffsets(mix,this.height).sky:0;
         this.ground.setDisplaySize(width,tall)
           .setPosition(this.width*.50,(nordicTravel(meters)-1)*(tall-this.height)+handoff)
           .setAlpha(1);
+        this.terrainHaze?.setDisplaySize(width,tall).setPosition(this.ground.x,this.ground.y);
       }
     }
     this.layers.forEach((slot,k)=>{
@@ -335,9 +408,9 @@ export class EndlessScenery {
       const opacity=this.still?(k===0?1-mix:mix):1;
       if(slotVisible) this.setBand(slot,index,k===1);
       slot.sky.setVisible(slotVisible&&(!hasGround||(k===1&&leavingGround))).setAlpha(k===0?1:opacity);
-      slot.sky.setDisplaySize(this.width,this.height*(1+SEAM))
-        .setPosition(0,travel.sky+entry);
       const {at,id}=SKY_BANDS[index];
+      slot.sky.setDisplaySize(this.width,this.height*(this.still?1:(1+SEAM)*slot.sky.frame.height/H))
+        .setPosition(0,travel.sky+entry);
       const offset=this.still?{far:0,near:0}:scenicOffsets(height,camera,at,this.height);
       const scale=id==='andromeda'?1+clamp01((meters-at+270)/650)*.105:1;
       const photographedPlanet=['mars','jupiter','saturn','uranus','neptune'].includes(id);
@@ -349,11 +422,18 @@ export class EndlessScenery {
       slot.near.setVisible(slotVisible&&opacity>0&&(!hasGround||index>2)).setAlpha(opacity*(loadedPhoto?.38:1)).setY(travel.near+entry+offset.near);
     });
 
+    // The matched star strip moves with the spatial overlap (not a
+    // full-screen cross-fade or a permanent fog over the planets).
+    const orbitalHandoff=low!==high&&orbitFrom(SKY_BANDS[low].id)&&orbitTo(SKY_BANDS[high].id);
+    this.orbitalBridge?.setVisible(orbitalHandoff)
+      .setDisplaySize(this.width,this.height*.51)
+      .setPosition(0,(mix+ORBIT_SEAM*.46)*this.height)
+      .setAlpha(orbitalHandoff?Math.sin(Math.PI*mix)**.6:0);
     const t=this.still?0:time;
     const {clouds}=weatherAt(meters);
     this.driftingMist.forEach((mist,i)=>{
       const width=176+i*28;
-      const x=(i*147+t*(.012+i*.0035))%(this.width+width)+(-width/2);
+      const x=(i*147+t*(.006+i*.0017))%(this.width+width)+(-width/2);
       mist.setVisible(clouds>0).setAlpha(clouds*(.52+i*.09)).setPosition(x,this.height*(.25+i*.168))
         .setDisplaySize(width,this.height*(.14+i*.014));
     });
