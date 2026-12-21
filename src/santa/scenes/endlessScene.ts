@@ -1,6 +1,7 @@
 import {descentHeight, easeScenery, giftTrailCount, HOME_STAR_METERS, reachedHomeStar, stageAt} from '../endless/skyBands';
 import {EndlessScenery} from './endlessScenery';
 import {StageStamp} from './stageStamp';
+import {EndlessPauseMenu} from './endlessPauseMenu';
 import {Gift, Run, screenY, STEP_MS} from '../endless/ascent';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, saveBest, Score} from '../endless/records';
@@ -34,6 +35,7 @@ export class EndlessScene extends Phaser.Scene {
   private soundGift: Phaser.Sound.BaseSound;
   private audioMode: AudioMode;
   private audioButton: HTMLButtonElement;
+  private pauseMenu: EndlessPauseMenu;
   private audioUnlocked = false;
   private reduceMotion = false;
   private scenery: EndlessScenery;
@@ -90,6 +92,18 @@ export class EndlessScene extends Phaser.Scene {
     this.resultSanta = this.add.image(this.widthPx / 2, 0, 'scg', 2).setDepth(7).setVisible(false);
     this.audioButton = document.getElementById('endless-audio') as HTMLButtonElement;
     this.audioButton.hidden = false;
+    this.pauseMenu = new EndlessPauseMenu({
+      canPause: () => !this.run.over && this.resultAt === undefined && this.endingAt === undefined,
+      onPause: () => {
+        this.pendingJump = false;
+        this.soundJump.stop();
+        this.soundGift.stop();
+        if (this.soundBgm.isPlaying) this.soundBgm.pause();
+        this.scene.pause();
+      },
+      onContinue: () => this.continueFromPause(false),
+      onRestart: () => this.continueFromPause(true),
+    });
     this.endingSkip = document.getElementById('star-skip') as HTMLButtonElement;
     const skip = () => this.finishHomeStar();
     this.endingSkip.addEventListener('click', skip);
@@ -97,11 +111,11 @@ export class EndlessScene extends Phaser.Scene {
     this.audioMode = readAudioMode(() => window.localStorage);
     this.updateSoundButton();
     const startInput = () => {
-      if (this.resultAt !== undefined || this.endingAt !== undefined || this.waitForRelease) return;
+      if (this.pauseMenu.opened || this.resultAt !== undefined || this.endingAt !== undefined || this.waitForRelease) return;
       this.pendingJump = true;
       this.unlockAudio();
     };
-    const keyboardStart = () => { if (document.activeElement !== this.audioButton) startInput(); };
+    const keyboardStart = () => { if (!this.hudHasFocus()) startInput(); };
     const changeSound = () => {
       this.audioMode = nextAudioMode(this.audioMode);
       saveAudioMode(() => window.localStorage, this.audioMode);
@@ -135,6 +149,7 @@ export class EndlessScene extends Phaser.Scene {
       same.removeEventListener('click', sameClick);
       fresh.removeEventListener('click', freshClick);
       window.removeEventListener('keydown', resultSpace);
+      this.pauseMenu.destroy();
       this.audioButton.removeEventListener('click', changeSound);
       this.audioButton.hidden = true;
       this.input.off('pointerdown', startInput);
@@ -242,9 +257,35 @@ export class EndlessScene extends Phaser.Scene {
     return screenY(height, this.run.heightCamera, this.heightPx);
   }
 
+  private hudHasFocus() {
+    return document.activeElement === this.audioButton || document.activeElement?.id === 'pause-open';
+  }
+
+  private continueFromPause(restart: boolean) {
+    this.pendingJump = false;
+    this.waitForRelease = true;
+    this.events.once('resume', () => {
+      if (restart) {
+        this.soundBgm.stop();
+        for (const effect of this.children.list.slice()) {
+          if (effect.name === 'gift-sparkle' || effect.name === 'rescue-star') {
+            this.tweens.killTweensOf(effect);
+            effect.destroy();
+          }
+        }
+        this.resetRun(this.seed);
+      } else if (VOLUME[this.audioMode].bgm && this.soundBgm.isPaused) {
+        this.soundBgm.resume();
+      } else this.applyAudioMode();
+    });
+    this.scene.resume();
+  }
+
   private updateSoundButton() {
     const state = {on: 'On', quiet: 'Quiet', muted: 'Muted'}[this.audioMode];
     this.audioButton.textContent = 'Sound: ' + state;
+    this.audioButton.dataset.audioMode = this.audioMode;
+    this.audioButton.dataset.audioLabel = {on:'On',quiet:'Quiet',muted:'Off'}[this.audioMode];
     this.audioButton.setAttribute('aria-label', 'Sound: ' + state);
     this.audioButton.title = 'Switch between normal, quiet (no music), and muted';
   }
@@ -293,11 +334,12 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   update(_time: number, delta: number) {
+    if (this.pauseMenu.opened) return;
     if (this.resultAt !== undefined) { this.paintResult(_time); return; }
     if (this.endingAt !== undefined) { this.paintHomeStar(_time); return; }
     if (this.run.over) return;
     const held = this.input.activePointer.isDown
-      || (this.space.isDown && document.activeElement !== this.audioButton);
+      || (this.space.isDown && !this.hudHasFocus());
     if (this.waitForRelease) {
       if (held) return;
       this.waitForRelease = false;
@@ -443,6 +485,7 @@ export class EndlessScene extends Phaser.Scene {
     // Commit the record before the animation or a potential tab close.
     this.best=saveBest(()=>window.localStorage,{height:Math.floor(this.run.highest),gifts:this.run.gifts}).best;
     this.audioButton.hidden=true;
+    this.pauseMenu.setAvailable(false);
     this.portrait.setVisible(false);
     this.paintLife(true,false);
     this.stageStamp.hide();
@@ -498,7 +541,7 @@ export class EndlessScene extends Phaser.Scene {
     this.best = saved.best;
     this.paintScore();
     this.audioButton.inert = true;
-    document.getElementById('mode-back')!.hidden = true;
+    this.pauseMenu.setAvailable(false);
     report.textContent = Math.floor(score.height / 10) + ' m · Gifts ' + score.gifts;
     document.getElementById('run-record')!.textContent =
       (saved.improved && saved.persisted ? 'New best: ' : 'Best: ')
@@ -579,7 +622,7 @@ export class EndlessScene extends Phaser.Scene {
     this.lifeFlashUntil = 0;
     this.audioButton.hidden = false;
     this.audioButton.inert = false;
-    document.getElementById('mode-back')!.hidden = false;
+    this.pauseMenu.setAvailable(true);
     this.resultAt = this.retryAt = this.retrySeed = this.endingAt = undefined;
     this.endingDone = false;
     const ending = document.getElementById('star-ending')!;
