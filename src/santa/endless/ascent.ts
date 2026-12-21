@@ -1,6 +1,7 @@
 import {PRACTICE_START_LIVES} from './practiceMode.ts';
 import {lowestLookbackY,trimLookback,LOOKBACK_REQUIRED_LIMIT,LOOKBACK_OPTIONAL_LIMIT} from './lookback.ts';
 import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
+import {LastKick,LAST_KICK_METERS,LAST_KICK_SPEED} from './lastKick.ts';
 import {ReverseDive} from './reverseDive.ts';
 import {FallingGift} from './fallingGift.ts';
 import {DEEP_SPACE_METERS, HOME_STAR_METERS, ZONE_SPAN_METERS} from './altitude.ts';
@@ -650,7 +651,7 @@ export class Run {
   private carriedHeight=0;
   public get mapSeed(){return this.seed;}
   public get scoreHeight(){return this.carriedHeight+this.highest;}
-  public get skillPeak(){return Math.max(this.highest,this.carriedHeight>0?HOME_STAR_METERS*10:0);}
+  public get skillPeak(){return Math.max(this.highest,this.practice||this.carriedHeight>0?HOME_STAR_METERS*10:0);}
   public gifts = 0;
   public giftItems: Gift[] = [];
   public giftPickups: Gift[] = [];
@@ -664,6 +665,8 @@ export class Run {
   public wallContact: WallEffect|undefined;
   public wallJump: WallEffect|undefined;
   public reverseDive: {frame:number;x:number;y:number}|undefined;
+  public lastKick: {frame:number;x:number;y:number}|undefined;
+  private recoveryKick=new LastKick();
   private diveCharge=new ReverseDive();
   public airJump: {frame:number;x:number;y:number}|undefined;
   private deepSpaceJump=new AirJump();
@@ -1099,6 +1102,7 @@ export class Run {
     this.sustainedJump.reset();
     this.wallBoost.reset(held);
     this.deepSpaceJump.reset(held);
+    this.recoveryKick.reset(held);
     this.diveCharge.reset();
     this.resetLookback();
     this.pruneBelowView();
@@ -1314,6 +1318,13 @@ export class Run {
       this.player={...this.player,direction:diveDirection};
       this.reverseDive={frame:this.frames,x:this.player.x,y:this.player.y};
     }
+    const canKick=Math.max(this.skillPeak,this.player.y)>=LAST_KICK_METERS*10&&
+      this.deepSpaceJump.chargeSpent&&!steer&&!diveDirection&&
+      this.player.vy<0&&screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view;
+    if(this.recoveryKick.update(this.frames,held,this.player.landed||wasOnGround,canKick)){
+      this.player={...this.player,vy:LAST_KICK_SPEED,cut:true};
+      this.lastKick={frame:this.frames,x:this.player.x,y:this.player.y};
+    }
     if(this.player.landed){
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
@@ -1358,6 +1369,7 @@ export class Run {
     this.wallJump=undefined;
     this.airJump=undefined;
     this.reverseDive=undefined;
+    this.lastKick=undefined;
     this.longJump=undefined;
     this.boostLaunch=undefined;
     this.rescueLanding=undefined;

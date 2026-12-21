@@ -110,10 +110,10 @@ test('Pause and the clickable skills open one guide restricted to the current ru
   await dialog.getByRole('button',{name:'Continue'}).click();
   await expect(opener2).toBeFocused();
 
-  await stage(2800);
+  await stage(3600);
   await opener.click();
   await expect(dialog).toBeVisible();
-  expect(await visibleTitles()).toEqual(['Wall jump','Long hold jump','Double jump','Reverse dive']);
+  expect(await visibleTitles()).toEqual(['Wall jump','Long hold jump','Double jump','Reverse dive','Last Kick']);
   await expect(guide.getByText('Hold through the peak to drift back faster. Release to drop straight down.')).toBeVisible();
   const flow=await dialog.evaluate(el=>({width:el.clientWidth,onScreen:el.getBoundingClientRect().bottom<=innerHeight,
     usable:el.scrollWidth<=el.clientWidth+1}));
