@@ -49,7 +49,7 @@ export class EndlessScene extends Phaser.Scene {
   private audioButton: HTMLButtonElement;
   private speedButton: HTMLButtonElement;
   private skillHud: HTMLElement;
-  private skills: {icon:HTMLElement;altitude:number;hue:number}[];
+  private skills: {icon:HTMLElement;altitude:number;hue:number;help:string}[];
   private skillUnlock:SkillUnlockPresentation;
   private pauseMenu: EndlessPauseMenu;
   private audioUnlocked = false;
@@ -142,12 +142,15 @@ export class EndlessScene extends Phaser.Scene {
     this.speedButton=document.getElementById('santa-speed') as HTMLButtonElement;
     this.speedButton.hidden=false;
     this.skillHud=document.getElementById('unlocked-skills')!;
-    this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff],['hold',LONG_JUMP_METERS,0xffd581],
-      ['air',AIR_JUMP_METERS,0xe4ccff],['dive',REVERSE_DIVE_METERS,0xffbc73]] as const).map(([key,meters,hue])=>({
-        icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue
+    this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff,'Tap jump just as you bounce off a wall, even while falling.'],
+      ['hold',LONG_JUMP_METERS,0xffd581,'Hold jump from a platform to rise higher.'],
+      ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair. Shares one charge with Wall jump.'],
+      ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold the second jump to turn back and dive.']] as const).map(([key,meters,hue,help])=>({
+        icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help
       }));
     this.paintSantaSpeed();
     this.pauseMenu = new EndlessPauseMenu({
+      skills: () => this.skills.filter(skill=>this.run.skillPeak>=skill.altitude).map(({icon,help})=>({title:icon.getAttribute('aria-label')!,help})),
       canPause: () => !this.run.over && this.resultAt === undefined && this.endingAt === undefined,
       onPause: () => {
         this.pendingJump = false;
@@ -351,7 +354,7 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private hudHasFocus() {
-    return document.activeElement===this.audioButton||document.activeElement===this.speedButton||document.activeElement?.id==='pause-open';
+    return document.activeElement===this.audioButton||document.activeElement===this.speedButton||(document.activeElement?.id==='pause-open'||document.activeElement?.id==='skill-pause-open');
   }
 
   private paintSantaSpeed(){
