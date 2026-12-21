@@ -242,17 +242,14 @@ export class EndlessScene extends Phaser.Scene {
     if(this.run.isPractice){
       this.lifeHats.forEach((hat,i)=>hat.setVisible(visible&&i===0).setAlpha(1).setX(this.portrait.x-15));
       this.lifeCount.setVisible(visible).setText('∞');
-      this.progressGift.setVisible(false);
-      this.nextLifeText.setVisible(false);
-      this.nextLifeBar.clear().setVisible(false);
-      return;
+    }else{
+      const stock = alive ? this.run.extraLives : 0;
+      const overflow = stock >= this.lifeHats.length + 1;
+      this.lifeHats.forEach((hat, i) => hat.setVisible(visible && (!overflow || i===0))
+        .setAlpha(i<stock ? 1 : .09)
+        .setX(this.portrait.x+(overflow ? -15 : (i-1)*21)));
+      this.lifeCount.setVisible(visible && overflow).setText(overflow ? '+'+stock : '');
     }
-    const stock = alive ? this.run.extraLives : 0;
-    const overflow = stock >= this.lifeHats.length + 1;
-    this.lifeHats.forEach((hat, i) => hat.setVisible(visible && (!overflow || i===0))
-      .setAlpha(i<stock ? 1 : .09)
-      .setX(this.portrait.x+(overflow ? -15 : (i-1)*21)));
-    this.lifeCount.setVisible(visible && overflow).setText(overflow ? '+'+stock : '');
     this.progressGift.setVisible(visible);
     const goal=this.run.nextLifeAt;
     const active=typeof goal==='number'&&Number.isFinite(goal)&&goal>0;
