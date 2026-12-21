@@ -25,17 +25,17 @@ test('the photographic aurora drifts in two layers behind unchanged game objects
     const game=window.auroraTestGame;
     const s=game.scene.getScene('EndlessScene');
     game.scene.pause('EndlessScene');
-    s.run.highest=5250;
-    s.run.heightCamera=5020;
-    s.run.platforms=[{x:165,y:5240,width:110},{x:32,y:5400,width:100},{x:245,y:5550,width:95}];
+    s.run.highest=17400;
+    s.run.heightCamera=17170;
+    s.run.platforms=[{x:165,y:17390,width:110},{x:32,y:17550,width:100},{x:245,y:17700,width:95}];
     s.run.giftItems=[];
     s.run.specials=[];
-    s.run.player={...s.run.player,x:215,y:5250};
+    s.run.player={...s.run.player,x:215,y:17400};
     s.paint();
   });
   const sample=ms=>page.evaluate(time=>{
     const s=window.auroraTestGame.scene.getScene('EndlessScene');
-    s.scenery.paint(5250,5020,time);
+    s.scenery.paint(17400,17170,time);
     const {curtain,curtainEcho}=s.scenery.vfx;
     return {x:curtain.x,y:curtain.y,echo:curtainEcho.x,visible:curtain.visible&&curtainEcho.visible,
       label:s.stageBanner.text,front:[s.santa.x,s.santa.y,s.platforms[0].x,s.platforms[0].y,s.run.frames],
@@ -92,13 +92,13 @@ test('village lingers, air haze ends before aurora, and orbital skies meet spati
   expect(first.ground-base.ground).toBeLessThan(base.h*.015);
   expect(last.ground-base.ground).toBeLessThan(base.h*.07);
   expect(base.haze&&first.haze&&last.haze).toBe(true);
-  const aurora=await sample(470);
+  const aurora=await sample(1600);
   expect(aurora.haze||aurora.bridge.visible).toBe(false);
 
-  const moon=await sample(740,'moon'),rise1=await sample(831),mid1=await sample(851,'moon-mars-mid'),late1=await sample(887,'moon-mars-late');
-  const lastIncoming=await sample(939.99),mars=await sample(940,'mars');
-  const mid2=await sample(1105,'mars-jupiter-mid'),late2=await sample(1145,'mars-jupiter-late');
-  const lastIncoming2=await sample(1219.99),jupiter=await sample(1220,'jupiter');
+  const moon=await sample(2000,'moon'),rise1=await sample(2240),mid1=await sample(2272.5,'moon-mars-mid'),late1=await sample(2320,'moon-mars-late');
+  const lastIncoming=await sample(2399.99),mars=await sample(2400,'mars');
+  const mid2=await sample(2672.5,'mars-jupiter-mid'),late2=await sample(2720,'mars-jupiter-late');
+  const lastIncoming2=await sample(2799.99),jupiter=await sample(2800,'jupiter');
   expect(moon.bridge.visible||mars.bridge.visible||jupiter.bridge.visible).toBe(false);
   expect(rise1.high.y).toBeLessThan(mid1.high.y);
   expect(mid1.high.y).toBeLessThan(late1.high.y);

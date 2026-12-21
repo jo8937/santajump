@@ -294,9 +294,9 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
   await page.goto('/?mode=endless&seed=2019');
   await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
   await page.evaluate(()=>window.classicTestGame.scene.pause('EndlessScene'));
-  const stages=[[0,'Nordic Village'],[90,'Snowcap Ridge'],[195,'Glacier Valley'],[325,'Snowcloud Belt'],
-    [470,'Aurora Arc'],[550,'Aurora Arc'],[740,'Lunar Reach'],[940,'Red Dust'],[1220,'Jupiter Storm'],
-    [1540,'Saturn Rings'],[1900,'Tilted Uranus'],[2450,'Neptune Winds'],[3100,'Deep Space'],[3850,'Distant Galaxies'],[4700,'Andromeda']];
+  const stages=[[0,'Nordic Village'],[400,'Snowcap Ridge'],[800,'Glacier Valley'],[1200,'Snowcloud Belt'],
+    [1600,'Aurora Arc'],[1700,'Aurora Arc'],[2000,'Lunar Reach'],[2400,'Red Dust'],[2800,'Jupiter Storm'],
+    [3200,'Saturn Rings'],[3600,'Tilted Uranus'],[4000,'Neptune Winds'],[4400,'Deep Space'],[4800,'Distant Galaxies'],[5200,'Andromeda']];
   for (const [m,title] of stages) {
     const view=await page.evaluate(({m})=>{
       const scene=window.classicTestGame.scene.getScene('EndlessScene');
@@ -307,7 +307,7 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
       scene.run.platforms=[{id:12,x:160,y,width:112},{id:13,x:14,y:y+125,width:105},{id:14,x:225,y:y+248,width:115}];
       scene.run.specials=[];
       scene.run.giftItems=[];
-      scene.run.gifts=m>=175?25:m>=100?12:m>=40?5:0;
+      scene.run.gifts=m>=1200?25:m>=800?12:m>=400?5:0;
       scene.paint();
       return {
         title:scene.stageBanner.text,
@@ -317,7 +317,7 @@ test('altitude backdrops, title cards and the gift trail render in the live canv
     },{m});
     expect(view.title).toContain(title);
     expect(view.sky).toHaveLength(1);
-    expect(view.trail).toBe(m>=175?3:m>=100?2:m>=40?1:0);
+    expect(view.trail).toBe(m>=1200?3:m>=800?2:m>=400?1:0);
     if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('sky-'+m+'.png'),scale:'css'});
   }
   expect(errors).toEqual([]);
@@ -332,14 +332,14 @@ test('hidden finale locks the record, shows the original CG, then returns to the
   await page.evaluate(()=>{
     const scene=window.classicTestGame.scene.getScene('EndlessScene');
     scene.started=true;
-    scene.run.highest=55000;
+    scene.run.highest=56000;
     scene.run.gifts=31;
   });
   await expect(page.getByRole('heading',{name:'My Star',exact:true})).toBeVisible();
   await expect(page.locator('.star-cg img')).toHaveJSProperty('complete',true);
   expect(await page.locator('.star-cg img').evaluate(img=>img.naturalWidth)).toBeGreaterThan(0);
   const record=await page.evaluate(()=>JSON.parse(localStorage.getItem('santajump.endless.record.v1')));
-  expect(record).toEqual({height:55000,gifts:31});
+  expect(record).toEqual({height:56000,gifts:31});
   if(isMobile){
     await page.screenshot({path:info.outputPath('my-star.png'),scale:'css'});
     await page.getByRole('button',{name:'Skip to result'}).click();
@@ -450,13 +450,13 @@ test('photographic scenery scrolls up from above instead of changing the whole f
       scene.paint();
       return {ground:panorama.ground?.y,terrain:panorama.ground?.texture.key,layers:panorama.layers.map(layer=>({sky:layer.sky.y,far:layer.far.y,near:layer.near.y,visible:layer.sky.visible}))};
     };
-    const village=snap(0),ridge=snap(100),early=snap(370).layers,later=snap(401).layers;
-    snap(550);
+    const village=snap(0),ridge=snap(400),early=snap(1380).layers,later=snap(1430).layers;
+    snap(1700);
     // Loader success alone is insufficient: a gradient without the photo
     // has no horizontal variation at a constant y in this sky texture.
     const atlasPixels=panorama.layers[0].sky.texture.context.getImageData(0,90,200,1).data;
     const green=new Set(Array.from({length:200},(_,i)=>atlasPixels[i*4+1]));
-    snap(400);
+    snap(1430);
     return {village,ridge,early,later,detail:green.size,photos:['scenery-earth-photo','scenery-space-photo','scenery-planet-photo','scenery-nordic-panorama'].every(k=>game.textures.exists(k))};
   });
   expect(values.photos).toBe(true);
@@ -486,15 +486,15 @@ test('snow strengthens into a cloud-bank storm, then clears into aurora and orbi
     let time=s.time.now+20;
     v.paint(0,time);
     const first=v.snow.getAliveParticleCount(), calm=v.wind.getAliveParticleCount();
-    for(let i=0;i<45;i++)v.paint(355,time+=42);
+    for(let i=0;i<45;i++)v.paint(1290,time+=42);
     const storm=v.wind.getAliveParticleCount();
-    s.run.highest=3550;s.run.heightCamera=3250;s.paint();
+    s.run.highest=12900;s.run.heightCamera=12600;s.paint();
     const cloudTitle=s.stageBanner.text,cloudTexture=s.scenery.layers[0].sky.texture.key;
-    v.paint(470,time+=42);
+    v.paint(1600,time+=42);
     const snowAfter=v.snow.getAliveParticleCount()+v.wind.getAliveParticleCount();
-    for(let i=0;i<45;i++)v.paint(515,time+=42);
+    for(let i=0;i<45;i++)v.paint(1740,time+=42);
     const glow=v.embers.getAliveParticleCount(),curtain=v.curtain.visible;
-    for(let i=0;i<45;i++)v.paint(4100,time+=42);
+    for(let i=0;i<45;i++)v.paint(5150,time+=42);
     return {first,calm,storm,cloudTitle,cloudTexture,snowAfter,glow,curtain,orbit:v.travel.getAliveParticleCount()};
   });
   expect(sample.first).toBeGreaterThan(0);
@@ -520,12 +520,12 @@ test('a deep-space meteor warns then removes only the optional gift platform', a
   await page.evaluate(()=>{
     const g=window.classicTestGame,s=g.scene.getScene('EndlessScene'),r=s.run;
     s.started=true;
-    r.highest=31000;
-    r.heightCamera=31000-s.heightPx*.36;
-    r.player={x:200,y:31000,direction:1,vy:0,ticks:0,cut:false,landed:true};
-    r.platforms=[{id:705,x:0,y:31000,width:400}];
-    r.specials=[{id:-706,kind:'ice',x:35,y:31112,width:86}];
-    r.giftItems=[{id:-706,x:78,y:31146}];
+    r.highest=44000;
+    r.heightCamera=44000-s.heightPx*.36;
+    r.player={x:200,y:44000,direction:1,vy:0,ticks:0,cut:false,landed:true};
+    r.platforms=[{id:705,x:0,y:44000,width:400}];
+    r.specials=[{id:-706,kind:'ice',x:35,y:44112,width:86}];
+    r.giftItems=[{id:-706,x:78,y:44146}];
     s.paint();
   });
   const state=()=>page.evaluate(()=>{
@@ -537,7 +537,7 @@ test('a deep-space meteor warns then removes only the optional gift platform', a
   await expect.poll(async ()=>(await state()).meteor,{intervals:[25,40]}).toBe(-706);
   expect((await state()).optional).toBe(true);
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('meteor-warning.png'),scale:'css'});
-  await expect.poll(async ()=>(await state()).destroyed,{intervals:[35,50]}).toBe(31112);
+  await expect.poll(async ()=>(await state()).destroyed,{intervals:[35,50]}).toBe(44112);
   const result=await state();
   expect(result.optional).toBe(false);
   expect(result.gift).toBe(false);

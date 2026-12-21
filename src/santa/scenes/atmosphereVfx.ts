@@ -5,9 +5,9 @@ const KEY = 'santajump-atmo-';
 const ticks = (x:number) => ({min:-x,max:x});
 
 export function spaceVfxAt(m:number){
-  const aurora=clamp01((m-425)/73)*clamp01((706-m)/118);
-  const orbit=clamp01((m-658)/118)*clamp01((3200-m)/350);
-  const galactic=clamp01((m-3375)/650)*clamp01((5550-m)/155);
+  const aurora=clamp01((m-1510)/205)*clamp01((2000-m)/154);
+  const orbit=clamp01((m-1930)/205)*clamp01((4490-m)/305);
+  const galactic=clamp01((m-4550)/390)*clamp01((5650-m)/155);
   return {aurora, orbit, galactic};
 }
 

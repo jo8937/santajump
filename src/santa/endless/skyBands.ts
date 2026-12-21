@@ -1,18 +1,21 @@
+import {DEEP_SPACE_METERS,HOME_STAR_METERS,ZONE_SPAN_METERS} from './altitude.ts';
+export {HOME_STAR_METERS};
+
 export const SKY_BANDS = [
   {id:'snowfield', title:'Nordic Village', at:0, blend:0, colors:['#253b67','#759bab','#d5dada']},
-  {id:'mountains', title:'Snowcap Ridge', at:90, blend:72, colors:['#233353','#5a7f99','#a7c1cb']},
-  {id:'glacier', title:'Glacier Valley', at:195, blend:88, colors:['#243657','#49718a','#8daebd']},
-  {id:'clouds', title:'Snowcloud Belt', at:325, blend:108, colors:['#212e53','#506784','#a2b6cb']},
-  {id:'aurora', title:'Aurora Arc', at:470, blend:114, colors:['#060d23','#102b45','#31556a']},
-  {id:'moon', title:'Lunar Reach', at:740, blend:162, colors:['#04091c','#0d1733','#202e51']},
-  {id:'mars', title:'Red Dust', at:940, blend:178, colors:['#170f23','#3a1e35','#773c48']},
-  {id:'jupiter', title:'Jupiter Storm', at:1220, blend:230, colors:['#100c1c','#2c2439','#514357']},
-  {id:'saturn', title:'Saturn Rings', at:1540, blend:274, colors:['#070b22','#211b3a','#554665']},
-  {id:'uranus', title:'Tilted Uranus', at:1900, blend:350, colors:['#061723','#153541','#345663']},
-  {id:'neptune', title:'Neptune Winds', at:2450, blend:444, colors:['#090e2f','#11296a','#2c4b91']},
-  {id:'deep', title:'Deep Space', at:3100, blend:530, colors:['#050719','#0b1026','#16223d']},
-  {id:'galaxies', title:'Distant Galaxies', at:3850, blend:600, colors:['#09091c','#17112e','#30284a']},
-  {id:'andromeda', title:'Andromeda', at:4700, blend:680, colors:['#07091f','#141633','#252947']},
+  {id:'mountains', title:'Snowcap Ridge', at:1*ZONE_SPAN_METERS, blend:235, colors:['#233353','#5a7f99','#a7c1cb']},
+  {id:'glacier', title:'Glacier Valley', at:2*ZONE_SPAN_METERS, blend:235, colors:['#243657','#49718a','#8daebd']},
+  {id:'clouds', title:'Snowcloud Belt', at:3*ZONE_SPAN_METERS, blend:245, colors:['#212e53','#506784','#a2b6cb']},
+  {id:'aurora', title:'Aurora Arc', at:4*ZONE_SPAN_METERS, blend:255, colors:['#060d23','#102b45','#31556a']},
+  {id:'moon', title:'Lunar Reach', at:5*ZONE_SPAN_METERS, blend:250, colors:['#04091c','#0d1733','#202e51']},
+  {id:'mars', title:'Red Dust', at:6*ZONE_SPAN_METERS, blend:255, colors:['#170f23','#3a1e35','#773c48']},
+  {id:'jupiter', title:'Jupiter Storm', at:7*ZONE_SPAN_METERS, blend:255, colors:['#100c1c','#2c2439','#514357']},
+  {id:'saturn', title:'Saturn Rings', at:8*ZONE_SPAN_METERS, blend:250, colors:['#070b22','#211b3a','#554665']},
+  {id:'uranus', title:'Tilted Uranus', at:9*ZONE_SPAN_METERS, blend:250, colors:['#061723','#153541','#345663']},
+  {id:'neptune', title:'Neptune Winds', at:10*ZONE_SPAN_METERS, blend:250, colors:['#090e2f','#11296a','#2c4b91']},
+  {id:'deep', title:'Deep Space', at:DEEP_SPACE_METERS, blend:255, colors:['#050719','#0b1026','#16223d']},
+  {id:'galaxies', title:'Distant Galaxies', at:12*ZONE_SPAN_METERS, blend:255, colors:['#09091c','#17112e','#30284a']},
+  {id:'andromeda', title:'Andromeda', at:13*ZONE_SPAN_METERS, blend:255, colors:['#07091f','#141633','#252947']},
 ] as const;
 
 export function skyAt(meters: number) {
@@ -38,14 +41,13 @@ export function giftTrailCount(gifts: number) {
   return gifts >= 25 ? 3 : gifts >= 12 ? 2 : gifts >= 5 ? 1 : 0;
 }
 
-export const HOME_STAR_METERS = 5500;
 export const reachedHomeStar = (height: number) => height >= HOME_STAR_METERS * 10;
 export const clamp01 = (x: number) => Math.max(0,Math.min(1,x));
 
 export function weatherAt(meters: number) {
-  const wind = clamp01(meters / 355);
-  const snow = (.13 + .87 * Math.pow(wind,.88)) * clamp01((450-meters)/31);
-  const clouds = clamp01((meters-232)/102)*clamp01((469-meters)/45);
+  const wind = clamp01(meters / 1290);
+  const snow = (.13 + .87 * Math.pow(wind,.88)) * clamp01((1574-meters)/88);
+  const clouds = clamp01((meters-918)/314)*clamp01((1599-meters)/130);
   return {snow,clouds,wind};
 }
 
@@ -61,10 +63,10 @@ export function easeScenery(current: number, target: number, delta: number) {
 
 export function scenicOffsets(height: number, camera: number, stageMeters: number, viewport: number) {
   const displayMeters=height/10;
-  const lowAltitude = stageMeters < 470;
-  const rate=lowAltitude?108:stageMeters<1540?115:210;
+  const lowAltitude = stageMeters < 1600;
+  const rate=lowAltitude?315:stageMeters<3200?282:330;
   const depth=Math.tanh((displayMeters-stageMeters)/rate);
-  const drift=Math.tanh(camera/(10*(stageMeters+(lowAltitude?325:200))));
+  const drift=Math.tanh(camera/(10*(stageMeters+(lowAltitude?590:320))));
   return {far: viewport*(depth*.11+drift*.025), near: viewport*(depth*.25+drift*.055)};
 }
 
@@ -79,7 +81,7 @@ export function travelOffsets(progress: number, viewport: number) {
 
 // The shared Nordic panorama moves from its village at the bottom to
 // the cloud opening at the top. Titles do not swap the underlying terrain.
-const NORDIC_TRAVEL = [[0,0,.00016],[20,.005,.0007],[38,.029,.0025],[90,.20,.0031],[195,.61,.0042],[295,1,0]] as const;
+const NORDIC_TRAVEL = [[0,0,.00016],[20,.005,.0007],[40,.015,.00051],[400,.20,.00073],[800,.61,.00115],[1110,1,0]] as const;
 
 export function nordicTravel(meters: number) {
   const m=Math.max(0,meters);
