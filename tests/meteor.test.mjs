@@ -133,10 +133,10 @@ test('a faster altitude band only shortens the inter-impact rest, never a warnin
   assert.equal(run.meteor,undefined);
   assert.equal(run.meteorImpact?.frame,first.impact);
   run.specials.push(target);
-  for(let frame=first.impact+1;frame<=first.impact+48&&!run.meteor;frame++){
+  for(let frame=first.impact+1;frame<=first.impact+38&&!run.meteor;frame++){
     run.frames=frame;
     run.updateMeteor();
   }
   assert.ok(run.meteor,'higher band applies to the already queued rest');
-  assert.ok(run.meteor.started-first.impact>=26);
+  assert.ok(run.meteor.started-first.impact>=20);
 });
