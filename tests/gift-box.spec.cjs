@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('larger red and rare green boxes sit on their platforms, and +10 adds a life when it passes the threshold',async({page,isMobile},info)=>{
+test('red boxes with green ribbons sit on their platforms, and +10 adds a life when it passes the threshold',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -33,9 +33,9 @@ test('larger red and rare green boxes sit on their platforms, and +10 adds a lif
       sizes:s.giftPool.filter(o=>o.visible).map(o=>o.displayWidth),
       gaps:s.giftPool.filter(o=>o.visible).map((o,i)=>o.getBottomCenter().y-s.screenY([113,52][i]))};
   });
-  expect(first).toEqual({keys:['gift-box-red','gift-box-green'],hud:'gift-box-red',sizes:[34,34],gaps:[0,0]});
+  expect(first).toEqual({keys:['gift-box-ribbon','gift-box-ribbon-star'],hud:'gift-box-ribbon',sizes:[34,34],gaps:[0,0]});
   const canvas=page.locator('canvas');
-  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('perched-red-and-green-boxes.png'),scale:'css'});
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('ribbon-gift-boxes.png'),scale:'css'});
   await page.evaluate(()=>{
     const s=window.giftBoxGame.scene.getScene('EndlessScene'),r=s.run;
     r.giftItems=[r.giftItems[0],{id:0,x:220,y:17,value:10,perched:true}];s.paint();
@@ -47,5 +47,5 @@ test('larger red and rare green boxes sit on their platforms, and +10 adds a lif
     return {hud:s.nextLifeText.text,bonus:s.children.list.find(o=>o.name==='gift-box-bonus')?.text};
   });
   expect(after).toEqual({hud:'18/20  →  +1',bonus:'+10'});
-  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('green-box-plus-ten.png'),scale:'css'});
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('ribbon-star-plus-ten.png'),scale:'css'});
 });

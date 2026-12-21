@@ -275,7 +275,7 @@ export class EndlessScene extends Phaser.Scene {
       fontFamily:'system-ui, sans-serif', fontSize:'15px', fontStyle:'bold',color:'#fefefe',
       stroke:'#081052', strokeThickness:3
     }).setOrigin(0,.5).setDepth(9);
-    this.progressGift = this.add.image(x-33,114,'gift-box-red').setDisplaySize(18,18).setDepth(9);
+    this.progressGift = this.add.image(x-33,114,'gift-box-ribbon').setDisplaySize(18,18).setDepth(9);
     this.nextLifeText = this.add.text(x+6,107,'', {
       fontFamily:'system-ui, sans-serif', fontSize:'11px', fontStyle:'bold',color:'#fff3cd'
     }).setOrigin(.5,0).setDepth(9);
@@ -635,7 +635,7 @@ export class EndlessScene extends Phaser.Scene {
     const visibleGifts=gifts.filter(g=>(!g.perched||giftSupports.has(g.id))&&
       this.screenY(g.y)>-GIFT_BOX_SIZE&&this.screenY(g.y)<this.heightPx+GIFT_BOX_SIZE);
     visibleGifts.forEach((g, i) => {
-      const key=g.value===10?'gift-box-green':'gift-box-red';
+      const key=g.value===10?'gift-box-ribbon-star':'gift-box-ribbon';
       const img = this.giftPool[i] || (this.giftPool[i] = this.add.image(0,0,key).setDepth(1));
       if(img.texture.key!==key)img.setTexture(key);
       const size=g.id<=GIFT_FEVER_ID_BASE?FEVER_BOX_SIZE:GIFT_BOX_SIZE;
