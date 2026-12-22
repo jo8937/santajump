@@ -77,3 +77,78 @@ test('skill discovery honors quiet, mute and reduced motion',async({page})=>{
   expect(muted.keys).toContain('air');
   expect(muted.commands).toBeGreaterThan(0);
 });
+
+test('each new skill has a short non-modal comic name popup, then clears',async({page,isMobile},info)=>{
+  await boot(page);
+  const skills=[[400,'WALL JUMP','#8ee8ff'],[900,'DOUBLE JUMP','#e4ccff'],[2100,'REVERSE DIVE','#ffbc73'],[2700,'LAST KICK','#b2fff0']];
+  for(const [m,name,color] of skills){
+    const popup=await page.evaluate(([m,name])=>{
+      window.crossSkill(m);
+      const s=window.skillFxGame.scene.getScene('EndlessScene'),p=s.skillPopup;
+      s.time.now+=160;s.paint();
+      const start=s.run.frames;
+      s.accumulator=0;s.update(s.time.now,17);
+      return {visible:p.card.visible,name:p.title.text,caption:p.eyebrow.text,color:p.title.style.color,
+        x:p.card.x,y:p.card.y,scale:p.card.scaleX,alpha:p.card.alpha,angle:p.card.angle,
+        noninteractive:!p.card.input,advanced:s.run.frames>start};
+    },[m,name]);
+    expect(popup).toMatchObject({visible:true,name,caption:'SKILL UNLOCKED!',color,alpha:1,noninteractive:true,advanced:true});
+    expect(popup.x).toBeGreaterThan(180);
+    expect(popup.y).toBeGreaterThanOrEqual(175);
+    expect(popup.angle).toBe(-5);
+    if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath(name.toLowerCase().replaceAll(' ','-')+'.png'),scale:'css'});
+    const expired=await page.evaluate(()=>{
+      const s=window.skillFxGame.scene.getScene('EndlessScene');
+      s.time.now+=1300;s.paint();
+      return s.skillPopup.card.visible;
+    });
+    expect(expired).toBe(false);
+  }
+  expect(await page.evaluate(()=>window.unlockCalls.length)).toBe(4);
+  await page.evaluate(()=>{
+    const s=window.skillFxGame.scene.getScene('EndlessScene');
+    s.resetRun(s.seed);
+  });
+  expect(await page.evaluate(()=>window.skillFxGame.scene.getScene('EndlessScene').skillPopup.card.visible)).toBe(false);
+});
+
+test('reduced motion popup is readable but does not slide or zoom',async({page})=>{
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await boot(page);
+  const result=await page.evaluate(()=>{
+    window.crossSkill(400);
+    const s=window.skillFxGame.scene.getScene('EndlessScene'),p=s.skillPopup;
+    const a=[p.card.x,p.card.y,p.card.scaleX,p.card.angle];
+    s.time.now+=220;s.paint();
+    const b=[p.card.x,p.card.y,p.card.scaleX,p.card.angle];
+    return {a,b,visible:p.card.visible,title:p.title.text,alpha:p.card.alpha};
+  });
+  expect(result.a).toEqual(result.b);
+  expect(result.a.slice(2)).toEqual([1,0]);
+  expect(result).toMatchObject({visible:true,title:'WALL JUMP',alpha:1});
+});
+
+test('the first arcade callout fits over a real seeded ascent with platforms intact',async({page,isMobile},info)=>{
+  await boot(page);
+  const proof=await page.evaluate(()=>{
+    const s=window.skillFxGame.scene.getScene('EndlessScene'),r=s.run;
+    for(let id=1;id<70&&r.highest<4000;id++){
+      const next=r.anchors.get(id);
+      if(!next)throw Error('missing seeded anchor');
+      for(let tick=0;tick<140&&r.floor<id&&r.highest<4000;tick++){
+        const prior=r.skillPeak;
+        r.tick(tick<next.releaseAfter);
+        s.showNewSkills(prior);
+      }
+    }
+    s.time.now+=210;s.paint();
+    const p=s.skillPopup;
+    return {height:r.highest,active:p.card.visible,title:p.title.text,
+      platforms:s.platforms.filter(x=>x.visible).length,over:r.over,landings:r.floor};
+  });
+  expect(proof.height).toBeGreaterThanOrEqual(4000);
+  expect(proof).toMatchObject({active:true,title:'WALL JUMP',over:false});
+  expect(proof.platforms).toBeGreaterThan(2);
+  expect(proof.landings).toBeGreaterThan(5);
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('wall-jump-real-ascent.png'),scale:'css'});
+});
