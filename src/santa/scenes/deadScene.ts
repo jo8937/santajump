@@ -1,3 +1,4 @@
+import {tr,uiFont} from '../endless/i18n.ts';
 /**
  *
  *
@@ -21,8 +22,9 @@ export class DeadScene extends Phaser.Scene {
       this.add.text(
         this.sys.canvas.width / 2 - 80,
         this.sys.canvas.height / 3,
-        "Game Over",
+        tr('Game Over'),
         {
+          fontFamily: uiFont(),
           fontSize: "32px",
           fill: "#000"
         }
@@ -30,8 +32,9 @@ export class DeadScene extends Phaser.Scene {
       this.add.text(
         this.sys.canvas.width / 2 - 80,
         60 + this.sys.canvas.height / 3,
-        "Click to restart game",
+        tr('Click to restart game'),
         {
+          fontFamily: uiFont(),
           fontSize: "14px",
           fill: "#000"
         }

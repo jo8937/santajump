@@ -1,3 +1,4 @@
+import {tr,uiFont,currentLanguage} from '../endless/i18n.ts';
 import type {SKY_BANDS} from '../endless/skyBands';
 
 type Stage=(typeof SKY_BANDS)[number];
@@ -119,11 +120,11 @@ export class StageStamp {
     this.panel=scene.add.image(-W/2,-H/2,'__WHITE').setOrigin(0).setDisplaySize(W,H);
     const left=SPLIT+9-W/2;
     this.eyebrow=scene.add.text(left,-H/2+7,'',{
-      fontFamily:'system-ui, sans-serif',fontSize:'9px',fontStyle:'700',color:'#e4e9ff',
+      fontFamily:uiFont(),fontSize:'9px',fontStyle:'700',color:'#e4e9ff',
     });
     this.eyebrow.setLetterSpacing(.85);
     this.title=scene.add.text(left,-H/2+19,'',{
-      fontFamily:'Georgia, serif',fontSize:'18px',fontStyle:'bold',color:'#fbfbfb',
+      fontFamily:currentLanguage()==='en'?'Georgia, serif':uiFont(),fontSize:'18px',fontStyle:'bold',color:'#fbfbfb',
     });
     this.shine=scene.add.graphics();
     this.card=scene.add.container(width/2-15,116,[this.panel,this.eyebrow,this.title,this.shine])
@@ -135,7 +136,7 @@ export class StageStamp {
     this.panel.clearTint().setTexture(stampTexture(this.card.scene,zone)).setDisplaySize(W,H);
     this.eyebrow.setText(String(style.index).padStart(2,'0')+' / '+COUNT+'   ·   '+zone.at.toLocaleString('en-US')+' m')
       .setColor(style.accent);
-    this.title.setText(zone.title).setScale(1).setVisible(true);
+    this.title.setText(tr(zone.title)).setScale(1).setVisible(true);
     if(this.title.width>W-SPLIT-18) this.title.setScale((W-SPLIT-18)/this.title.width,1);
     this.hue=Number('0x'+style.accent.slice(1));
     this.shownAt=now;
@@ -145,7 +146,8 @@ export class StageStamp {
   showStellar(zone:{name:string;at:number;color:number},now:number){
     this.panel.setTexture('__WHITE').setDisplaySize(W,H).setTint(0x242b4d);
     this.eyebrow.setText('✦  '+zone.at.toLocaleString('en-US')+' m').setColor('#'+zone.color.toString(16));
-    this.title.setText(zone.name).setScale(1).setVisible(true);
+    this.title.setText(tr(zone.name)).setScale(1).setVisible(true);
+    if(this.title.width>W-SPLIT-18) this.title.setScale((W-SPLIT-18)/this.title.width,1);
     this.hue=zone.color;
     this.shownAt=now;
     this.paint(now);

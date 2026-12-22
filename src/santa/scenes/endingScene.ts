@@ -1,3 +1,4 @@
+import {tr,uiFont} from '../endless/i18n.ts';
 /**
  * 
  * 
@@ -43,8 +44,9 @@ export class EndingScene extends Phaser.Scene {
       this.add.text(
         startX,
         startY,
-        "C L E A R",
+        tr('C L E A R'),
         {
+          fontFamily: uiFont(),
           fontSize: "34px",
           fill: "#fff"
         }
@@ -52,8 +54,9 @@ export class EndingScene extends Phaser.Scene {
       this.add.text(
         startX,
         startY+35,
-        "Time Attack : " + this.getTotalSecond() + "s",
+        tr('Time Attack : {seconds}s',{seconds:this.getTotalSecond()}),
         {
+          fontFamily: uiFont(),
           fontSize: "12px",
           fill: "#fff"
         }
@@ -61,8 +64,9 @@ export class EndingScene extends Phaser.Scene {
       this.add.text(
         startX,
         startY+55,
-        "Merry Christmas and",
+        tr('Merry Christmas and'),
         {
+          fontFamily: uiFont(),
           fontSize: "18px",
           fill: "#fff"
         }
@@ -71,8 +75,9 @@ export class EndingScene extends Phaser.Scene {
       this.add.text(
         startX,
         startY+75,
-        "Happy New Year !!",
+        tr('Happy New Year !!'),
         {
+          fontFamily: uiFont(),
           fontSize: "18px",
           fill: "#fff"
         }
@@ -83,6 +88,7 @@ export class EndingScene extends Phaser.Scene {
         startY+95,
         "",
         {
+          fontFamily: uiFont(),
           fontSize: "12px",
           fill: "#0ff",
           align: "left",

@@ -6,6 +6,9 @@ module.exports = defineConfig({
   workers: 1,
   use: {
     baseURL: 'http://127.0.0.1:3002',
+    // Existing gameplay QA fixtures use the original English labels. The
+    // dedicated locale spec overrides this to exercise fresh Korean default.
+    storageState: {cookies:[],origins:[{origin:'http://127.0.0.1:3002',localStorage:[{name:'santajump.language.v1',value:'en'}]}]},
     launchOptions: {
       executablePath: process.env.CHROMIUM_EXECUTABLE || undefined,
       args: ['--disable-dev-shm-usage'],

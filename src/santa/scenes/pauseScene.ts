@@ -1,3 +1,4 @@
+import {tr,uiFont} from '../endless/i18n.ts';
 import { MainScene } from "./mainScene";
 
 /**
@@ -24,8 +25,9 @@ export class PauseScene extends Phaser.Scene {
       this.add.text(
         x,
         this.sys.canvas.height / 4,
-        "Pause",
+        tr('Pause'),
         {
+          fontFamily: uiFont(),
           fontSize: "32px",
           fill: "#fff"
         }
@@ -33,8 +35,9 @@ export class PauseScene extends Phaser.Scene {
       this.add.text(
         x,
         30 + this.sys.canvas.height / 4,
-        "Click to resume game",
+        tr('Click to resume game'),
         {
+          fontFamily: uiFont(),
           fontSize: "14px",
           fill: "#fff"
         }
