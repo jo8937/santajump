@@ -1228,9 +1228,11 @@ export class Run {
         base.y-this.lastChallengeY>=(meters>=9400?770:1080));
       if(challengeDue&&!launch){
         const index=Math.floor((meters-STELLAR_START_METERS)/108);
+        // Low visibility already raises the Black Hole's pressure; prefer
+        // the extra-height air input rather than a position-sensitive wall contact.
         const skill:StellarSkill=meters<MAGNETAR_METERS?(index%3===2?'air':'wall'):
           meters<EVENT_HORIZON_METERS?(index%3===2?'air':'dive'):
-          (['wall','air','dive'] as const)[index%3];
+          meters<9400?'air':(['wall','air','dive'] as const)[index%3];
         // The introductory gate is deliberately set to a verified double-jump
         // height where possible, so each available tall launch can work.
         const intro=this.steadyAfterFirstWormhole;

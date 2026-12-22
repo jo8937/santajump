@@ -128,9 +128,17 @@
 
 - 조작 신호는 산타 근처에 작게 둔다. 공중에서 2단점프를 쓸 수 있을 때 모자 뒤의 흰 방울이 보라색으로 변하고, 사용 시 원래 흰색으로 돌아가며 착지 후 다음 점프에서 돌아온다. 라스트 킥 첫 탭은 발밑 청록색 두 점, 다이브백 홀드는 발밑 주황색 채움으로 구분한다. 벽은 예고 빈 꺾쇠와 발동 시 둥근 칸 안 금색 화살표를 사용한다.
 
+### 게임오버 성취 카드
+- 누적 도달 m를 가장 크게 표시하고, 이번 하늘의 최고 도달 스테이지와 선물을 별도로 표기한다. 2회차부터는 Lap도 표시한다. 실제 저장된 최고 기록을 갱신한 경우에만 금빛 배지·짧은 광택·기존 해금 효과음을 내며 무음 및 움직임 줄이기 설정을 존중한다. 연습/체크포인트 재도전은 기록 달성으로 표시하지 않는다.
+
+- 결과의 버튼은 Retry와 Title screen 두 개다. 같은 시드로 재시도하며, 5,200m부터는 도달한 스테이지부터 이어서 하고 점수를 저장하지 않는다. 처음부터 새로 도전하려면 Title screen에서 Game Start를 누른다. 개발자 연습은 선택한 시작 구간을 유지한다.
+
+### 세계 랭킹 UI
+- 타이틀과 게임오버에서 세계 1위·본인 순위 슬롯을 미리 제공한다. 상위 3인은 타이틀에서만 펼칠 수 있다. 실제 온라인 데이터 연결 전에는 순위를 ‘—’로, 상태를 미연결로 표시한다. 연습/체크포인트 재도전은 순위가 매겨지거나 제출되지 않는다. 로컬 최고 기록과 세계 순위는 별개다.
+
 ### Late-ascent difficulty tuning
 - 6,750–7,000m: a grounded 82px breather every five ordinary rows. Mixed optional pads retain spaced single-effect rows instead of stacking effects throughout.
 - 7,000–9,800m: occasional moving side debris can draw a telegraphed meteor, with lower pressure in early Pulsar and the Black Hole and more in the 9,400–9,800m stretch. The full movement envelope is separated from the required landing; wormholes, required pads and recovery supports remain out of the meteor target list.
-- 8,800–9,400m: ordinary skill ledges widen to 98px. The Black Hole's short lookback and the requirement for extra jump height are unchanged.
+- 8,800–9,400m: ordinary skill ledges widen to 98px and favor Double Jump over wall-contact timing. The Black Hole's short lookback and the requirement for extra jump height are unchanged.
 - 9,800–10,000m: two to three high physical skill ledges extend the final climb. Ordinary touchdown still triggers the summit result. Optional Diveback return paths reconnect below 9,800m.
 - Earlier skill practice stays optional: verified wall/air shelves get extra opportunities before 2,700m. Gift frequency and second-lap rules stay unchanged.

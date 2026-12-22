@@ -17,6 +17,11 @@
         <a class="action primary game-start" href="?mode=endless">Game Start</a>
         <p class="mode-caption">Endless score mode</p>
         <a class="classic-option" href="?mode=classic">Classic mode</a>
+        <details class="rank-panel" id="title-ranking">
+          <summary><span class="rank-title">World ranking</span><span class="rank-leader">#1 —</span><span class="rank-own">You: —</span></summary>
+          <p class="rank-status">Online rankings not connected yet.</p>
+          <ol hidden></ol>
+        </details>
         <!-- PRIVATE_PRACTICE_CONTROL -->
       </section>
       <div id="game"></div>
@@ -66,14 +71,24 @@
       </section>
       <section id="run-result" class="result" aria-labelledby="run-title" hidden>
         <div>
-          <p class="eyebrow">Endless ascent</p>
-          <h1 id="run-title">Run over</h1>
-          <p id="run-height"></p>
-          <p id="run-record"></p>
-          <button class="action primary" id="retry-stage" type="button" hidden>Retry stage</button>
-          <a class="action primary" id="retry-run" href="?mode=endless">Retry same map</a>
-          <a class="action" id="new-run" href="?mode=endless">New map</a>
-          <a class="action" href="?">Title screen</a>
+          <div class="result-heading">
+            <h1 id="run-title">Run over</h1>
+            <span id="run-best-badge" class="result-best-badge" hidden>★ NEW BEST</span>
+          </div>
+          <div class="result-achievement">
+            <p id="run-stage" aria-label="Highest stage"></p>
+            <p class="result-height" id="run-height"><strong id="run-meters">0</strong><span>m</span></p>
+            <p class="result-gifts" id="run-gifts"></p>
+          </div>
+          <p class="result-record" id="run-record" aria-live="polite"></p>
+          <div class="rank-panel" id="result-ranking" aria-label="World ranking">
+            <div class="rank-summary"><span class="rank-title">World ranking</span><span class="rank-leader">#1 —</span><span class="rank-own">You: —</span></div>
+            <p class="rank-status">Online rankings not connected yet.</p>
+          </div>
+          <div class="result-actions">
+            <button class="action primary" id="retry-run" type="button">Retry</button>
+            <a class="action result-title-link" href="?">Title screen</a>
+          </div>
         </div>
       </section>
     </main>

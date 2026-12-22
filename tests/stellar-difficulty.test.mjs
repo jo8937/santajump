@@ -44,6 +44,8 @@ test('Black Hole first skill landing has more room for nearby button timing and 
         assert.ok(anchor);
         if(anchor.platform.skillHint&&anchor.platform.y>=88000&&anchor.platform.y<94000){
           assert.equal(anchor.platform.width,98);
+          assert.equal(anchor.platform.skillHint,'air');
+          assert.ok(anchor.platform.y-run.player.y>=328,'still above unassisted full-hold range');
           successful+=Number(finishJump(run,anchor,change));total++;
           break;
         }
