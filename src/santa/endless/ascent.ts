@@ -74,6 +74,7 @@ export type Platform = {
   gate?:StellarSkill;
   tell?:StellarSkill;
   pulseAt?:number;
+  steadyStellar?:true;
   melt?: number; // 0–2 while usable; 3 permanently retired
   meltFragile?: true;
   meltBreakAt?: number;
@@ -815,6 +816,8 @@ export class Run {
   private stellarMask=0;
   private lastGateY=STELLAR_START_METERS*10-650;
   private nextWormhole=0;
+  private steadyAfterFirstWormhole=false;
+  private stellarCatchupSpeed:number|undefined;
   private lastStellarLanding=0;
   public wormholeLaunch:{frame:number;x:number;y:number;speed:number}|undefined;
   public get summitPlatform():Platform|undefined {
@@ -1228,6 +1231,7 @@ export class Run {
     let next:Hint & {recipe?:StellarRecipe};
     if(base.launchSpeed){
       next=planWormholeExit(origin,base,id);
+      if(this.nextWormhole===1)this.steadyAfterFirstWormhole=true;
     }else{
       const target=WORMHOLE_ARRIVALS[this.nextWormhole];
       const launch=target!==undefined&&meters>=target-247;
@@ -1242,7 +1246,12 @@ export class Run {
           next=recipe;
           base.tell=skill;
           this.lastGateY=next.platform.y;
-          if(meters<EVENT_HORIZON_METERS)next.platform.pulseAt=Math.max(
+          // The first gate *after* the Pulsar wormhole introduces the
+          // pattern without a blinking platform or a damage wave.
+          if(this.steadyAfterFirstWormhole){
+            this.steadyAfterFirstWormhole=false;
+            base.steadyStellar=next.platform.steadyStellar=true;
+          }else if(meters<EVENT_HORIZON_METERS)next.platform.pulseAt=Math.max(
             (recipe.recipe.tap??0)+12,recipe.flightFrames-(skill==='dive'?13:23));
         }else next=planNext(origin,id,this.random,base,true);
       }else{
@@ -1438,6 +1447,7 @@ export class Run {
 
   private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
     this.boostCameraLead=false;
+    this.stellarCatchupSpeed=undefined;
     // Hats include the current life. The final hat is consumed by the
     // fatal hit or fall, without scheduling a star flight.
     if(this.stock<=1){
@@ -1677,7 +1687,10 @@ export class Run {
     if(this.player.landed&&(!lift.landed||this.player.y!==lift.y)){
       const landing=world.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       this.armFragileFooting(landing);
-      if(this.extended&&landing) this.lastStellarLanding=Math.max(this.lastStellarLanding,landing.y);
+      if(this.extended&&landing){
+        if(landing===gate)this.stellarCatchupSpeed=0;
+        this.lastStellarLanding=Math.max(this.lastStellarLanding,landing.y);
+      }
     }
     if(launching&&this.player.vy>0&&!this.player.landed){
       this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
@@ -1767,7 +1780,18 @@ export class Run {
     // passed. A missed wall/dive cannot scroll the *only* approach out of reach.
     const ceiling=gateBase?gateBase.y+this.view*.175:Infinity;
     const goalCamera=Math.max(this.heightCamera,Math.min(ceiling,this.player.y-this.view*follow));
-    const nextCamera=this.settleRescueCamera?Math.min(goalCamera,this.heightCamera+this.view*.022):goalCamera;
+    let nextCamera=this.settleRescueCamera?Math.min(goalCamera,this.heightCamera+this.view*.022):goalCamera;
+    // The locked camera must keep the original launch board retryable.
+    // Removing that cap on touchdown cannot teleport the foreground by the
+    // whole accumulated gap. Accelerate, then ease out toward the new framing.
+    if(this.stellarCatchupSpeed!==undefined){
+      const gap=goalCamera-this.heightCamera;
+      const limit=Math.max(17,Math.min(24,this.view*.038));
+      this.stellarCatchupSpeed=Math.min(limit,this.stellarCatchupSpeed+5.5);
+      const lift=gap<=1?gap:Math.min(this.stellarCatchupSpeed,Math.max(1,gap*.27));
+      nextCamera=Math.min(nextCamera,this.heightCamera+lift);
+      if(gap<=1)this.stellarCatchupSpeed=undefined;
+    }
     if(nextCamera>=goalCamera)this.settleRescueCamera=false;
     const walkerTop=screenY(0,nextCamera,this.view);
     if(!this.stellarActive&&this.hitWalker(walkerTop,walkerTop-this.view,advanceWorld))return false;

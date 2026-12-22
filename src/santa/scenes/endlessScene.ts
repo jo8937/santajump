@@ -662,7 +662,7 @@ export class EndlessScene extends Phaser.Scene {
         this.paintWormhole(p.x+p.width/2,y,p.width,now);
       }
       if(p.gate){
-        const solid=p.id<=this.run.floor||p===this.run.stellarSkill&&this.run.stellarGateReady;
+        const solid=p.steadyStellar||p.id<=this.run.floor||p===this.run.stellarSkill&&this.run.stellarGateReady;
         const color={wall:0xffd19d,air:0xa5eeff,dive:0xf3b4ff}[p.gate];
         img.setTint(color).setAlpha(solid?1:.42);
         this.gimmickGraphic.lineStyle(solid?2:1,color,solid?.9:.6)
@@ -670,7 +670,7 @@ export class EndlessScene extends Phaser.Scene {
       }
       if(p.tell){
         const period=p.tell==='wall'?108:186;
-        const wave=this.reduceMotion?.65:.28+.5*(1-Math.cos(this.run.frames/period*Math.PI*2))/2;
+        const wave=(p.steadyStellar||this.reduceMotion) ? .65 : .28+.5*(1-Math.cos(this.run.frames/period*Math.PI*2))/2;
         this.gimmickGraphic.lineStyle(2,{wall:0xffd19d,air:0xa5eeff,dive:0xf3b4ff}[p.tell],wave)
           .lineBetween(p.x+1,y-1,p.x+p.width-1,y-1);
       }

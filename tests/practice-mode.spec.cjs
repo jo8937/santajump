@@ -127,7 +127,7 @@ test('private stage selection starts at a seeded playable ledge and Restart retu
   await expect.poll(snapshot).toEqual(first);
 });
 
-test('all four stellar developer jumps render and the pulsar route fires a genuine wormhole',async({page,isMobile},info)=>{
+test('all four stellar developer jumps render and the Pulsar wormhole exits into a steady gate',async({page,isMobile},info)=>{
   await spyGame(page);
   const {stampRelease}=await import('../scripts/stamp-release.mjs');
   const html=stampRelease(readFileSync('index.html','utf8'),
@@ -155,25 +155,37 @@ test('all four stellar developer jumps render and the pulsar route fires a genui
     if(stage!=='pulsar')continue;
     const proof=await page.evaluate(()=>{
       const s=window.practiceGame.scene.getScene('EndlessScene'),r=s.run;
-      let event,peak=0,n=0;
+      let event,peak=0,n=0,landedFromWormhole=false,cleared, maxCatchup=0;
       for(let row=0;row<35;row++){
         const from=r.floor, target=r.anchors.get(from+1);
         if(!target)break;
         const rec=target.stellarRecipe;
         for(let i=0;i<260&&r.floor===from;i++){
+          const before=r.heightCamera,catchingUp=r.stellarCatchupSpeed!==undefined;
           r.tick(i<(rec?.hold??target.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
+          if(catchingUp)maxCatchup=Math.max(maxCatchup,r.heightCamera-before);
+          if(target.platform.gate&&target.platform.steadyStellar&&r.floor===target.platform.id){
+            cleared={dy:r.heightCamera-before,quiet:target.platform.pulseAt===undefined,at:r.player.y/10};
+          }
           if(r.rescue||r.over)return {failed:true};
           if(r.wormholeLaunch)event=r.wormholeLaunch;
           if(event)peak=Math.max(peak,r.player.y-event.y);
         }
         if(target.platform.gate&&r.floor===target.platform.id)n++;
-        if(event){s.paint();return {n,peak,speed:event.speed,landed:r.player.landed};}
+        if(event&&r.player.landed)landedFromWormhole=true;
+        // Advance one more real pad so the screenshot shows the gate after the follow starts to catch up.
+        if(cleared&&!target.platform.gate){s.paint();return {n,peak,speed:event.speed,landedFromWormhole,cleared,maxCatchup};}
       }
       return {missing:true};
     });
-    expect(proof).toMatchObject({landed:true,speed:2415});
+    expect(proof).toMatchObject({landedFromWormhole:true,speed:2415,cleared:{quiet:true}});
+    expect(proof.cleared.dy).toBeLessThanOrEqual(5.51);
+    expect(proof.cleared.at).toBeGreaterThan(7400);
+    expect(proof.cleared.at).toBeLessThan(7800);
+    expect(proof.maxCatchup).toBeLessThanOrEqual(24.01);
     expect(proof.n).toBeGreaterThan(0);
     expect(proof.peak).toBeGreaterThan(2050);
+    if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('pulsar-after-steady-gate.png'),scale:'css'});
   }
   expect(errors).toEqual([]);
 });
