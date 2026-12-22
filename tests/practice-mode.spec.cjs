@@ -4,6 +4,7 @@ const {readFileSync}=require('node:fs');
 function spyGame(page){
   return page.addInitScript(()=>{
     localStorage.setItem('santajump.endless.record.v1',JSON.stringify({height:1420,gifts:6}));
+    localStorage.setItem('santajump.endless.solo-record.v1',JSON.stringify({height:2100,gifts:9}));
     Object.defineProperty(window,'Phaser',{
       configurable:true,
       set(phaser){
@@ -15,16 +16,52 @@ function spyGame(page){
   });
 }
 
-test('the public home omits the hidden practice link and ignores a crafted practice query',async({page})=>{
+test('public DEV popup is a corner control, and only practice opt-in enables stage starts',async({page,isMobile},info)=>{
   await spyGame(page);
+  if(isMobile)await page.setViewportSize({width:320,height:550});
   await page.goto('/');
-  await expect(page.getByRole('link',{name:/Developer practice/})).toHaveCount(0);
-  await page.goto('/?mode=endless&practice=1&stage=white-hole&seed=77');
+  const dev=page.getByRole('button',{name:'Developer practice'});
+  const popup=page.getByRole('dialog',{name:'Developer practice'});
+  const start=page.getByRole('link',{name:'Game Start',exact:true});
+  await expect(dev).toBeVisible();
+  await expect(start).toBeVisible();
+  const geometry=await dev.evaluate(el=>{
+    const r=el.getBoundingClientRect(),shell=el.closest('.shell').getBoundingClientRect();
+    return {top:r.top,fromRight:shell.right-r.right,width:r.width,height:r.height};
+  });
+  expect(geometry.top).toBeLessThan(15);
+  expect(geometry.fromRight).toBeLessThan(15);
+  expect(geometry.width).toBeGreaterThanOrEqual(44);
+  expect(geometry.height).toBeGreaterThanOrEqual(44);
+  await expect(popup).toBeHidden();
+  if(isMobile)await page.screenshot({path:info.outputPath('public-dev-title.png'),scale:'css'});
+  await dev.click();
+  await expect(popup).toBeVisible();
+  await expect(popup.getByText('99 lives · All skills · No records')).toBeVisible();
+  const select=popup.getByRole('combobox',{name:'Start at stage'});
+  await expect(select.locator('option')).toHaveCount(21);
+  await select.selectOption('white-hole');
+  if(isMobile)await page.screenshot({path:info.outputPath('public-dev-popup.png'),scale:'css'});
+  await popup.getByRole('button',{name:'Cancel'}).click();
+  await expect(popup).toBeHidden();
+  await expect(dev).toBeFocused();
+  await dev.click();
+  await select.selectOption('white-hole');
+  await popup.getByRole('button',{name:'Start',exact:true}).click();
   await expect(page.locator('canvas')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>{
+    const s=window.practiceGame?.scene.getScene('EndlessScene');
+    return s?.run&&[s.run.isPractice,s.run.extraLives,s.stageId];
+  })).toEqual([true,99,'white-hole']);
+  await page.goto('/?mode=endless&stage=white-hole&seed=77');
   await expect.poll(()=>page.evaluate(()=>{
     const scene=window.practiceGame?.scene.getScene('EndlessScene');
     return scene?.run&&[scene.run.isPractice,scene.run.extraLives,scene.run.skillPeak];
   })).toEqual([false,2,0]);
+  await expect(dev).toBeHidden();
+  await page.goto('/?mode=classic&practice=1&stage=white-hole');
+  await expect(page.getByRole('link',{name:'Mode select'})).toBeVisible();
+  await expect(dev).toBeHidden();
 });
 
 test('private practice starts at 99, shows gains and spending, and never saves My Star',async({page,isMobile},info)=>{
@@ -39,12 +76,13 @@ test('private practice starts at 99, shows gains and spending, and never saves M
     else await route.continue();
   });
   await page.goto('/');
-  const dev=page.getByRole('link',{name:/Developer practice/});
-  await expect(dev).toHaveAttribute('href','?mode=endless&practice=1');
-  await expect(dev).toHaveAccessibleName('Developer practice: 99 lives');
+  const dev=page.getByRole('button',{name:'Developer practice'});
   await expect(dev).toBeVisible();
-  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('private-practice-menu.png'),scale:'css'});
   await dev.click();
+  const popup=page.getByRole('dialog',{name:'Developer practice'});
+  await expect(popup).toBeVisible();
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('private-practice-menu.png'),scale:'css'});
+  await popup.getByRole('button',{name:'Start',exact:true}).click();
   await expect(page.locator('canvas')).toBeVisible();
   const state=()=>page.evaluate(()=>{
     const s=window.practiceGame?.scene.getScene('EndlessScene');
@@ -89,6 +127,7 @@ test('private practice starts at 99, shows gains and spending, and never saves M
   expect(await page.evaluate(()=>window.practiceGame.scene.getScene('EndlessScene').run.scoreHeight)).toBe(100000);
   await expect.poll(()=>page.evaluate(()=>localStorage.getItem('santajump.endless.record.v1')))
     .toBe(JSON.stringify({height:1420,gifts:6}));
+  await expect.poll(()=>page.evaluate(()=>localStorage.getItem('santajump.endless.solo-record.v1'))).toBe(JSON.stringify({height:2100,gifts:9}));
   expect(new URL(page.url()).searchParams.get('practice')).toBe('1');
 });
 
@@ -102,6 +141,7 @@ test('private stage selection starts at a seeded playable ledge and Restart retu
     else await route.continue();
   });
   await page.goto('/?seed=77');
+  await page.getByRole('button',{name:'Developer practice'}).click();
   const stage=page.getByRole('combobox',{name:'Start at stage'});
   await expect(stage).toBeVisible();
   await expect(stage.locator('option')).toHaveCount(21);
@@ -140,6 +180,7 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
   page.on('pageerror',e=>errors.push(e.message));
   for(const [stage,at] of [['pulsar',7000],['magnetar',8000],['black-hole',8800],['white-hole',9800]]){
     await page.goto('/?seed=77');
+    await page.getByRole('button',{name:'Developer practice'}).click();
     await page.getByRole('combobox',{name:'Start at stage'}).selectOption(stage);
     await page.locator('#practice-stage-form').getByRole('button',{name:'Start',exact:true}).click();
     const scene=()=>page.evaluate(()=>{

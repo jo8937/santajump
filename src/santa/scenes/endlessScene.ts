@@ -114,8 +114,8 @@ export class EndlessScene extends Phaser.Scene {
     const raw = query.get('seed');
     this.seed = raw !== null && /^\d{1,10}$/.test(raw) && Number(raw) <= 0xffffffff
       ? Number(raw) : (Math.random() * 0x100000000) >>> 0;
-    this.practiceStart=practiceStage(document,location);
-    this.run=this.makeRun(this.seed,isPracticeMode(document,location));
+    this.practiceStart=practiceStage(location);
+    this.run=this.makeRun(this.seed,isPracticeMode(location));
     this.best = readSoloBest(() => window.localStorage);
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.scenery = new EndlessScenery(this, this.widthPx, this.heightPx, this.reduceMotion);

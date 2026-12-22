@@ -300,3 +300,5 @@ Last Orbit has an 82px breather every fifth ordinary row, the Black Hole has wid
 - Pause 메뉴를 Continue·Restart·Title screen 및 획득 스킬 설명으로 간소화했다. Classic은 타이틀에 남기고, 정지 중 사운드·배속 HUD 버튼을 실제 그대로 네이티브 모달 안에 배치하여 중복 버튼 없이 조작하도록 했다.
 
 - Sky Step을 초속 1100px/s 제자리 수직 대점프로 교체했다. 상승 중 탭마다 바라보는 방향과 예고 화살표가 즉시 바뀌나 가로 이동은 정점까지 정지한다. 청록색 지속 쌍발 제트, 정점 이후 선택 방향 이동 및 하강 중 1회 수정. 추가 상승이나 다른 스킬 중복 없이 새 홀드로 Air Turn 사용 가능.
+
+- 공개판과 내부판 타이틀의 우측 최상단에 투명 DEV 버튼을 추가했다. 네이티브 팝업에서 0m 또는 모든 스테이지(후반 4구간 포함)를 선택하며 99 목숨과 모든 스킬을 제공한다. 일반 Game Start/Classic과 분리, stage 단독 쿼리는 무시하며 연습의 정규·솔로 기록 저장은 금지한다.

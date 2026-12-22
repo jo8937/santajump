@@ -98,7 +98,7 @@ Pause 스킬 안내 QA: Pause와 아이콘 버튼이 동일하게 게임을 멈�
 
 발판 상자 정렬 QA: 상자 밑면과 발판 윗면 좌표 차이 0, 작은 발판 위 가로 정렬, 움직이는 발판 추적, 발판 비활성 시 표시·획득 금지, 리본/별 상자 크기와 +1/+10 보존을 검증한다.
 
-안드로메다 엔딩 QA: 6,000m 상승 통과만으로는 열리지 않아야 한다. 1×·2×, 양쪽 가장자리 착지와 높이 상한, 별로 회전·수축, 동작 줄이기, 원본 CG 및 다른 시드 하강 계승을 확인한다. 개발자판은 모든 스테이지에서 플레이 가능한 시드 발판에 시작하고 재시작은 같은 지점, 공개판은 선택 불가다. Pause 중 상단의 원래 HUD 음향·배속 버튼을 직접 조작해도 물리·BGM이 정지 상태를 유지하고, 재개시 변경된 값이 적용되는지 검증한다.
+안드로메다 엔딩 QA: 6,000m 상승 통과만으로는 열리지 않아야 한다. 1×·2×, 양쪽 가장자리 착지와 높이 상한, 별로 회전·수축, 동작 줄이기, 원본 CG 및 다른 시드 하강 계승을 확인한다. 개발자판은 모든 스테이지에서 플레이 가능한 시드 발판에 시작하고 재시작은 같은 지점, 공개판도 명시적인 비기록 DEV 연습 시작에서만 선택 가능하다. Pause 중 상단의 원래 HUD 음향·배속 버튼을 직접 조작해도 물리·BGM이 정지 상태를 유지하고, 재개시 변경된 값이 적용되는지 검증한다.
 
 후반 기믹 밀도 QA: 고정 시드·뷰포트에서 실제로 보인 기믹과 가시 긴 발판 수를 비교하고, 원래 필수 경로의 위치와 착지가 동일한지 검사한다. 크툴루는 화면 상단 예고→화면 밖에서 낙하→등장→회수를 거친다. 경로가 안전하지 않으면 취소하고, 실제 랜덤 상승과 화면/모델 성능 상한을 다시 검증한다.
 
@@ -119,8 +119,8 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 대점프 연속 루트 QA: 벽점프와 독립 상승 높이를 비교하고, 각각의 발판이 자동으로 상승을 발동하는지와 연속 착지 후 필수 경로 복귀를 실제 입력으로 재생한다. 대점프를 전혀 이용하지 않은 기본 경로도 정상 진행해야 한다.
 
 ### Owner preview challenge checkpoints
-- The private Developer practice selector has a separate Challenge sky group: Pulsar (7000 m), Magnetar (8000 m), Black Hole (8800 m), and White Hole (9800 m). These are test starts, not public skips.
-- Public HTML must have neither selector nor private marker. A crafted challenge-stage query without the private marker must not activate practice or skip the normal opening.
+- The public and private Developer practice popup has a separate Challenge sky group: Pulsar (7000 m), Magnetar (8000 m), Black Hole (8800 m), and White Hole (9800 m). These are unranked practice starts, not scored-run skips.
+- Both release builds show the same corner DEV button; stage-only queries never skip the normal run. Explicit practice opt-in starts with 99 lives, all skills, and never changes either record. Cancel and normal Game Start remain separate.
 - Keep existing standard practice starts, seed propagation, restart behavior, and the practice record-write guard intact. The selector does not offer a finish-only shortcut.
 
 ### 10,000m / 2회차
