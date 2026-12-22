@@ -1,4 +1,4 @@
-import {PRACTICE_START_LIVES} from './practiceMode.ts';
+import {PRACTICE_START_LIVES,reachedRetryStage} from './practiceMode.ts';
 import {lowestLookbackY,trimLookback,LOOKBACK_REQUIRED_LIMIT,LOOKBACK_OPTIONAL_LIMIT} from './lookback.ts';
 import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
 import {LastKick,LAST_KICK_METERS,LAST_KICK_SPEED} from './lastKick.ts';
@@ -851,6 +851,9 @@ export class Run {
   private settleRescueCamera=false;
   public get extraLives() {return this.stock;}
   public get isPractice() {return this.practice;}
+  private stageRetry=false;
+  public get isStageRetry(){return this.stageRetry;}
+  public get lapOffset(){return this.carriedHeight;}
   private readonly practice:boolean;
   public get nextLifeAt() {return this.lifeThreshold<=MAX_RUN_GIFTS?this.lifeThreshold:undefined;}
   public get giftCapReached(){return this.gifts>=MAX_RUN_GIFTS;}
@@ -910,7 +913,20 @@ export class Run {
 
   /** Fresh practice checkpoints use the same seeded main route as a normal climb. */
   startPracticeAt(meters:number):boolean {
-    if(!this.practice||this.frames!==0||this.highest!==0||!Number.isFinite(meters)||meters<=0)return false;
+    return this.practice&&this.startAtLedge(meters);
+  }
+
+  startStageRetryAt(meters:number,lapOffset=0):boolean {
+    if(this.practice||!this.extended||reachedRetryStage(meters*10)?.at!==meters||
+       !Number.isSafeInteger(lapOffset)||lapOffset<0||lapOffset%this.summitHeight!==0)return false;
+    if(!this.startAtLedge(meters,lapOffset))return false;
+    this.stageRetry=true;
+    return true;
+  }
+
+  private startAtLedge(meters:number,lapOffset=0):boolean {
+    if(this.frames!==0||this.highest!==0||!Number.isFinite(meters)||meters<=0)return false;
+    this.carriedHeight=lapOffset;
     const target=Math.min(this.summitHeight-160,Math.floor(meters*10));
     const pace=Math.max(160,this.view*.54);
     // Visit the generator's windows without stepping Santa, earning gifts,
@@ -947,6 +963,7 @@ export class Run {
     if(this.highest<this.summitHeight||(this.finaleEnabled&&!this.homeStarLanded))throw new Error('Cannot continue before landing at My Star');
     const next=new Run((this.seed+0x9e3779b9)>>>0,this.view,this.practice,this.finaleEnabled,this.extended);
     next.carriedHeight=Math.floor(this.scoreHeight);
+    next.stageRetry=this.stageRetry;
     next.gifts=this.gifts;
     next.stock=this.stock;
     next.lifeThreshold=this.lifeThreshold;
