@@ -5,7 +5,7 @@ import {Run,BOOST_SPEED,startingMotion,screenY,step,planSkillLedge} from '../src
 function climb(r){
   const startLives=r.extraLives;
   let worm=0,maxWorld=0,skills={wall:0,air:0,dive:0},apices=[],launch,visited=0;
-  let steady=0,maxLandingPan=0,bonuses=0;
+  let steady=0,maxLandingPan=0,bonuses=0,whiteGates=0,debrisNotices=0;
   while(!r.homeStarLanded&&visited++<260&&!r.over){
     const n=r.anchors.get(r.floor+1), from=r.floor;
     assert.ok(n,'generated successor '+r.floor);
@@ -21,6 +21,14 @@ function climb(r){
       if(n.platform.skillHint&&r.floor===n.platform.id)maxLandingPan=Math.max(maxLandingPan,r.heightCamera-before);
       if(n.platform.steadyStellar&&n.platform.skillHint){
         assert.ok(rec?.tap!==undefined,'the steady gate still needs a skill');
+      }
+      if(r.meteor?.started===r.frames&&r.highest>=70000){
+        const pad=r.specials.find(p=>p.id===r.meteor.platformId);
+        assert.ok(pad?.id<0,'only optional pads are targeted');
+        if(pad.y>=70000){
+          assert.ok(pad.stellarDebris,'only safe extra stellar side pads are targets');
+          debrisNotices++;
+        }
       }
       if(r.wormholeLaunch){
         launch=r.wormholeLaunch;worm++;
@@ -38,6 +46,9 @@ function climb(r){
     if(n.platform.diveBonus&&r.floor===n.platform.id)bonuses++;
     if(n.platform.skillHint&&r.floor===n.platform.id){
       skills[n.platform.skillHint]++;
+      if(n.platform.y>=88000&&n.platform.y<94000)assert.equal(n.platform.width,98);
+      if(n.platform.y>=98000)whiteGates++;
+
       if(n.platform.steadyStellar){
         assert.equal(worm,1,'only the first gate after the first wormhole');
         steady++;
@@ -45,7 +56,7 @@ function climb(r){
     }
   }
   assert.ok(r.homeStarLanded);
-  return {worm,skills,maxWorld,apices,steady,maxLandingPan,bonuses};
+  return {worm,skills,maxWorld,apices,steady,maxLandingPan,bonuses,whiteGates,debrisNotices};
 }
 
 for(const [seed,view] of [[1,480],[2,640],[77,480],[42,640],[1983,800],[2019,460],[12,360],[156,660]]){
@@ -54,7 +65,9 @@ for(const [seed,view] of [[1,480],[2,640],[77,480],[42,640],[1983,800],[2019,460
     assert.ok(r.startPracticeAt(7000));
     assert.ok(r.stellarActive);
     assert.ok(!r.homeStarLanded);
-    const {worm,skills,maxWorld,apices,steady,maxLandingPan,bonuses}=climb(r);
+    const {worm,skills,maxWorld,apices,steady,maxLandingPan,bonuses,whiteGates,debrisNotices}=climb(r);
+    assert.ok(whiteGates>=2&&whiteGates<=3,`White Hole ledges: ${whiteGates}`);
+    assert.ok(debrisNotices>0,'sees live stellar meteor warnings');
     assert.equal(steady,1);
     assert.ok(maxLandingPan<=5.51,String(maxLandingPan));
     assert.equal(worm,3);

@@ -134,8 +134,8 @@ test('6000m never ends the run; later bands increase certified precision and tra
   }
   for (const [band,counts] of rates.entries()){
     assert.ok(counts.size>=6,'enough generated options in band '+band);
-    assert.ok([...counts.values()].filter(k=>combos.has(k)).length>=3,'composite options in band '+band);
+    assert.ok([...counts.values()].filter(k=>combos.has(k)).length>=(band===2?1:3),'composite options in band '+band);
   }
   const fraction=counts=>[...counts.values()].filter(k=>combos.has(k)).length/counts.size;
-  assert.ok(fraction(rates[2])>fraction(rates[0]),'last orbit has a higher composite share');
+  assert.ok(fraction(rates[2])<.60,'last orbit alternates compound and single-effect options');
 });

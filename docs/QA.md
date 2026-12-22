@@ -148,3 +148,7 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 - 모자 방울: 원본의 방울 내부 연결 픽셀만 색이 바뀌고, 양쪽 애니메이션 프레임과 원본 윤곽·얼굴은 유지된다. 소비 및 착지 후 회복, 오버레이 프레임·좌표·회전 동기화를 브라우저에서 확인한다.
 
 - 점진 제동: 1×/2×에서 50ms 무감속, 그 이후 속도와 중력의 단조 감소, 200ms 반전, 183ms에 해제 시 정상 물리 복귀를 검증한다. 별도 브라우저 테스트로 반전 프레임의 가로 이동 약 0.06px와 실제 터치/키 입력을 확인한다.
+
+### Late-ascent rebalance regression
+- Replay seeded one-button routes from 0m to the actual White Hole summit. Verify the 82px Last Orbit breathers, two to three final high ledges, actual stellar meteor warnings/required-route safety, and no rescue consumption.
+- Exercise the Black Hole's 98px landing width with shifted start positions and nearby tap frames. Keep the existing wormhole, Diveback, and second-lap regressions.
