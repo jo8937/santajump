@@ -40,7 +40,7 @@ for(const speed of [1,2])test(`Last Kick recovers after the double-jump charge, 
   r.tick(true);assert.equal(r.lastKick,undefined);
   r.tick(false);r.tick(true);
   assert.ok(r.lastKick);
-  assert.ok(r.player.vy>590&&r.player.vy<=LAST_KICK_SPEED);
+  assert.ok(r.player.vy>1060&&r.player.vy<=LAST_KICK_SPEED);
   assert.equal(r.player.direction,-1);
   assert.equal(r.extraLives,2);
   assert.equal(r.airJump,undefined);
@@ -72,40 +72,53 @@ test('practice starts and can trigger the final skill at ground level without ad
   assert.equal(publicRun.skillPeak,0);assert.equal(publicRun.airJumpReady,false);
 });
 
-test('second tap boosts immediately, a quick third release turns only once and adds no height',()=>{
-  const r=descent();
-  r.tick(true);r.tick(false);r.tick(true);
-  assert.ok(r.lastKick);
-  assert.equal(r.player.direction,-1);
-  assert.equal(r.player.vy,LAST_KICK_SPEED);
-  r.tick(false);r.tick(true);
-  assert.equal(r.player.direction,-1,'do not steal a long third press at its start');
-  const before=r.player.vy;
-  r.tick(false);
-  assert.ok(r.lastKickTurn&&!r.lastKick);
-  assert.equal(r.player.direction,1);
-  assert.ok(r.player.vy<before,'no new lift for the reversal');
-  r.tick(true);r.tick(false);
-  assert.ok(!r.lastKickTurn&&!r.lastKick);
-  assert.equal(r.player.direction,1);
+for(const speed of [1,2])test(`Sky Step is a fixed-x rise with freely selectable heading and no added lift at ${speed}×`,()=>{
+  const target=descent({speed}),plain=descent({speed});
+  for(const r of [target,plain]){
+    r.tick(true);r.tick(false);r.tick(true);
+    assert.ok(r.lastKick&&r.skyStepRising&&r.lastKickTurnReady);
+  }
+  const x=target.player.x,y=target.player.y;
+  let presses=0;
+  for(let i=0;target.skyStepRising&&i<100;i++){
+    const held=i%4===1;
+    target.tick(held);plain.tick(false);
+    if(held)presses++;
+    assert.equal(target.player.y,plain.player.y,'heading selection adds no lift');
+    assert.equal(target.player.vy,plain.player.vy);
+    assert.ok(!target.lastKick&&!target.airJump&&!target.wallJump&&!target.reverseDive);
+    if(target.skyStepRising){
+      assert.equal(target.player.x,x);
+      assert.equal(target.player.direction,presses%2?1:-1);
+      if(held)assert.ok(target.lastKickTurn,'selection is immediate');
+    }
+  }
+  assert.ok(target.player.y-y>410,'meaningful vertical rise');
+  assert.ok(!target.skyStepRising&&target.lastKickTurnReady&&presses>=5);
+  target.tick(false);
+  const direction=target.player.direction,start=target.player.x;
+  target.tick(false);
+  assert.ok((target.player.x-start)*direction>0,'automatic selected-direction travel after apex');
+  target.tick(true);
+  assert.ok(target.lastKickTurn&&!target.lastKick&&!target.lastKickTurnReady);
+  assert.equal(target.player.direction,-direction);
+  const vy=target.player.vy;
+  for(let i=0;i<15;i++)target.tick(true);
+  assert.ok(!target.reverseDive&&target.player.vy<vy,'the selection press is not an Air Turn hold');
+  target.tick(false);
+  for(let i=0;i<DIVEBACK_HOLD_TICKS;i++)target.tick(true);
+  assert.ok(target.reverseDive||target.diveCharge.committed,'a new hold can still Air Turn');
 });
 
-test('third reversal is cancelled by a long hold, wall contact, landing, or expiry',()=>{
-  for(const mode of ['held','wall','landing','late']){
+test('landing or a wall bounce cancels the Sky Step direction choice',()=>{
+  for(const mode of ['wall','landing']){
     const r=descent();
     r.tick(true);r.tick(false);r.tick(true);r.tick(false);
-    assert.equal(r.player.direction,-1);
-    if(mode==='late')for(let i=0;i<21;i++)r.tick(false);
+    r.player={...r.player,x:mode==='wall'?24.1:180,vy:-180,direction:-1};
+    if(mode==='landing')r.platforms=[{id:55,x:20,width:360,y:r.player.y-1}];
     r.tick(true);
-    if(mode==='held')for(let i=0;i<10;i++)r.tick(true);
-    if(mode==='wall')r.player={...r.player,x:24.2};
-    if(mode==='landing'){
-      r.platforms=[{id:55,x:20,width:360,y:r.player.y-1}];
-      r.player={...r.player,vy:-180};
-    }
-    r.tick(false);
-    assert.ok(!r.lastKickTurn,mode);
-    if(mode==='wall')assert.equal(r.player.direction,1,'the wall itself reflected him');
+    assert.ok(!r.lastKickTurn&&!r.lastKickTurnReady,mode);
+    assert.ok(mode==='landing'?r.player.landed:r.player.direction===1);
   }
 });
 
@@ -119,21 +132,21 @@ test('a long hold followed by one tap is not a Last Kick',()=>{
   assert.equal(k.update(14,true,false,true),true);
 });
 
-for(const speed of [1,2])test(`the Last Kick arrow and third tap end at the apex at ${speed}×`,()=>{
+for(const speed of [1,2])test(`no direction selection means default drift after the vertical apex at ${speed}×`,()=>{
   const r=descent({speed});
   r.tick(true);r.tick(false);r.tick(true);
-  assert.ok(r.lastKick&&r.lastKickTurnReady);
+  const x=r.player.x;
+  for(let i=0;i<100&&r.skyStepRising;i++){
+    r.tick(false);
+    if(r.skyStepRising)assert.equal(r.player.x,x);
+  }
+  assert.ok(!r.skyStepRising&&r.lastKickTurnReady&&r.player.vy<0);
+  const prior=r.player.x;
   r.tick(false);
+  assert.ok(r.player.x<prior);
   r.tick(true);
-  // Release on the first frame that crosses the apex, even within the short-tap window.
-  r.player={...r.player,vy:1};
-  r.tick(false);
-  assert.ok(r.player.vy<0);
-  assert.equal(r.lastKickTurn,undefined);
-  assert.equal(r.lastKickTurnReady,false);
-  assert.equal(r.player.direction,-1);
-  for(let i=0;i<DIVEBACK_HOLD_TICKS;i++)r.tick(true);
-  assert.ok(r.reverseDive,'a distinct downward hold still works after the kick');
+  assert.ok(r.lastKickTurn&&!r.lastKick&&!r.lastKickTurnReady);
+  assert.equal(r.player.direction,1);
 });
 
 test('the first kick tap is acknowledged only until the combo fires, expires, or is held too long',()=>{
