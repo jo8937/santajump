@@ -1,112 +1,132 @@
 <!doctype html>
-<html lang="en">
+<html lang="ko">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>SantaJump</title>
-    <link rel="stylesheet" href="static/styles.css?v=68d6c427a3c1">
-    <script defer src="build/bundle.js?v=28552c236252"></script>
+    <link rel="stylesheet" href="static/styles.css?v=2920f19e0cb7">
+    <script defer src="build/bundle.js?v=4648255dba75"></script>
   </head>
   <body>
     <main class="shell">
       <section class="menu" id="mode-menu">
         <img src="assets/icons.png" class="portrait" width="72" height="72" alt="" />
-        <p class="eyebrow">Christmas night</p>
+        <p class="eyebrow" data-i18n="Christmas night">크리스마스 밤</p>
         <h1>SantaJump</h1>
-        <p>Hold Space, click or touch to jump higher.</p>
-        <a class="action primary game-start" href="?mode=endless">Game Start</a>
-        <p class="mode-caption">Endless score mode</p>
-        <a class="classic-option" href="?mode=classic">Classic mode</a>
-        <details class="rank-panel" id="title-ranking">
-          <summary><span class="rank-title">Solo ranking</span><span class="rank-leader">#1 —</span><span class="rank-own">You: —</span></summary>
-          <p class="rank-status">On this device only.</p>
-          <ol hidden></ol>
-        </details>
-        <button id="practice-open" class="practice-option" type="button" aria-label="Developer practice"
-                aria-haspopup="dialog" aria-controls="practice-dialog" hidden tabindex="-1"></button>
-        <dialog id="practice-dialog" class="practice-dialog" aria-labelledby="practice-title">
-          <p class="eyebrow">SantaJump / Endless</p>
-          <h1 id="practice-title">Developer practice</h1>
-          <p id="practice-summary">99 lives · All skills · No records</p>
-          <form class="practice-stage-form" id="practice-stage-form" method="get">
-            <input type="hidden" name="mode" value="endless">
-            <input type="hidden" name="practice" value="1">
-            <label>Start at stage
-              <select name="stage" autofocus>
-                <option value="">Nordic Village · 0 m</option>
+        <p class="menu-intro" data-i18n="Hold Space, click or touch to jump higher.">길게 누르면 더 높이 점프!
+스페이스 · 클릭 · 터치</p>
+        <a class="action primary game-start" href="?mode=endless" data-i18n="Game Start">게임 시작</a>
+        <p class="mode-caption" data-i18n="Endless score mode">무한 상승 모드</p>
+        <div class="secondary-menu">
+          <a class="classic-option" href="?mode=classic" data-i18n="Classic mode">클래식 모드</a>
+          <button class="classic-option" id="options-open" type="button" aria-haspopup="dialog" aria-controls="options-dialog" data-i18n="Options">옵션</button>
+        </div>
+        <dialog id="options-dialog" class="practice-dialog" aria-labelledby="options-title">
+          <h1 id="options-title" data-i18n="Options">옵션</h1>
+          <form id="language-form" class="practice-stage-form">
+            <label><span data-i18n="Language">언어</span>
+              <select name="language" autofocus>
+                <option value="ko">한국어</option>
+                <option value="en">English</option>
+                <option value="ja">日本語</option>
               </select>
             </label>
             <div class="practice-actions">
-              <button type="button" class="action" id="practice-cancel">Cancel</button>
-              <button type="submit" class="action primary">Start</button>
+              <button id="options-cancel" type="button" class="action" data-i18n="Cancel">취소</button>
+              <button type="submit" class="action primary" data-i18n="Apply">적용</button>
+            </div>
+          </form>
+        </dialog>
+        <details class="rank-panel" id="title-ranking">
+          <summary><span class="rank-title" data-i18n="Solo ranking">개인 최고 기록</span><span class="rank-leader">#1 —</span><span class="rank-own">내 순위: —</span></summary>
+          <p class="rank-status" data-i18n="On this device only.">이 기기의 기록만 표시</p>
+          <ol hidden></ol>
+        </details>
+        <button id="practice-open" class="practice-option" type="button" aria-label="개발자 연습" data-i18n-aria="Developer practice"
+                aria-haspopup="dialog" aria-controls="practice-dialog" hidden tabindex="-1"></button>
+        <dialog id="practice-dialog" class="practice-dialog" aria-labelledby="practice-title">
+          <p class="eyebrow" data-i18n="SantaJump / Endless">SantaJump / 무한 상승</p>
+          <h1 id="practice-title" data-i18n="Developer practice">개발자 연습</h1>
+          <p id="practice-summary">목숨 99개 · 모든 스킬 · 기록 제외</p>
+          <form class="practice-stage-form" id="practice-stage-form" method="get">
+            <input type="hidden" name="mode" value="endless">
+            <input type="hidden" name="practice" value="1">
+            <label><span data-i18n="Start at stage">시작 스테이지</span>
+              <select name="stage" autofocus>
+                <option value="">북유럽 마을 · 0 m</option>
+              </select>
+            </label>
+            <div class="practice-actions">
+              <button type="button" class="action" id="practice-cancel" data-i18n="Cancel">취소</button>
+              <button type="submit" class="action primary" data-i18n="Start">시작</button>
             </div>
           </form>
         </dialog>
       </section>
       <div id="game"></div>
-      <button id="endless-audio" type="button" hidden>Sound: On</button>
-      <div id="unlocked-skills" role="group" aria-label="Unlocked skills" hidden>
-        <span class="skill-chip skill-wall" role="img" aria-label="Wall Jump" data-skill="wall" hidden>
+      <button id="endless-audio" type="button" hidden>사운드: 켜짐</button>
+      <div id="unlocked-skills" role="group" aria-label="획득 스킬" data-i18n-aria="Unlocked skills" hidden>
+        <span class="skill-chip skill-wall" role="img" aria-label="벽 점프" data-i18n-aria="Wall Jump" data-skill="wall" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5v14m4-3 3-6h7m-4-4 4 4-4 4"/></svg>
         </span>
-        <span class="skill-chip skill-air" role="img" aria-label="Double Jump" data-skill="air" hidden>
+        <span class="skill-chip skill-air" role="img" aria-label="2단 점프" data-i18n-aria="Double Jump" data-skill="air" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12 6-6 6 6M6 19l6-6 6 6"/></svg>
         </span>
-        <span class="skill-chip skill-dive" role="img" aria-label="Air Turn" data-skill="dive" hidden>
+        <span class="skill-chip skill-dive" role="img" aria-label="공중 반전" data-i18n-aria="Air Turn" data-skill="dive" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 6h-4a7 7 0 0 0-7 7v6m-4-4 4 4 4-4"/></svg>
         </span>
-        <span class="skill-chip skill-kick" role="img" aria-label="Sky Step" data-skill="kick" hidden>
+        <span class="skill-chip skill-kick" role="img" aria-label="로켓 점프" data-i18n-aria="Sky Step" data-skill="kick" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 10 4-4 4 4m-4-4v8m-3 1-4 4m10-4 4 4m-7-3v4"/></svg>
         </span>
-        <button id="skill-pause-open" type="button" aria-label="Pause and view unlocked skills"
+        <button id="skill-pause-open" type="button" aria-label="일시정지 및 획득 스킬 보기" data-i18n-aria="Pause and view unlocked skills"
                 aria-haspopup="dialog" aria-controls="pause-dialog"></button>
       </div>
-      <button id="santa-speed" type="button" aria-label="Double Santa speed" aria-pressed="false" hidden>1×</button>
-      <a class="mode-back" id="mode-back" href="?" hidden>Mode select</a>
+      <button id="santa-speed" type="button" aria-label="산타 이동 속도 2배" data-i18n-aria="Double Santa speed" aria-pressed="false" hidden>1×</button>
+      <a class="mode-back" id="mode-back" href="?" hidden data-i18n="Mode select">모드 선택</a>
       <button class="pause-open" id="pause-open" type="button" aria-controls="pause-dialog"
-              aria-haspopup="dialog" hidden><span class="pause-symbol" aria-hidden="true"></span>Pause</button>
+              aria-haspopup="dialog" hidden><span class="pause-symbol" aria-hidden="true"></span><span data-i18n="Pause">일시정지</span></button>
       <dialog class="pause-dialog" id="pause-dialog" aria-labelledby="pause-title">
         <div class="pause-card">
-          <p class="eyebrow">SantaJump / Endless</p>
-          <h1 id="pause-title">Paused</h1>
+          <p class="eyebrow" data-i18n="SantaJump / Endless">SantaJump / 무한 상승</p>
+          <h1 id="pause-title" data-i18n="Paused">일시정지</h1>
           <section class="pause-skills" id="pause-skills" aria-labelledby="pause-skills-title" hidden>
-            <h2 id="pause-skills-title">Unlocked skills</h2>
+            <h2 id="pause-skills-title" data-i18n="Unlocked skills">획득 스킬</h2>
             <dl id="pause-skill-list"></dl>
           </section>
           <div class="pause-options">
-            <button type="button" class="action primary" id="pause-continue" autofocus>Continue</button>
-            <button type="button" class="action" id="pause-restart">Restart</button>
-            <a class="action" href="?">Title screen</a>
+            <button type="button" class="action primary" id="pause-continue" autofocus data-i18n="Continue">계속하기</button>
+            <button type="button" class="action" id="pause-restart" data-i18n="Restart">다시 시작</button>
+            <a class="action" href="?" data-i18n="Title screen">타이틀</a>
           </div>
         </div>
       </dialog>
       <section id="star-ending" class="star-ending" aria-labelledby="star-title" hidden>
-        <p class="eyebrow">10,000 m · Clear</p>
-        <h1 id="star-title">White Hole</h1>
+        <p class="eyebrow" data-i18n="10,000 m · Clear">10,000 m · 클리어</p>
+        <h1 id="star-title" data-i18n="White Hole">화이트홀</h1>
         <div class="star-cg">
-          <img src="assets/endcg.png" alt="Santa arrives with her red gift sack" />
+          <img src="assets/endcg.png" alt="산타가 빨간 선물 보따리와 함께 도착" data-i18n-alt="Santa arrives with her red gift sack" />
         </div>
-        <button class="action star-skip" id="star-skip" type="button">Skip descent</button>
+        <button class="action star-skip" id="star-skip" type="button" data-i18n="Skip descent">하강 건너뛰기</button>
       </section>
       <section id="run-result" class="result" aria-labelledby="run-title" hidden>
         <div>
           <div class="result-heading">
-            <h1 id="run-title">Run over</h1>
-            <span id="run-best-badge" class="result-best-badge" hidden>★ NEW BEST</span>
+            <h1 id="run-title" data-i18n="Run over">게임 오버</h1>
+            <span id="run-best-badge" class="result-best-badge" hidden data-i18n="★ NEW BEST">★ 신기록</span>
           </div>
           <div class="result-achievement">
-            <p id="run-stage" aria-label="Highest stage"></p>
+            <p id="run-stage" aria-label="최고 도달 스테이지" data-i18n-aria="Highest stage"></p>
             <p class="result-height" id="run-height"><strong id="run-meters">0</strong><span>m</span></p>
             <p class="result-gifts" id="run-gifts"></p>
           </div>
           <p class="result-record" id="run-record" aria-live="polite"></p>
           <div class="rank-panel" id="result-ranking" aria-labelledby="result-ranking-title">
-            <div class="rank-summary"><span class="rank-title" id="result-ranking-title">Solo ranking</span><span class="rank-leader">#1 —</span><span class="rank-own">You: —</span></div>
-            <p class="rank-status">On this device only.</p>
+            <div class="rank-summary"><span class="rank-title" id="result-ranking-title" data-i18n="Solo ranking">개인 최고 기록</span><span class="rank-leader">#1 —</span><span class="rank-own">내 순위: —</span></div>
+            <p class="rank-status" data-i18n="On this device only.">이 기기의 기록만 표시</p>
           </div>
           <div class="result-actions">
-            <button class="action primary" id="retry-run" type="button">Retry</button>
-            <a class="action result-title-link" href="?">Title screen</a>
+            <button class="action primary" id="retry-run" type="button" data-i18n="Retry">재도전</button>
+            <a class="action result-title-link" href="?" data-i18n="Title screen">타이틀</a>
           </div>
         </div>
       </section>
