@@ -45,7 +45,7 @@ test('public DEV popup is a corner control, and only practice opt-in enables sta
   await dev.evaluate(el=>el.hidden=true);
   const removedPixels=await page.screenshot({clip});
   expect(shownPixels.equals(removedPixels)).toBe(true);
-  await dev.evaluate(el=>el.hidden=false);
+  await page.locator('#practice-open').evaluate(el=>el.hidden=false);
   if(isMobile)await page.screenshot({path:info.outputPath('public-dev-title.png'),scale:'css'});
   else {await dev.hover();await expect(dev).toHaveCSS('opacity','0');}
   if(isMobile)await dev.tap();else await dev.click();
