@@ -154,18 +154,19 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 }
 
 
-/* Unobtrusive, title-only Developer practice entry. Its touch target is
-   generous but visually understated and well away from the main actions. */
+/* Public title-only Easter egg: a completely blank 44px touch target.
+   Only the private stamped preview visibly labels the same control. */
 .practice-option {
   position:absolute; top:max(6px,env(safe-area-inset-top)); right:max(7px,env(safe-area-inset-right));
   min-width:44px; min-height:44px; display:grid; place-items:center;
   border:1px solid transparent; border-radius:6px; padding:4px;
-  background:transparent; color:#e8f4ff; opacity:.58;
-  font:700 11px system-ui,sans-serif; letter-spacing:.11em; cursor:pointer;
+  background:transparent; color:transparent; opacity:0;
+  font:700 11px system-ui,sans-serif; letter-spacing:.11em; cursor:default;
   touch-action:manipulation;
 }
-.practice-option:hover,.practice-option:focus-visible { opacity:1; background:#08105280; border-color:#7eb4c8; }
-.practice-option:focus-visible { outline:2px solid #fbde88; outline-offset:2px; }
+.practice-option[data-visible-dev] { color:#e8f4ff; opacity:.58; cursor:pointer; }
+.practice-option[data-visible-dev]:hover,.practice-option[data-visible-dev]:focus-visible { opacity:1; background:#08105280; border-color:#7eb4c8; }
+.practice-option[data-visible-dev]:focus-visible { outline:2px solid #fbde88; outline-offset:2px; }
 .practice-dialog {
   width:min(340px,calc(100% - 32px)); max-height:calc(100dvh - 28px); margin:auto;
   padding:22px; border:1px solid #a7e7f9; border-radius:9px;
