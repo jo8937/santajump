@@ -40,7 +40,7 @@ test('a newly unlocked skill gathers light around Santa and highlights just its 
   expect(first.keys).toEqual(['dive']);
   expect(first.calls).toEqual([.66]);
   expect(first.cached).toBe(true);
-  await expect(page.getByRole('img',{name:'Reverse dive'})).toHaveCSS('animation-name','skill-unlock-badge');
+  await expect(page.getByRole('img',{name:'Air Turn'})).toHaveCSS('animation-name','skill-unlock-badge');
   if(isMobile){
     await page.locator('.skill-unlocking').evaluate(icon=>icon.getAnimations().forEach(a=>{a.pause();a.currentTime=65;}));
     await page.locator('.shell').screenshot({path:info.outputPath('skill-unlock-focus.png'),scale:'css'});
@@ -70,7 +70,7 @@ test('skill discovery honors quiet, mute and reduced motion',async({page})=>{
   expect(quiet.keys).toEqual(['wall']);
   expect(quiet.commands).toBeGreaterThan(0);
   expect(quiet.commands).toBeLessThan(25);
-  await expect(page.getByRole('img',{name:'Wall jump'})).toHaveCSS('animation-name','none');
+  await expect(page.getByRole('img',{name:'Wall Jump'})).toHaveCSS('animation-name','none');
   await page.getByRole('button',{name:'Sound: Quiet'}).click();
   const muted=await page.evaluate(()=>window.crossSkill(900));
   expect(muted.calls).toEqual([.07]);
@@ -80,7 +80,7 @@ test('skill discovery honors quiet, mute and reduced motion',async({page})=>{
 
 test('each new skill has a short non-modal comic name popup, then clears',async({page,isMobile},info)=>{
   await boot(page);
-  const skills=[[400,'WALL JUMP','#8ee8ff'],[900,'DOUBLE JUMP','#e4ccff'],[2100,'REVERSE DIVE','#ffbc73'],[2700,'LAST KICK','#b2fff0']];
+  const skills=[[400,'WALL JUMP','#8ee8ff'],[900,'DOUBLE JUMP','#e4ccff'],[2100,'AIR TURN','#ffbc73'],[2700,'SKY STEP','#b2fff0']];
   for(const [m,name,color] of skills){
     const popup=await page.evaluate(([m,name])=>{
       window.crossSkill(m);

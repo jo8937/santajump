@@ -50,7 +50,7 @@ test('two real taps boost immediately and a short third tap reverses without mor
   expect(jet.commands).toBeGreaterThan(40);
   expect(jet.cue).toBeGreaterThan(20);
   expect(jet.x).toBeLessThan(205);
-  await expect(page.getByRole('img',{name:'Last Kick'})).toBeVisible();
+  await expect(page.getByRole('img',{name:'Sky Step'})).toBeVisible();
   if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('last-kick-turn-arrow.png'),scale:'css'});
   await page.evaluate(()=>window.kickGame.scene.resume('EndlessScene'));
   await expect.poll(()=>page.evaluate(()=>window.kickUp)).toBe(true);

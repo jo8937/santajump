@@ -290,3 +290,5 @@ Last Orbit has an 82px breather every fifth ordinary row, the Black Hole has wid
 
 ### 스킬 획득 코믹 팝업
 - 기존 캐릭터 집중 빛과 HUD 점등, 사운드에 더해 400/900/2100/2700m 신규 스킬 획득 시 이름+SKILL UNLOCKED!를 1.23초 동안 표시한다. 비모달 HUD-space 연출이며 물리, 입력, 해금 조건 및 기록은 변경하지 않는다.
+
+- 스킬 표시 명칭 최종 확정: Wall Jump / Double Jump / Air Turn / Sky Step. 팝업과 HUD, Pause 메뉴 명칭 동기화. 기존 스킬 물리/입력/효과 시간과 내부 ID는 변경하지 않는다.
