@@ -662,7 +662,7 @@ export class EndlessScene extends Phaser.Scene {
         this.paintWormhole(p.x+p.width/2,y,p.width,now);
       }
       if(p.gate){
-        const solid=p.id<=this.run.floor||p===this.run.stellarSkill&&this.run.stellarGateReady;
+        const solid=p.steadyStellar||p.id<=this.run.floor||p===this.run.stellarSkill&&this.run.stellarGateReady;
         const color={wall:0xffd19d,air:0xa5eeff,dive:0xf3b4ff}[p.gate];
         img.setTint(color).setAlpha(solid?1:.42);
         this.gimmickGraphic.lineStyle(solid?2:1,color,solid?.9:.6)
@@ -670,7 +670,7 @@ export class EndlessScene extends Phaser.Scene {
       }
       if(p.tell){
         const period=p.tell==='wall'?108:186;
-        const wave=this.reduceMotion?.65:.28+.5*(1-Math.cos(this.run.frames/period*Math.PI*2))/2;
+        const wave=(p.steadyStellar||this.reduceMotion) ? .65 : .28+.5*(1-Math.cos(this.run.frames/period*Math.PI*2))/2;
         this.gimmickGraphic.lineStyle(2,{wall:0xffd19d,air:0xa5eeff,dive:0xf3b4ff}[p.tell],wave)
           .lineBetween(p.x+1,y-1,p.x+p.width-1,y-1);
       }
@@ -702,7 +702,7 @@ export class EndlessScene extends Phaser.Scene {
         this.paintMeltedEdge(p.id,p.x,y+img.displayHeight,p.width,worn,now);
       }
       const skill=p.tell??p.gate;
-      const badge=skill?{wall:'↗╏',air:'↑↑',dive:'↶'}[skill]:p.kind?glyph[p.kind]:'';
+      const badge=p.steadyStellar&&p.tell?'↗ · ↑↑':skill?{wall:'↗╏',air:'↑↑',dive:'↶'}[skill]:p.kind?glyph[p.kind]:'';
       if(badge){
         const mark=this.marks[usedMarks]??(this.marks[usedMarks]=this.add.text(0,0,'',{
           fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#081052'
