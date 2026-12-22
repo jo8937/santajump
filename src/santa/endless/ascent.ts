@@ -863,8 +863,8 @@ export class Run {
   public walkerHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public spikeHit: {frame:number;platformId:number;x:number;y:number}|undefined;
   public rescue: Rescue | undefined;
-  private stock = 3;
-  private lifeThreshold = 10;
+  private stock = 2;
+  private lifeThreshold = 5;
   public rescueLanding: {frame:number;platformId:number} | undefined;
   private flight: Flight | undefined;
   private settleRescueCamera=false;

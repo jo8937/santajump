@@ -63,12 +63,12 @@ test('a physically collected starred box grants ten and credits crossed life mil
 
 test('star boxes credit crossed milestones and grant the 9999 life at most once',()=>{
   const r=new Run(77);
-  for(const [target,next] of [[10,20],[20,40],[40,80],[80,160],[160,320],[320,640],[640,1280],
+  for(const [target,next] of [[5,10],[10,20],[20,40],[40,80],[80,160],[160,320],[320,640],[640,1280],
     [1280,2560],[2560,5120],[5120,9999]]){
-    r.gifts=target-4;
+    r.gifts=target===5?4:target-4;
     const stock=r.extraLives;
-    r.pickUpGift({id:9000+target,x:0,y:0,value:10});
-    assert.equal(r.gifts,target+6);
+    r.pickUpGift({id:9000+target,x:0,y:0,value:target===5?1:10});
+    assert.equal(r.gifts,target===5?5:target+6);
     assert.equal(r.nextLifeAt,next);
     assert.equal(r.extraLives,stock+1);
   }

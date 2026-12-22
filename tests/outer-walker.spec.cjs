@@ -49,8 +49,8 @@ test('late walker telegraphs, physically drops in, and contact triggers Classic-
   expect(hit.fallFrame).toBe(3);
   expect(hit.deathFrame).toBe(4);
   expect(hit.stun.cause).toBe('walker');
-  expect(hit.rescue).toMatchObject({cause:'walker',x:hit.stun.x,y:hit.stun.y,remainingLives:2});
-  expect(hit.stock).toBe(2);
+  expect(hit.rescue).toMatchObject({cause:'walker',x:hit.stun.x,y:hit.stun.y,remainingLives:1});
+  expect(hit.stock).toBe(1);
   expect(errors).toEqual([]);
 });
 

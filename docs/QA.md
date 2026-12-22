@@ -158,3 +158,5 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 - Exercise the Black Hole's 98px landing width with shifted start positions and nearby tap frames. Keep the existing wormhole, Diveback, and second-lap regressions.
 
 - 솔로 랭킹: 처음 실행, 저장된 기록, 새로 저장된 최고 기록, 체크포인트의 로컬 기록 갱신과 경쟁 기록 유지, 연습의 두 기록 제외, 온라인 데이터 주입 시 World ranking 전환을 확인한다.
+
+- 신규 시작 2개, 선물 첫 5개 및 이어지는 누적 보상, 모자 0에서 게임오버, 스테이지 재도전 초기화와 연습/회차 유지 확인.

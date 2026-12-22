@@ -51,7 +51,7 @@ test('gift cap and finite practice lives survive, but the fresh map has no activ
   give(first,9999);first.highest=clear;
   const second=first.nextSky();
   assert.equal(second.isPractice,true);
-  assert.equal(second.extraLives,110);
+  assert.equal(second.extraLives,111);
   assert.equal(second.giftCapReached,true);
   assert.equal(second.gifts,9999);
   assert.equal(second.nextLifeAt,undefined);

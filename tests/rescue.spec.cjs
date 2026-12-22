@@ -24,7 +24,7 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
   await page.evaluate(()=>{
     const s=window.rescueGame.scene.getScene('EndlessScene');
     const r=s.run;
-    r.gifts=9;
+    r.gifts=9;r.lifeThreshold=10;r.stock=3;
     r.giftItems=[{id:9821,x:r.player.x,y:r.player.y+28}];
     const spend=s.lifeAward.spend.bind(s.lifeAward),burst=s.burstRescue.bind(s);
     s.lifeAward.spend=(...a)=>{window.spentAt=s.time.now;return spend(...a);};

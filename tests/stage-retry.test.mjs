@@ -20,7 +20,7 @@ test('each late-stage retry starts on a solid seeded ledge with normal lives and
       assert.ok(run.startStageRetryAt(at),`seed ${seed} at ${at}`);
       assert.equal(run.isStageRetry,true);
       assert.equal(run.mapSeed,seed);
-      assert.equal(run.extraLives,3);
+      assert.equal(run.extraLives,2);
       assert.equal(run.gifts,0);
       assert.equal(run.isPractice,false);
       assert.equal(run.player.landed,true);

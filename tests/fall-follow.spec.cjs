@@ -66,6 +66,6 @@ for(const speed of [1,2])test(`shared fall camera restores visible geometry on a
     return {...result,launched,out,returned};
   });
   expect(proof).toMatchObject({waited:true,hidden:true,visible:true,beforeContact:true,landed:true,stillRecord:true,
-    normalCamera:true,lives:3,launched:true,out:true,returned:true});
+    normalCamera:true,lives:2,launched:true,out:true,returned:true});
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath(`shared-fall-${speed}x.png`),scale:'css'});
 });
