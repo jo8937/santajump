@@ -69,3 +69,40 @@ test('practice starts and can trigger the final skill at ground level without ad
   const publicRun=new Run(77,640);
   assert.equal(publicRun.skillPeak,0);assert.equal(publicRun.airJumpReady,false);
 });
+
+test('second tap boosts immediately, a quick third release turns only once and adds no height',()=>{
+  const r=descent();
+  r.tick(true);r.tick(false);r.tick(true);
+  assert.ok(r.lastKick);
+  assert.equal(r.player.direction,-1);
+  assert.equal(r.player.vy,LAST_KICK_SPEED);
+  r.tick(false);r.tick(true);
+  assert.equal(r.player.direction,-1,'do not steal a long third press at its start');
+  const before=r.player.vy;
+  r.tick(false);
+  assert.ok(r.lastKickTurn&&!r.lastKick);
+  assert.equal(r.player.direction,1);
+  assert.ok(r.player.vy<before,'no new lift for the reversal');
+  r.tick(true);r.tick(false);
+  assert.ok(!r.lastKickTurn&&!r.lastKick);
+  assert.equal(r.player.direction,1);
+});
+
+test('third reversal is cancelled by a long hold, wall contact, landing, or expiry',()=>{
+  for(const mode of ['held','wall','landing','late']){
+    const r=descent();
+    r.tick(true);r.tick(false);r.tick(true);r.tick(false);
+    assert.equal(r.player.direction,-1);
+    if(mode==='late')for(let i=0;i<21;i++)r.tick(false);
+    r.tick(true);
+    if(mode==='held')for(let i=0;i<10;i++)r.tick(true);
+    if(mode==='wall')r.player={...r.player,x:24.2};
+    if(mode==='landing'){
+      r.platforms=[{id:55,x:20,width:360,y:r.player.y-1}];
+      r.player={...r.player,vy:-180};
+    }
+    r.tick(false);
+    assert.ok(!r.lastKickTurn,mode);
+    if(mode==='wall')assert.equal(r.player.direction,1,'the wall itself reflected him');
+  }
+});

@@ -36,7 +36,7 @@ test('a newly unlocked skill gathers light around Santa and highlights just its 
   const first=await page.evaluate(()=>window.crossSkill(2100));
   expect(first.peak).toBeGreaterThanOrEqual(21000);
   expect(first.commands).toBeGreaterThan(30);
-  expect(first.visible).toEqual(['wall','hold','air','dive']);
+  expect(first.visible).toEqual(['wall','air','dive']);
   expect(first.keys).toEqual(['dive']);
   expect(first.calls).toEqual([.66]);
   expect(first.cached).toBe(true);
@@ -58,7 +58,7 @@ test('a newly unlocked skill gathers light around Santa and highlights just its 
     return {initialCalls,total:window.unlockCalls.length,keys:document.querySelectorAll('.skill-unlocking').length,
       visible:document.querySelectorAll('#unlocked-skills [data-skill]:not([hidden])').length};
   });
-  expect(carry).toEqual({initialCalls:1,total:1,keys:0,visible:5});
+  expect(carry).toEqual({initialCalls:1,total:1,keys:0,visible:4});
 });
 
 test('skill discovery honors quiet, mute and reduced motion',async({page})=>{

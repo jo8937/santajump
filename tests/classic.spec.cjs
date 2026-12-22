@@ -381,7 +381,7 @@ test('touching the last platform launches the White Hole, then keeps the origina
     return {seed:s.seed,local:s.run.highest,score:s.run.scoreHeight,lives:s.run.extraLives,gifts:s.run.gifts,
       skillCount:document.querySelectorAll('#unlocked-skills [data-skill]:not([hidden])').length,
       started:s.started,x:s.run.player.x,y:s.run.player.y,label:s.label.text};
-  }),{timeout:8500}).toEqual({seed:(2019+0x9e3779b9)>>>0,local:0,score:100000,lives:5,gifts:31,skillCount:5,started:false,x:200,y:0,label:'10000 m'});
+  }),{timeout:8500}).toEqual({seed:(2019+0x9e3779b9)>>>0,local:0,score:100000,lives:5,gifts:31,skillCount:4,started:false,x:200,y:0,label:'10000 m'});
   if(isMobile)await page.screenshot({path:info.outputPath('next-sky-ground.png'),scale:'css'});
   await expect(page.getByRole('heading',{name:'Run over'})).toHaveCount(0);
   expect(errors).toEqual([]);

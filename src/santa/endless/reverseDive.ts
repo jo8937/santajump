@@ -8,7 +8,7 @@ export const DIVEBACK_MAX_SPEED=5.3;
 const RUN_SPEED=2.5;
 const GRAVITY_RISE_TICKS=23;
 type Heading=1|-1;
-type Phase='idle'|'wait-release'|'ready'|'braking'|'returning'|'drop';
+type Phase='idle'|'braking'|'returning'|'drop'|'blocked';
 export type DiveSteering={
   direction:Heading;
   speed:number;
@@ -17,8 +17,8 @@ export type DiveSteering={
 };
 const smooth=(t:number)=>t*t*(3-2*t);
 
-/** The air press is never also a dive press. Physics is sampled per motion
- *  step, but the re-hold uses 60 Hz world time, not avatar-speed steps. */
+/** Any continuous hold can brake a descent. Physics is sampled per motion
+ *  step, but the brake uses 60 Hz world time, not avatar-speed steps. */
 export class ReverseDive {
   private phase:Phase='idle';
   private heading:Heading=1;
@@ -31,15 +31,13 @@ export class ReverseDive {
 
   reset(){this.phase='idle';this.heldFor=this.brake=this.stepsBack=0;}
 
-  arm(peak:number){
-    this.reset();
-    if(peak>=REVERSE_DIVE_METERS*10)this.phase='wait-release';
-  }
+  cancelUntilRelease(){this.reset();this.phase='blocked';}
 
-  sample(held:boolean,direction:Heading,scale=1):DiveSteering|undefined {
-    if(this.phase==='wait-release'&&!held)this.phase='ready';
-    if(this.phase==='ready'&&held){this.phase='braking';this.heldFor=0;}
-    if(this.phase==='braking'&&!held){this.phase='ready';this.heldFor=0;}
+  sample(held:boolean,direction:Heading,peak:number,vy:number,scale=1):DiveSteering|undefined {
+    if(peak<REVERSE_DIVE_METERS*10){this.reset();return;}
+    if(this.phase==='blocked'){if(!held)this.reset();return;}
+    if(this.phase==='idle'&&held&&vy<0){this.phase='braking';this.heldFor=0;}
+    if(this.phase==='braking'&&(!held||vy>=0)){this.phase='idle';this.heldFor=0;}
     if(this.phase==='returning'&&!held)this.phase='drop';
     if(this.phase==='drop')return {direction:this.heading,speed:0,fallGravity:1,fallDrag:0};
     if(this.phase==='returning'){
@@ -54,7 +52,7 @@ export class ReverseDive {
       return {direction,speed:RUN_SPEED*(1-this.brake)+.06*this.brake,
         fallGravity:1-.74*this.brake,fallDrag:.46*this.brake};
     }
-    if(this.phase==='ready'&&this.brake>0){
+    if(this.phase==='idle'&&this.brake>0&&vy<0){
       // A short abandoned press is not a dive and eases back into the run.
       this.brake=Math.max(0,this.brake-.25);
       return {direction,speed:RUN_SPEED*(1-this.brake)+.06*this.brake,fallGravity:1,fallDrag:0};

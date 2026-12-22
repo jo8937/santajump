@@ -52,7 +52,7 @@ test('private practice starts at 99, shows gains and spending, and never saves M
       badge:s.lifeCount?.text,gift:s.nextLifeText?.text,
       gauge:s.progressGift?.visible&&s.nextLifeText?.visible&&s.nextLifeBar?.visible,height:s.run.highest,flight:Boolean(s.run.rescueFlight),over:s.run.over,seed:s.seed};
   });
-  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:5,height:0,badge:'99',gift:'0 / 10',gauge:true});
+  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:4,height:0,badge:'99',gift:'0 / 10',gauge:true});
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
     for(let id=0;id<9;id++)s.run.pickUpGift({id,x:100,y:100});
@@ -74,7 +74,7 @@ test('private practice starts at 99, shows gains and spending, and never saves M
   await expect.poll(state).toMatchObject({practice:true,lives:99,badge:'99',flight:true,over:false});
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'Restart',exact:true}).click();
-  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:5,badge:'99',height:0,flight:false,over:false,gift:'0 / 10',gauge:true});
+  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:4,badge:'99',height:0,flight:false,over:false,gift:'0 / 10',gauge:true});
   const seed=(await state()).seed;
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
@@ -162,7 +162,7 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
         const rec=target.stellarRecipe;
         for(let i=0;i<260&&r.floor===from;i++){
           const before=r.heightCamera;
-          r.tick(i<(rec?.hold??target.releaseAfter)||(rec?.tap!==undefined&&(i===rec.tap||i>=(rec.repress??rec.tap)&&i<rec.release)));
+          r.tick(i<(rec?.hold??target.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
           if(!r.player.landed&&target.platform.skillHint&&target.platform.steadyStellar)
             flightPan+=Math.max(0,r.heightCamera-before);
           if(target.platform.skillHint&&target.platform.steadyStellar&&r.floor>=target.platform.id){
@@ -212,7 +212,7 @@ test('Magnetar floor stays solid without diving, then turns gold and boosts a re
         if(!n)return {missing:true};
         const recipe=(dive?n.diveRecipe:undefined)??n.stellarRecipe;
         for(let i=0;i<260&&from===r.floor;i++){
-          r.tick(i<(recipe?.hold??n.releaseAfter)||(recipe?.tap!==undefined&&(i===recipe.tap||i>=(recipe.repress??recipe.tap)&&i<recipe.release)));
+          r.tick(i<(recipe?.hold??n.releaseAfter)||(recipe?.tap!==undefined&&i>=recipe.tap&&i<recipe.release));
           if(r.reverseDive)returned=true;
           if(r.rescue||r.over)return {failed:true};
         }
