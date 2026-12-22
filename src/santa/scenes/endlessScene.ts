@@ -195,7 +195,6 @@ export class EndlessScene extends Phaser.Scene {
       focusGame: () => this.sys.canvas.focus({preventScroll:true}),
       onContinue: () => this.continueFromPause(false),
       onRestart: () => this.continueFromPause(true),
-      onSound: () => this.cycleAudioMode(),
     });
     this.endingSkip = document.getElementById('star-skip') as HTMLButtonElement;
     const skip = () => this.finishHomeStar();
@@ -212,7 +211,7 @@ export class EndlessScene extends Phaser.Scene {
     const changeSound = (event: MouseEvent) => {
       // A pointer click should return Space to the game. Keyboard users
       // activating the control deliberately keep their normal tab focus.
-      if (event.detail > 0) this.audioButton.blur();
+      if (event.detail > 0 && !this.pauseMenu.opened) this.audioButton.blur();
       this.cycleAudioMode();
     };
     const retry = document.getElementById('retry-run') as HTMLButtonElement;
@@ -225,10 +224,10 @@ export class EndlessScene extends Phaser.Scene {
     retry.addEventListener('click', retryClick);
     window.addEventListener('keydown', resultSpace);
     const changeSpeed=(event:MouseEvent)=>{
-      if(this.pauseMenu.opened||this.run.over||this.resultAt!==undefined||this.endingAt!==undefined)return;
+      if(this.run.over||this.resultAt!==undefined||this.endingAt!==undefined)return;
       this.run.santaSpeed=this.run.santaSpeed===1?2:1;
       this.paintSantaSpeed();
-      if(event.detail>0)this.speedButton.blur();
+      if(event.detail>0&&!this.pauseMenu.opened)this.speedButton.blur();
     };
     const isolateSpeedSpace=(event:KeyboardEvent)=>{
       if(event.code==='Space')event.stopPropagation();
@@ -427,7 +426,6 @@ export class EndlessScene extends Phaser.Scene {
     this.audioButton.dataset.audioMode = this.audioMode;
     const label = {on:'On',quiet:'Quiet',muted:'Off'}[this.audioMode];
     this.audioButton.dataset.audioLabel = label;
-    this.pauseMenu.setAudioLabel(label);
     this.audioButton.setAttribute('aria-label', 'Sound: ' + state);
     this.audioButton.title = 'Switch between normal, quiet (no music), and muted';
   }

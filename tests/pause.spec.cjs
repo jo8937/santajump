@@ -32,7 +32,7 @@ test('Endless Pause freezes the run, resumes and restarts, without replacing Cla
   await expect(dialog).toBeVisible();
   const depth=await dialog.evaluate(el=>{
     const alpha=value=>Number(value.match(/, ([0-9.]+)\)$/)?.[1] ?? 1);
-    return {panel:alpha(getComputedStyle(el).backgroundColor),
+    return {panel:alpha(getComputedStyle(el.querySelector('.pause-card')).backgroundColor),
       backdrop:alpha(getComputedStyle(el,'::backdrop').backgroundColor)};
   });
   expect(depth.panel).toBeGreaterThan(.5);
@@ -62,7 +62,10 @@ test('Endless Pause freezes the run, resumes and restarts, without replacing Cla
 
   await opener.click();
   await expect(dialog.getByRole('link',{name:'Title screen'})).toHaveAttribute('href','?');
-  await dialog.getByRole('link',{name:'Classic mode'}).click();
+  await expect(dialog.getByRole('link',{name:'Classic mode'})).toHaveCount(0);
+  await dialog.getByRole('link',{name:'Title screen'}).click();
+  await expect(page.getByRole('link',{name:'Classic mode'})).toBeVisible();
+  await page.getByRole('link',{name:'Classic mode'}).click();
   await expect(page).toHaveURL(/[?]mode=classic$/);
   await expect(page.getByRole('link',{name:'Mode select'})).toBeVisible();
   await expect(opener).toBeHidden();
@@ -114,11 +117,17 @@ test('Pause and the clickable skills open one guide restricted to the current ru
   await opener.click();
   await expect(dialog).toBeVisible();
   expect(await visibleTitles()).toEqual(['Wall Jump','Double Jump','Air Turn','Sky Step']);
-  await expect(guide.getByText('Repeat brief holds while falling to brake. Hold 0.2s to turn back; then release to drop straight down.')).toBeVisible();
+  await expect(guide.getByText('Hold while falling to brake as the orange gauge appears. Repeat brief holds to float; hold 0.2s to turn, then release to drop.')).toBeVisible();
   const flow=await dialog.evaluate(el=>({width:el.clientWidth,onScreen:el.getBoundingClientRect().bottom<=innerHeight,
     usable:el.scrollWidth<=el.clientWidth+1}));
   expect(flow.onScreen).toBe(true);
   expect(flow.usable).toBe(true);
+  const cardFlow=await dialog.evaluate(el=>{
+    const card=el.querySelector('.pause-card').getBoundingClientRect();
+    const options=[...el.querySelectorAll('.pause-options .action')].map(a=>a.getBoundingClientRect());
+    return options.every(r=>r.top>=card.top&&r.bottom<=card.bottom&&r.bottom<=innerHeight);
+  });
+  expect(cardFlow).toBe(true);
   if(isMobile)await page.screenshot({path:info.outputPath('pause-unlocked-skill-guide.png'),scale:'css'});
   await dialog.getByRole('button',{name:'Restart'}).click();
   await expect(dialog).toBeHidden();
@@ -128,7 +137,7 @@ test('Pause and the clickable skills open one guide restricted to the current ru
   await expect(guide).toBeHidden();
 });
 
-test('Pause sound setting shares HUD modes and never starts music while frozen',async({page,isMobile})=>{
+test('Pause keeps original HUD sound and speed controls, while physics and music stay frozen',async({page,isMobile})=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(phaser){
       Object.defineProperty(window,'Phaser',{value:phaser,writable:true,configurable:true});
@@ -139,7 +148,8 @@ test('Pause sound setting shares HUD modes and never starts music while frozen',
   await page.goto('/?mode=endless&seed=77');
   const opener=page.getByRole('button',{name:'Pause',exact:true});
   const dialog=page.getByRole('dialog',{name:'Paused'});
-  const sound=dialog.locator('#pause-sound');
+  const sound=page.locator('#endless-audio');
+  const speed=page.locator('#santa-speed');
   const audio=()=>page.evaluate(()=>{
     const scene=window.pauseTestGame.scene.getScene('EndlessScene');
     return {playing:scene.soundBgm.isPlaying,mode:scene.audioMode};
@@ -149,21 +159,52 @@ test('Pause sound setting shares HUD modes and never starts music while frozen',
   if(isMobile) await page.locator('canvas').tap({position:{x:140,y:280}});
   else await page.keyboard.press('Space');
   await expect.poll(audio).toEqual({playing:true,mode:'on'});
+  await page.evaluate(()=>{
+    window.originalSound=document.querySelector('#endless-audio');
+    window.originalSpeed=document.querySelector('#santa-speed');
+  });
   await activate(opener);
   await expect(sound).toHaveAccessibleName('Sound: On');
-  for(const [label,mode] of [['Quiet','quiet'],['Off','muted'],['On','on'],['Quiet','quiet']]){
+  await expect(dialog.locator('#endless-audio')).toBeVisible();
+  await expect(dialog.locator('#santa-speed')).toBeVisible();
+  await expect(dialog.locator('#pause-sound')).toHaveCount(0);
+  const identity=()=>page.evaluate(()=>window.originalSound===document.querySelector('#endless-audio')&&window.originalSpeed===document.querySelector('#santa-speed'));
+  expect(await identity()).toBe(true);
+  const positions=await dialog.evaluate(el=>{
+    const card=el.querySelector('.pause-card').getBoundingClientRect();
+    const sound=el.querySelector('#endless-audio').getBoundingClientRect();
+    const speed=el.querySelector('#santa-speed').getBoundingClientRect();
+    return {soundY:sound.top,speedY:speed.top,cardY:card.top,controlsBottom:Math.max(sound.bottom,speed.bottom)};
+  });
+  expect(positions.soundY).toBeCloseTo(7,0);
+  expect(positions.speedY).toBeCloseTo(10,0);
+  expect(positions.cardY).toBeGreaterThan(positions.controlsBottom);
+  const snapshot=()=>page.evaluate(()=>{
+    const r=window.pauseTestGame.scene.getScene('EndlessScene').run;
+    return {frames:r.frames,x:r.player.x,y:r.player.y,rate:r.santaSpeed};
+  });
+  const frozen=await snapshot();
+  await activate(speed);
+  await expect(speed).toHaveText('2×');
+  await expect(speed).toHaveAttribute('aria-pressed','true');
+  expect(await snapshot()).toEqual({...frozen,rate:2});
+  for(const [label,mode] of [['Quiet','quiet'],['Muted','muted'],['On','on'],['Quiet','quiet']]){
     await activate(sound);
     await expect(sound).toHaveAccessibleName('Sound: '+label);
     await expect.poll(audio).toEqual({playing:false,mode});
+    expect(await snapshot()).toEqual({...frozen,rate:2});
   }
   await activate(dialog.getByRole('button',{name:'Continue'}));
   await expect(dialog).toBeHidden();
+  expect(await identity()).toBe(true);
+  await expect(speed).toHaveText('2×');
+  expect((await snapshot()).rate).toBe(2);
   await expect(page.getByRole('button',{name:'Sound: Quiet',exact:true})).toBeVisible();
   await expect.poll(audio).toEqual({playing:false,mode:'quiet'});
   await page.getByRole('button',{name:'Sound: Quiet',exact:true}).click();
   await expect(page.getByRole('button',{name:'Sound: Muted',exact:true})).toBeVisible();
   await activate(opener);
-  await expect(sound).toHaveAccessibleName('Sound: Off');
+  await expect(sound).toHaveAccessibleName('Sound: Muted');
   await page.reload();
   await expect(page.getByRole('button',{name:'Sound: Muted',exact:true})).toBeVisible();
 });
