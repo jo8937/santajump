@@ -128,3 +128,5 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 - `playwright test tests/practice-mode.spec.cjs tests/classic.spec.cjs tests/challenge-scenery.spec.cjs`: 실제 빌드에서 비공개 체크포인트 4개, 웜홀, 10,000m 화이트홀 엔딩, 새 시드 및 누적 상태, 데스크톱 및 iPhone Chromium 에뮬레이션. 실제 iPhone Safari와 사람의 전체 플레이는 별도 미검증.
 
 - 펄서 첫 웜홀 직후 관문: `stellar-finale.test.mjs`로 360–800px에서 착지 프레임 전경 이동 5.5px 이하와 추적 재개 중 프레임당 24px 이하, 점멸/파동 제거, 기본 점프 불가·벽점프와 2단점프 모두 가능, 체공 중 추적, 이후 파동 유지를 확인한다. `practice-mode.spec.cjs`에서 실제 데스크톱/모바일 에뮬레이션 씬에 같은 전환을 재생한다.
+
+- 다이브백 보너스: 다이브 없이 8시드 전체 우주 루트, 별도 다이브 입력으로 충전·발사·안전 착지, 2×에서 한 틱에 중복 발사하지 않음, 게임 씬의 고정 보라색 → 금빛 표시를 검증한다.

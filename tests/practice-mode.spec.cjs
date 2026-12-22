@@ -192,3 +192,50 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
   }
   expect(errors).toEqual([]);
 });
+
+test('Magnetar floor stays solid without diving, then turns gold and boosts a real dive return',async({page,isMobile},info)=>{
+  await spyGame(page);
+  const {stampRelease}=await import('../scripts/stamp-release.mjs');
+  const html=stampRelease(readFileSync('index.html','utf8'),
+    {bundle:readFileSync('build/bundle.js'),styles:readFileSync('static/styles.css'),privatePreview:true});
+  await page.route('**/*',async route=>{
+    if(route.request().isNavigationRequest())await route.fulfill({status:200,contentType:'text/html',body:html});
+    else await route.continue();
+  });
+  for(const dive of [false,true]){
+    await page.goto('/?mode=endless&practice=1&stage=magnetar&seed=77');
+    await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+    await expect.poll(()=>page.evaluate(()=>window.practiceGame?.scene.getScene('EndlessScene')?.stageId)).toBe('magnetar');
+    const proof=await page.evaluate(dive=>{
+      const scene=window.practiceGame.scene.getScene('EndlessScene'),r=scene.run;
+      let returned=false;
+      for(let row=0;row<45;row++){
+        const from=r.floor,n=r.anchors.get(from+1);
+        if(!n)return {missing:true};
+        const recipe=(dive?n.diveRecipe:undefined)??n.stellarRecipe;
+        for(let i=0;i<260&&from===r.floor;i++){
+          r.tick(i<(recipe?.hold??n.releaseAfter)||(recipe?.tap!==undefined&&i>=recipe.tap&&i<recipe.release));
+          if(r.reverseDive)returned=true;
+          if(r.rescue||r.over)return {failed:true};
+        }
+        if(n.platform.diveBonus&&r.floor===n.platform.id){
+          scene.paint();
+          const visible=r.platforms.concat(r.specials).filter(p=>scene.screenY(p.y)>-20&&scene.screenY(p.y)<scene.heightPx);
+          const tile=scene.platforms[visible.indexOf(n.platform)];
+          return {returned,landed:r.player.landed,solid:tile?.alpha===1,tint:tile?.tintTopLeft,
+            charged:r.chargedDivePad===n.platform.id,id:n.platform.id,y:r.player.y};
+        }
+      }
+      return {missing:true};
+    },dive);
+    expect(proof).toMatchObject({returned:dive,landed:true,solid:true,charged:dive,tint:dive?0xffdf92:0xd6b5ff});
+    if(isMobile&&dive)await page.locator('.shell').screenshot({path:info.outputPath('diveback-gold-pad.png'),scale:'css'});
+    const launch=await page.evaluate(()=>{
+      const r=window.practiceGame.scene.getScene('EndlessScene').run;
+      r.tick(false);
+      return {dive:r.boostLaunch?.dive??false,index:r.boostLaunch?.platformId,vy:r.player.vy};
+    });
+    if(dive)expect(launch).toMatchObject({dive:true,index:proof.id});
+    else expect(launch).toMatchObject({dive:false,vy:0});
+  }
+});

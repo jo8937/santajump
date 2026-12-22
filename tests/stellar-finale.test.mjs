@@ -5,7 +5,7 @@ import {Run,BOOST_SPEED,startingMotion,screenY,step,planStellarGate} from '../sr
 function climb(r,{omitSkill=false}={}){
   const startLives=r.extraLives;
   let worm=0,maxWorld=0,skills={wall:0,air:0,dive:0},apices=[],launch,visited=0,attuned=0;
-  let steady=0,maxLandingPan=0,maxCatchupPan=0,catchupTicks=0;
+  let steady=0,maxLandingPan=0,maxCatchupPan=0,catchupTicks=0,bonuses=0;
   while(!r.homeStarLanded&&visited++<260&&!r.over){
     const n=r.anchors.get(r.floor+1), from=r.floor;
     assert.ok(n,'generated successor '+r.floor);
@@ -14,6 +14,7 @@ function climb(r,{omitSkill=false}={}){
       const t=rec?.tap,before=r.heightCamera,catchingUp=r.stellarCatchupSpeed!==undefined;
       r.tick(i<(rec?.hold??n.releaseAfter??10)||(!omitSkill&&t!==undefined&&i>=t&&i<rec.release));
       if(r.stellarPulse?.attuned)attuned++;
+      assert.ok(!r.reverseDive&&!r.boostLaunch?.dive,'the required route never uses diveback');
       if(n.platform.gate&&r.floor===n.platform.id)maxLandingPan=Math.max(maxLandingPan,r.heightCamera-before);
       if(catchingUp){catchupTicks++;maxCatchupPan=Math.max(maxCatchupPan,r.heightCamera-before);}
       if(n.platform.steadyStellar&&n.platform.gate){
@@ -34,6 +35,7 @@ function climb(r,{omitSkill=false}={}){
       maxWorld=Math.max(maxWorld,r.platforms.length+r.specials.length);
     }
     assert.ok(r.floor>from||r.homeStarLanded,'landed beyond '+from+' at '+r.highest);
+    if(n.platform.diveBonus&&r.floor===n.platform.id)bonuses++;
     if(n.platform.gate&&r.floor===n.platform.id){
       skills[n.platform.gate]++;
       if(n.platform.steadyStellar){
@@ -43,7 +45,7 @@ function climb(r,{omitSkill=false}={}){
     }
   }
   assert.ok(r.homeStarLanded);
-  return {worm,skills,maxWorld,attuned,apices,steady,maxLandingPan,maxCatchupPan,catchupTicks};
+  return {worm,skills,maxWorld,attuned,apices,steady,maxLandingPan,maxCatchupPan,catchupTicks,bonuses};
 }
 
 for(const [seed,view] of [[1,480],[2,640],[77,480],[42,640],[1983,800],[2019,460],[12,360],[156,660]]){
@@ -52,14 +54,14 @@ for(const [seed,view] of [[1,480],[2,640],[77,480],[42,640],[1983,800],[2019,460
     assert.ok(r.startPracticeAt(7000));
     assert.ok(r.stellarActive);
     assert.ok(!r.homeStarLanded);
-    const {worm,skills,maxWorld,attuned,apices,steady,maxLandingPan,maxCatchupPan,catchupTicks}=climb(r);
+    const {worm,skills,maxWorld,attuned,apices,steady,maxLandingPan,maxCatchupPan,catchupTicks,bonuses}=climb(r);
     assert.equal(steady,1);
     assert.ok(catchupTicks>0);
     assert.ok(maxLandingPan<=5.51,String(maxLandingPan));
     assert.ok(maxCatchupPan<=24.01,String(maxCatchupPan));
     assert.equal(worm,3);
     assert.ok(apices.every(y=>y>=2000&&y<=3000), JSON.stringify(apices));
-    assert.ok(skills.wall>0&&skills.air>0&&skills.dive>0,JSON.stringify(skills));
+    assert.ok(skills.wall>0&&skills.air>0&&skills.dive===0&&bonuses>0,JSON.stringify({skills,bonuses}));
     assert.ok(attuned>0);
     assert.ok(maxWorld<50);
     assert.equal(r.highest,100000);
@@ -126,13 +128,68 @@ for(const [seed,view,move] of [[77,360,'air'],[2019,460,'wall']]){
   });
 }
 
+for(const [seed,view] of [[77,360],[1,480],[42,640],[2019,460],[12,360],[1983,800]]){
+  test(`the optional dive return charges once and reconnects safely on ${seed}/${view}`,()=>{
+    const r=new Run(seed,view,true,true,true);
+    assert.ok(r.startPracticeAt(8000));
+    const hats=r.extraLives;
+    let landed,dived=false;
+    for(let row=0;row<70&&!landed;row++){
+      const n=r.anchors.get(r.floor+1),from=r.floor;
+      assert.ok(n);
+      const rec=n.diveRecipe??n.stellarRecipe;
+      for(let i=0;i<260&&r.floor===from;i++){
+        r.tick(i<(rec?.hold??n.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
+        if(r.reverseDive)dived=true;
+        assert.ok(r.extraLives>=hats&&!r.rescue&&!r.over);
+      }
+      assert.ok(r.floor>from);
+      if(n.diveRecipe&&r.floor===n.platform.id)landed=n.platform;
+    }
+    assert.ok(dived&&landed?.diveBonus);
+    assert.ok(!landed.gate);
+    assert.equal(r.chargedDivePad,landed.id);
+    r.tick(false);
+    assert.equal(r.boostLaunch?.dive,true);
+    assert.equal(r.boostLaunch?.platformId,landed.id);
+    assert.equal(r.chargedDivePad,undefined);
+    let apex=r.player.y;
+    for(let i=0;i<180&&!r.player.landed;i++){
+      r.tick(false);
+      assert.ok(!r.boostLaunch?.dive&&!r.rescue&&!r.over);
+      apex=Math.max(apex,r.player.y);
+    }
+    assert.ok(apex-landed.y>=980&&apex-landed.y<1010);
+    assert.ok(r.player.landed&&r.player.y>landed.y);
+  });
+}
+
+test('a dive pad charges at 2× and launches on the next world tick, not in the second landing substep',()=>{
+  const r=new Run(77,640);
+  const pad={id:88,x:95,y:81000,width:210,diveBonus:true};
+  r.extend=()=>{};
+  r.platforms=[pad];r.specials=[];
+  r.highest=81002;r.heightCamera=80820;r.santaSpeed=2;
+  r.player={...startingMotion(),y:81002,vy:-320,landed:false,cut:true};
+  r.stellarMask=4; // The airborne dive action was already evaluated on the previous frame.
+  r.tick(false);
+  assert.equal(r.chargedDivePad,pad.id);
+  assert.equal(r.boostLaunch,undefined);
+  assert.ok(r.player.landed);
+  r.tick(false);
+  assert.equal(r.boostLaunch?.dive,true);
+  assert.ok(r.player.vy>1500);
+  r.tick(false);
+  assert.equal(r.boostLaunch,undefined);
+});
+
 test('reaching a gate or the platforms behind it without its skill cannot skip it',()=>{
   const r=new Run(77,600,true,true,true);
-  r.startPracticeAt(8000);
-  r.heightCamera+=640;
+  r.startPracticeAt(7560);
+  r.heightCamera+=2600;
   r.extend();
   const gate=r.stellarSkill;
-  assert.ok(gate);
+  assert.ok(gate&&!gate.steadyStellar);
   const roof={id:gate.id+10000,x:0,y:gate.y+62,width:400};
   r.platforms.push(roof);r.extend=()=>{};
   r.player={...startingMotion(),x:gate.x+gate.width/2,y:roof.y+7,vy:-600,landed:false,cut:true};
