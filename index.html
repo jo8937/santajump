@@ -22,7 +22,26 @@
           <p class="rank-status">On this device only.</p>
           <ol hidden></ol>
         </details>
-        <!-- PRIVATE_PRACTICE_CONTROL -->
+        <button id="practice-open" class="practice-option" type="button" aria-label="Developer practice"
+                aria-haspopup="dialog" aria-controls="practice-dialog" hidden>DEV</button>
+        <dialog id="practice-dialog" class="practice-dialog" aria-labelledby="practice-title">
+          <p class="eyebrow">SantaJump / Endless</p>
+          <h1 id="practice-title">Developer practice</h1>
+          <p id="practice-summary">99 lives · All skills · No records</p>
+          <form class="practice-stage-form" id="practice-stage-form" method="get">
+            <input type="hidden" name="mode" value="endless">
+            <input type="hidden" name="practice" value="1">
+            <label>Start at stage
+              <select name="stage" autofocus>
+                <option value="">Nordic Village · 0 m</option>
+              </select>
+            </label>
+            <div class="practice-actions">
+              <button type="button" class="action" id="practice-cancel">Cancel</button>
+              <button type="submit" class="action primary">Start</button>
+            </div>
+          </form>
+        </dialog>
       </section>
       <div id="game"></div>
       <button id="endless-audio" type="button" hidden>Sound: On</button>

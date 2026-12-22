@@ -21,15 +21,14 @@ export function reachedRetryStage(localPeak:number):PracticeStage|undefined {
 
 const knownPracticeStage=(id:string|null)=>[...STANDARD_PRACTICE_STAGES,...CHALLENGE_PRACTICE_STAGES].find(stage=>stage.id===id);
 
-/** The private host enables this client feature after authenticating the owner. */
-export function isPracticeMode(doc: Pick<Document,'querySelector'>, location: Pick<Location,'search'>) {
+/** Opt-in, unranked practice on both hosts. A stage parameter alone never skips the scored run. */
+export function isPracticeMode(location: Pick<Location,'search'>) {
   const options=new URLSearchParams(location.search);
-  return options.get('mode')==='endless'&&options.get('practice')==='1'&&
-    doc.querySelector('meta[name="santajump-private-preview"]')?.getAttribute('content')==='1';
+  return options.get('mode')==='endless'&&options.get('practice')==='1';
 }
 
-export function practiceStage(doc: Pick<Document,'querySelector'>,location: Pick<Location,'search'>) {
-  if(!isPracticeMode(doc,location))return undefined;
+export function practiceStage(location: Pick<Location,'search'>) {
+  if(!isPracticeMode(location))return undefined;
   const id=new URLSearchParams(location.search).get('stage');
   return knownPracticeStage(id);
 }

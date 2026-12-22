@@ -5,20 +5,20 @@ import {Run,startingMotion} from '../src/santa/endless/ascent.ts';
 import {isPracticeMode,practiceRunHref,practiceStage,saveScoredBest} from '../src/santa/endless/practiceMode.ts';
 import {stampRelease} from '../scripts/stamp-release.mjs';
 
-const fakeDocument=content=>({querySelector:()=>content?{getAttribute:()=>content}:null});
 const opts={bundle:Buffer.from('js'),styles:Buffer.from('css')};
 
-test('only the private release document marks and displays practice',()=>{
+test('public and private releases use the same explicit unranked practice opt-in',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const normal=stampRelease(html,opts), preview=stampRelease(html,{...opts,privatePreview:true});
-  assert.doesNotMatch(normal,/santajump-private-preview|practice-option/);
-  assert.match(preview,/santajump-private-preview/);
-  assert.match(preview,/practice-option/);
-  assert.equal(isPracticeMode(fakeDocument(null),{search:'?mode=endless&practice=1'}),false);
-  assert.equal(isPracticeMode(fakeDocument('0'),{search:'?mode=endless&practice=1'}),false);
-  assert.equal(isPracticeMode(fakeDocument('1'),{search:'?mode=classic&practice=1'}),false);
-  assert.equal(isPracticeMode(fakeDocument('1'),{search:'?mode=endless'}),false);
-  assert.equal(isPracticeMode(fakeDocument('1'),{search:'?mode=endless&practice=1'}),true);
+  assert.equal(normal,preview);
+  assert.match(normal,/id="practice-open"/);
+  assert.match(normal,/id="practice-dialog"/);
+  assert.doesNotMatch(normal,/santajump-private-preview/);
+  assert.equal(isPracticeMode({search:'?mode=classic&practice=1'}),false);
+  assert.equal(isPracticeMode({search:'?mode=endless'}),false);
+  assert.equal(isPracticeMode({search:'?mode=endless&stage=white-hole'}),false);
+  assert.equal(isPracticeMode({search:'?mode=endless&practice=0'}),false);
+  assert.equal(isPracticeMode({search:'?mode=endless&practice=1'}),true);
   assert.equal(practiceRunHref(true,44),'?mode=endless&practice=1&seed=44');
   assert.equal(practiceRunHref(false,44),'?mode=endless&seed=44');
 });
@@ -48,21 +48,18 @@ test('repeat practice rescues consume exactly one of the 99 starting lives',()=>
   assert.equal(new Run(77,viewport).extraLives,2);
 });
 
-test('challenge practice checkpoint links opt in only in owner preview',()=>{
+test('challenge practice checkpoint links require explicit practice opt-in on either host',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const normal=stampRelease(html,opts),preview=stampRelease(html,{...opts,privatePreview:true});
-  assert.doesNotMatch(normal,/<optgroup label="Challenge sky">/);
-  assert.match(preview,/<optgroup label="Challenge sky">/);
+  assert.equal(normal,preview);
   for(const [id,at] of [['pulsar',7000],['magnetar',8000],['black-hole',8800],['white-hole',9800]]){
     const href=practiceRunHref(true,77,id);
     assert.equal(href,`?mode=endless&practice=1&stage=${id}&seed=77`);
-    assert.equal(practiceStage(fakeDocument(null),{search:href}),undefined);
-    assert.equal(practiceStage(fakeDocument('1'),{search:`?mode=endless&stage=${id}`}),undefined);
-    const stage=practiceStage(fakeDocument('1'),{search:href});
+    assert.equal(practiceStage({search:`?mode=endless&stage=${id}`}),undefined);
+    const stage=practiceStage({search:href});
     assert.deepEqual({id:stage.id,at:stage.at,challenge:stage.challenge},{id,at,challenge:true});
     assert.equal(practiceRunHref(false,77,id),'?mode=endless&seed=77');
-    assert.match(preview,new RegExp(`value="${id}"[^<]+· ${at} m`));
   }
-  assert.equal(practiceStage(fakeDocument('1'),{search:'?mode=endless&practice=1&stage=andromeda-core'}).challenge,undefined);
-  assert.equal(practiceStage(fakeDocument('1'),{search:'?mode=endless&practice=1&stage=unknown'}),undefined);
+  assert.equal(practiceStage({search:'?mode=endless&practice=1&stage=andromeda-core'}).challenge,undefined);
+  assert.equal(practiceStage({search:'?mode=endless&practice=1&stage=unknown'}),undefined);
 });
