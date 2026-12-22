@@ -292,3 +292,5 @@ Last Orbit has an 82px breather every fifth ordinary row, the Black Hole has wid
 - 기존 캐릭터 집중 빛과 HUD 점등, 사운드에 더해 400/900/2100/2700m 신규 스킬 획득 시 이름+SKILL UNLOCKED!를 1.23초 동안 표시한다. 비모달 HUD-space 연출이며 물리, 입력, 해금 조건 및 기록은 변경하지 않는다.
 
 - 스킬 표시 명칭 최종 확정: Wall Jump / Double Jump / Air Turn / Sky Step. 팝업과 HUD, Pause 메뉴 명칭 동기화. 기존 스킬 물리/입력/효과 시간과 내부 ID는 변경하지 않는다.
+
+- Air Turn 제동 곡선을 4제곱에서 2.5제곱으로 보정했다. 150ms 홀드/33ms 릴리즈를 반복하는 실물리 400px 낙하(1×)는 0.88초에서 1.25초로 증가. 50ms 이내 일반 탭·200ms 방향 전환은 그대로이며, 2×와 Sky Step 해금 전후 모두 반복 제동 무오발·유한 낙하를 자동 검사한다.
