@@ -12,6 +12,7 @@ import {SkillJumpPresentation} from './skillJumpPresentation';
 import {WallJumpCue} from './wallJumpCue';
 import {SkillUnlockPresentation} from './skillUnlockPresentation';
 import {SkillUnlockPopup} from './skillUnlockPopup';
+import {SkillHurdle} from './skillHurdle';
 import {AIR_JUMP_METERS} from '../endless/airJump';
 import {WALL_BOOST_METERS} from '../endless/wallBoost';
 import {LAST_KICK_METERS} from '../endless/lastKick';
@@ -61,6 +62,7 @@ export class EndlessScene extends Phaser.Scene {
   private skills: {icon:HTMLElement;altitude:number;hue:number;help:string}[];
   private skillUnlock:SkillUnlockPresentation;
   private skillPopup:SkillUnlockPopup;
+  private skillHurdle:SkillHurdle;
   private pauseMenu: EndlessPauseMenu;
   private audioUnlocked = false;
   private reduceMotion = false;
@@ -145,6 +147,7 @@ export class EndlessScene extends Phaser.Scene {
     this.wallJumpCue=new WallJumpCue(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.skillUnlock=new SkillUnlockPresentation(this,this.reduceMotion);
     this.skillPopup=new SkillUnlockPopup(this,this.widthPx,this.heightPx,this.reduceMotion);
+    this.skillHurdle=new SkillHurdle(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
 
     for (const [key, start, end] of [['endless-left', 0, 3], ['endless-right', 5, 8]] as const) {
@@ -604,6 +607,7 @@ export class EndlessScene extends Phaser.Scene {
     const centerOffset=this.santa.displayHeight*.42;
     this.skillUnlock.paint(now,player.x,this.screenY(player.y)-centerOffset);
     this.skillPopup.paint(now);
+    this.skillHurdle.paint(this.skills.find(skill=>this.run.skillPeak<skill.altitude),now,y=>this.screenY(y));
     this.wallJumpCue.paint(now,this.run.wallHint,this.screenY(player.y)-centerOffset);
     this.lastKickJet.paint(now,y=>this.screenY(y));
     this.lastKickJet.paintRise(now,player.x,this.screenY(player.y),this.run.skyStepRising);
@@ -728,6 +732,7 @@ export class EndlessScene extends Phaser.Scene {
     for(const {icon,altitude,hue:color} of this.skills){
       if(before>=altitude||now<altitude)continue;
       hue=color;
+      this.skillHurdle.cross({altitude,hue:color},this.time.now);
       label=icon.getAttribute('aria-label')??undefined;
       icon.classList.add('skill-unlocking');
       this.time.delayedCall(530,()=>{if(this.run===run)icon.classList.remove('skill-unlocking');});
@@ -743,6 +748,7 @@ export class EndlessScene extends Phaser.Scene {
     this.soundUnlock.stop();
     this.skillUnlock.reset();
     this.skillPopup.reset();
+    this.skillHurdle.reset();
     for(const {icon} of this.skills)icon.classList.remove('skill-unlocking');
   }
 

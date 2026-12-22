@@ -1120,7 +1120,7 @@ export class Run {
       if(next.platform.y>=WALL_BOOST_METERS*10+WALL_SHELF_MIN_RISE&&
           next.platform.y<17000&&(!this.recentWallShortcut||next.platform.id%4===1||next.platform.id%6===3))
         this.pendingWallRows.push(next.platform);
-      if(next.platform.y>=AIR_JUMP_METERS*10+AIR_SHELF_MIN_RISE&&next.platform.id%(next.platform.y<27000?5:8)=== (next.platform.y<27000?2:5))
+      if(next.platform.y>=AIR_JUMP_METERS*10+AIR_SHELF_MIN_RISE&&next.platform.id%(next.platform.y<LAST_KICK_METERS*10?5:8)=== (next.platform.y<LAST_KICK_METERS*10?2:5))
         this.pendingAirRows.push(next.platform);
       this.anchors.set(next.platform.id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames,releaseAfter:next.releaseAfter});
       if (next.platform.id > 1 && this.giftRandom() < .50) {

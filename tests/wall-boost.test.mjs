@@ -8,7 +8,7 @@ function simulate(skill,frame,held=false,contact,airborne=true,peak=threshold){
   return skill.update({frame,held,contact,airborne,peak});
 }
 
-test('the hidden wall skill arms only on a genuine 400m contact and allows the contact frame',()=>{
+test('the hidden wall skill arms only on a genuine 500m contact and allows the contact frame',()=>{
   const skill=new WallBoost;
   assert.deepEqual(simulate(skill,1,true,'left',true,threshold-1),{});
   assert.deepEqual(simulate(skill,2,false),{armed:undefined});
@@ -100,7 +100,7 @@ test('wall skill never brakes a stronger platform launch',()=>{
   assert.ok(wallBoostVelocity(-100)>0);
 });
 
-test('ascent and descent are the same wall skill, both open at 400m and use one charge',()=>{
+test('ascent and descent are the same wall skill, both open at 500m and use one charge',()=>{
   const skill=new WallBoost;
   const fall=(frame,held,contact,peak=threshold,descending=true,airborne=true)=>
     skill.update({frame,held,contact,airborne,peak,descending});

@@ -102,7 +102,7 @@ test('Pause and the clickable skills open one guide restricted to the current ru
   await expect(guide).toBeHidden();
   await dialog.getByRole('button',{name:'Continue'}).click();
 
-  await stage(400);
+  await stage(500);
   const before=await snapshot();
   if(isMobile)await opener2.tap();else await opener2.press('Space');
   await expect(dialog).toBeVisible();
@@ -113,7 +113,7 @@ test('Pause and the clickable skills open one guide restricted to the current ru
   await dialog.getByRole('button',{name:'Continue'}).click();
   await expect(page.locator('canvas')).toBeFocused();
 
-  await stage(2700);
+  await stage(3000);
   await opener.click();
   await expect(dialog).toBeVisible();
   expect(await visibleTitles()).toEqual(['Wall Jump','Double Jump','Air Turn','Sky Step']);

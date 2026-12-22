@@ -5,8 +5,8 @@ import {Run,planNext,seedRandom,startingMotion,startingPlatform} from '../src/sa
 const threshold=AIR_JUMP_METERS*10;
 const input=(overrides={})=>({held:false,peak:threshold,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:0,...overrides});
 
-test('the 900m skill takes a fresh airborne press and never the takeoff or a held button',()=>{
-  assert.equal(AIR_JUMP_METERS,900);
+test('the 1000m skill takes a fresh airborne press and never the takeoff or a held button',()=>{
+  assert.equal(AIR_JUMP_METERS,1000);
   const skill=new AirJump;
   assert.equal(skill.update(input({held:true,peak:threshold-1})),false);
   assert.equal(skill.update(input({held:true})),false);

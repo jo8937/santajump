@@ -62,7 +62,7 @@ test('a single grounded hold dives upon descent, then drops on release',async({p
   }
 });
 
-test('short repeat holds brake a falling Santa without firing Sky Step after 2700m',async({page,isMobile},info)=>{
+test('short repeat holds brake a falling Santa without firing Sky Step after 3000m',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -74,8 +74,8 @@ test('short repeat holds brake a falling Santa without firing Sky Step after 270
   const proof=await page.evaluate(()=>{
     const g=window.diveGame,s=g.scene.getScene('EndlessScene'),r=s.run;
     g.scene.pause('EndlessScene');s.started=true;
-    r.extend=()=>{};r.highest=27000;r.heightCamera=26600;r.platforms=[];r.specials=[];r.giftItems=[];r.giftFever.finish();
-    r.player={x:40,y:27190,direction:1,vy:-100,ticks:20,cut:true,landed:false};
+    r.extend=()=>{};r.highest=30000;r.heightCamera=29600;r.platforms=[];r.specials=[];r.giftItems=[];r.giftFever.finish();
+    r.player={x:40,y:30190,direction:1,vy:-100,ticks:20,cut:true,landed:false};
     r.deepSpaceJump.update({held:true,peak:r.highest,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-100});
     const y=r.player.y,trace=[];
     // Input pattern is driven in exact simulation frames, not flaky wall-clock timers.
