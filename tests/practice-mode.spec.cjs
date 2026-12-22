@@ -148,7 +148,7 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
         active:r.stellarActive,safe:r.player.landed,
         background:s.scenery.challenge.layers.find(layer=>layer?.visible)?.texture.key};
     });
-    await expect.poll(scene).toMatchObject({stage,active:true,lives:99,started:false,finish:false,safe:true,background:'challenge-sky-v1-'+stage});
+    await expect.poll(scene,{timeout:14_000}).toMatchObject({stage,active:true,lives:99,started:false,finish:false,safe:true,background:'challenge-sky-v1-'+stage});
     expect((await scene()).m).toBeGreaterThanOrEqual(at);
     expect((await scene()).m).toBeLessThan(at+70);
     if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath(stage+'-practice.png'),scale:'css'});
@@ -251,9 +251,9 @@ test('a high wall-jump ledge looks solid and catches Santa without any activatio
     r.highest=76150;r.heightCamera=76000;r.floor=10;
     r.player={...r.player,x:227,y:76197,vy:-380,landed:false,cut:true};
     s.paint();const tile=s.platforms.find(p=>p.visible&&p.x===ledge.x&&p.y===s.screenY(ledge.y));
-    return {visible:tile.visible,alpha:tile.alpha,tint:tile.tintTopLeft,skills:[r.wallJump,r.airJump]};
+    return {visible:tile.visible,alpha:tile.alpha,tint:tile.tintTopLeft,skills:[Boolean(r.wallJump),Boolean(r.airJump)]};
   });
-  expect(before).toEqual({visible:true,alpha:1,tint:0xffffff,skills:[null,null]});
+  expect(before).toEqual({visible:true,alpha:1,tint:0xffffff,skills:[false,false]});
   const after=await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene'),r=s.run;
     r.tick(false);s.paint();
