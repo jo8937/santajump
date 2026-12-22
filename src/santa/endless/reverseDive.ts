@@ -49,9 +49,10 @@ export class ReverseDive {
       this.heldFor=Math.min(DIVEBACK_HOLD_TICKS,this.heldFor+scale);
       if(this.heldFor<=DIVEBACK_TAP_TICKS)return; // Truly short taps still have no drag.
       const t=(this.heldFor-DIVEBACK_TAP_TICKS)/(DIVEBACK_HOLD_TICKS-DIVEBACK_TAP_TICKS);
-      // A gentle start keeps the tap/hold boundary forgiving and a strong
-      // finish turns within 200ms rather than adding a separate brake delay.
-      const eased=t**4;
+      // A quicker but still gradual ramp makes intentional 150–183ms
+      // repeat holds a useful air brake. True taps and the 200ms turn
+      // threshold are unchanged.
+      const eased=t**2.5;
       return {direction,speed:RUN_SPEED*(1-eased)+.06*eased,
         fallGravity:1-.74*eased,fallDrag:.65*eased};
     }

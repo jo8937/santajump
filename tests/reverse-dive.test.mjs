@@ -121,3 +121,40 @@ for(const speed of [1,2])test(`Double Jump stays immediate; releasing at 183ms i
   assert.deepEqual(hold.player,release.player);
   assert.ok(!hold.reverseDive);
 });
+
+for(const speed of [1,2])for(const meters of [2100,2700])test(`150ms repeat holds extend the real fall without an accidental turn or Sky Step at ${meters}m/${speed}×`,()=>{
+  const fall=hold=>{
+    const r=new Run(77,800);
+    r.extend=()=>{};r.santaSpeed=speed;r.highest=meters*10;r.heightCamera=r.highest-400;
+    r.platforms=[];r.specials=[];r.giftItems=[];r.giftFever.finish();
+    r.player={...startingMotion(),x:40,y:r.highest+190,landed:false,cut:true,vy:-100};
+    // Double Jump already spent, so this also checks Sky Step eligibility.
+    r.deepSpaceJump.update({held:true,peak:r.highest,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-100});
+    const start=r.player.y,stock=r.extraLives;
+    let ticks=0;
+    while(r.player.y>start-400&&ticks<240){
+      const previous=r.player;
+      r.tick(ticks%(hold+2)<hold);ticks++;
+      assert.ok(r.player.y<previous.y&&r.player.vy<0,'braking must never grant lift or suspend gravity');
+      assert.ok(!r.reverseDive&&!r.lastKick&&!r.airJump&&!r.wallJump&&!r.rescue&&!r.over);
+      assert.equal(r.extraLives,stock);
+      assert.equal(r.player.direction,1);
+    }
+    assert.ok(r.player.y<=start-400,'fall remains finite');
+    return ticks;
+  };
+  const plain=fall(0),braked=fall(9); // 150ms hold, 33ms release
+  assert.ok(braked>=plain*1.5,`repeat hold: ${braked} ticks, baseline: ${plain}`);
+});
+test('after Air Turn commits and releases, repeating holds cannot restart the brake before reset',()=>{
+  const d=new ReverseDive();
+  for(let i=0;i<DIVEBACK_HOLD_TICKS;i++)d.sample(true,1,at,-100);
+  assert.equal(d.beginDescent(true,-100,1),-1);
+  const drop=d.sample(false,-1,at,-100);
+  assert.deepEqual(drop,{direction:-1,speed:0,fallGravity:1,fallDrag:0});
+  for(let i=0;i<33;i++){
+    assert.deepEqual(d.sample(i%11<9,-1,at,-100),drop);
+    assert.equal(d.holdProgress,0);
+    assert.equal(d.beginDescent(true,-100,-1),undefined);
+  }
+});

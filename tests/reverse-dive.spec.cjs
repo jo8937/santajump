@@ -60,3 +60,34 @@ test('a single grounded hold dives upon descent, then drops on release',async({p
     expect(dy).toBeLessThan(0);
   }
 });
+
+test('short repeat holds brake a falling Santa without firing Sky Step after 2700m',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...a){super(...a);window.diveGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const proof=await page.evaluate(()=>{
+    const g=window.diveGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');s.started=true;
+    r.extend=()=>{};r.highest=27000;r.heightCamera=26600;r.platforms=[];r.specials=[];r.giftItems=[];r.giftFever.finish();
+    r.player={x:40,y:27190,direction:1,vy:-100,ticks:20,cut:true,landed:false};
+    r.deepSpaceJump.update({held:true,peak:r.highest,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-100});
+    const y=r.player.y,trace=[];
+    // Input pattern is driven in exact simulation frames, not flaky wall-clock timers.
+    for(let t=0;t<75;t++){
+      const held=t%11<9,prior=r.player.y;r.tick(held);
+      trace.push({down:r.player.y<prior,turn:!!r.reverseDive,kick:!!r.lastKick,progress:r.airInputFeedback.diveProgress});
+    }
+    s.paint();
+    return {drop:y-r.player.y,turned:trace.some(t=>t.turn),kicked:trace.some(t=>t.kick),alwaysDown:trace.every(t=>t.down),maxHold:Math.max(...trace.map(t=>t.progress)),over:r.over};
+  });
+  expect(proof).toMatchObject({turned:false,kicked:false,alwaysDown:true,over:false});
+  expect(proof.drop).toBeGreaterThan(390);
+  expect(proof.drop).toBeLessThan(415);
+  expect(proof.maxHold).toBeCloseTo(.75,2);
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('air-turn-repeat-hold.png'),scale:'css'});
+});
