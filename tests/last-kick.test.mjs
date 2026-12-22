@@ -28,8 +28,8 @@ function descent({peak=at,spent=true,practice=false,speed=1,dive=false}={}){
   r.player={...startingMotion(),x:180,y:peak+15,direction:-1,vy:-150,ticks:20,cut:true,landed:false};
   if(spent)r.tick(true); // actually use the double jump charge
   r.player={...r.player,y:peak+25,vy:-140,direction:-1};
-  if(dive)r.tick(true); // held to descent after the actual double jump
-  else r.tick(false);
+  r.tick(false);
+  if(dive)for(let i=0;i<12;i++)r.tick(true); // release, then re-hold to commit on descent
   return r;
 }
 

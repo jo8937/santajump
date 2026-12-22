@@ -169,7 +169,7 @@ export class EndlessScene extends Phaser.Scene {
     this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff,'Tap jump just as you bounce off a wall, even while falling.'],
       ['hold',LONG_JUMP_METERS,0xffd581,'Hold jump from a platform to rise higher.'],
       ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair. Once per landing, separate from Wall jump.'],
-      ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold through the peak to drift back faster. Release to drop straight down.'],
+      ['dive',REVERSE_DIVE_METERS,0xffbc73,'After Double Jump, release and hold again (0.2s) to brake and turn as you fall. Release to drop straight down.'],
       ['kick',LAST_KICK_METERS,0xb2fff0,'After using Double jump, tap twice quickly while falling.']] as const).map(([key,meters,hue,help])=>({
         icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help
       }));
@@ -546,7 +546,7 @@ export class EndlessScene extends Phaser.Scene {
         const volume=VOLUME[this.audioMode].jump;
         if(volume) this.soundJump.play({volume:volume*.62,rate:1.16});
       }
-      if(this.run.spikeHit||this.run.walkerHit)this.skillJumpPresentation.reset();
+      if(this.run.spikeHit||this.run.walkerHit||this.run.diveInterrupted)this.skillJumpPresentation.reset();
       if (this.run.spikeHit) this.flashSpike(this.run.spikeHit.x,this.run.spikeHit.y);
       if (this.run.walkerHit) this.flashSpike(this.run.walkerHit.x,this.run.walkerHit.y,0xcc9cff);
       if(this.run.reverseDive){
