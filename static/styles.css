@@ -244,3 +244,5 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 
 :root:lang(ko) { font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif; }
 :root:lang(ja) { font-family:system-ui,"Hiragino Sans","Meiryo","Noto Sans CJK JP",sans-serif; }
+
+:root:lang(ko) .pause-skills dd { word-break:keep-all; overflow-wrap:break-word; }
