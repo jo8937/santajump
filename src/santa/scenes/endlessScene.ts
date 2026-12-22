@@ -702,7 +702,7 @@ export class EndlessScene extends Phaser.Scene {
         this.paintMeltedEdge(p.id,p.x,y+img.displayHeight,p.width,worn,now);
       }
       const skill=p.tell??p.gate;
-      const badge=skill?{wall:'↗╏',air:'↑↑',dive:'↶'}[skill]:p.kind?glyph[p.kind]:'';
+      const badge=p.steadyStellar&&p.tell?'↗ · ↑↑':skill?{wall:'↗╏',air:'↑↑',dive:'↶'}[skill]:p.kind?glyph[p.kind]:'';
       if(badge){
         const mark=this.marks[usedMarks]??(this.marks[usedMarks]=this.add.text(0,0,'',{
           fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#081052'

@@ -155,7 +155,7 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
     if(stage!=='pulsar')continue;
     const proof=await page.evaluate(()=>{
       const s=window.practiceGame.scene.getScene('EndlessScene'),r=s.run;
-      let event,peak=0,n=0,landedFromWormhole=false,cleared, maxCatchup=0;
+      let event,peak=0,n=0,landedFromWormhole=false,cleared, maxCatchup=0,flightPan=0;
       for(let row=0;row<35;row++){
         const from=r.floor, target=r.anchors.get(from+1);
         if(!target)break;
@@ -164,6 +164,8 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
           const before=r.heightCamera,catchingUp=r.stellarCatchupSpeed!==undefined;
           r.tick(i<(rec?.hold??target.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
           if(catchingUp)maxCatchup=Math.max(maxCatchup,r.heightCamera-before);
+          if(!r.player.landed&&target.platform.gate&&target.platform.steadyStellar)
+            flightPan+=Math.max(0,r.heightCamera-before);
           if(target.platform.gate&&target.platform.steadyStellar&&r.floor===target.platform.id){
             cleared={dy:r.heightCamera-before,quiet:target.platform.pulseAt===undefined,at:r.player.y/10};
           }
@@ -174,7 +176,7 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
         if(target.platform.gate&&r.floor===target.platform.id)n++;
         if(event&&r.player.landed)landedFromWormhole=true;
         // Advance one more real pad so the screenshot shows the gate after the follow starts to catch up.
-        if(cleared&&!target.platform.gate){s.paint();return {n,peak,speed:event.speed,landedFromWormhole,cleared,maxCatchup};}
+        if(cleared&&!target.platform.gate){s.paint();return {n,peak,speed:event.speed,landedFromWormhole,cleared,maxCatchup,flightPan};}
       }
       return {missing:true};
     });
@@ -183,6 +185,7 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
     expect(proof.cleared.at).toBeGreaterThan(7400);
     expect(proof.cleared.at).toBeLessThan(7800);
     expect(proof.maxCatchup).toBeLessThanOrEqual(24.01);
+    expect(proof.flightPan).toBeGreaterThan(300);
     expect(proof.n).toBeGreaterThan(0);
     expect(proof.peak).toBeGreaterThan(2050);
     if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('pulsar-after-steady-gate.png'),scale:'css'});

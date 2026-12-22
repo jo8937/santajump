@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {Run,BOOST_SPEED,startingMotion,screenY} from '../src/santa/endless/ascent.ts';
+import {Run,BOOST_SPEED,startingMotion,screenY,step,planStellarGate} from '../src/santa/endless/ascent.ts';
 
 function climb(r,{omitSkill=false}={}){
   const startLives=r.extraLives;
@@ -71,6 +71,58 @@ for(const [seed,view] of [[1,480],[2,640],[77,480],[42,640],[1983,800],[2019,460
     assert.equal(sequel.gifts,r.gifts);
     assert.equal(sequel.skillPeak,70000);
     assert.equal(sequel.player.y,0);
+  });
+}
+
+function approachPulsarGate(seed,view){
+  const r=new Run(seed,view,true,true,true);
+  assert.ok(r.startPracticeAt(7000));
+  for(let row=0;row<44;row++){
+    const n=r.anchors.get(r.floor+1),from=r.floor;
+    assert.ok(n);
+    if(n.platform.steadyStellar&&n.platform.gate)return {r,n};
+    const rec=n.stellarRecipe;
+    for(let i=0;i<250&&r.floor===from;i++){
+      r.tick(i<(rec?.hold??n.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
+      assert.ok(!r.rescue&&!r.over);
+    }
+    assert.ok(r.floor>from);
+  }
+  assert.fail('no first post-wormhole gate');
+}
+
+for(const [seed,view,move] of [[77,360,'air'],[2019,460,'wall']]){
+  test(`the steady Pulsar gate needs height, accepts ${move}, and the camera chases in flight`,()=>{
+    const {r,n}=approachPulsarGate(seed,view),from=r.floor;
+    const base=r.platforms.find(p=>p.id===from);
+    // No release timing of the normal (unskilled) jump reaches this shelf.
+    for(let hold=1;hold<=64;hold++){
+      let p=r.player;
+      for(let i=0;i<110;i++){
+        p=step(p,i<hold,[base,n.platform]);
+        assert.ok(p.y<n.platform.y);
+        if(p.landed)break;
+      }
+    }
+    const rec=move==='wall'?planStellarGate(r.player,base,n.platform.id,'wall',view)?.recipe:n.stellarRecipe;
+    assert.ok(rec);
+    const old=r.heightCamera;
+    let chase=0,edge=0,seen=false,parked=false;
+    for(let i=0;i<200&&r.floor===from;i++){
+      const before=r.heightCamera;
+      r.tick(i<rec.hold||i>=rec.tap&&i<rec.release);
+      seen||=Boolean(move==='wall'?r.wallJump:r.airJump);
+      parked||=r.parkedAnchors.some(a=>a.platform===base||a.platform===n.platform);
+      if(!r.player.landed){
+        chase=Math.max(chase,r.heightCamera-old);
+        assert.ok(screenY(r.player.y,r.heightCamera,view)>30,'foreground follows the airborne player');
+      }else edge=Math.abs(r.heightCamera-before);
+      assert.ok(!r.rescue&&!r.over);
+    }
+    assert.ok(seen&&parked);
+    assert.ok(chase>300,'the camera advances before the landing');
+    assert.ok(edge<6,'settled landing should not release a camera snap');
+    assert.equal(r.floor,n.platform.id);
   });
 }
 
