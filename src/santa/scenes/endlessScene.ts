@@ -10,6 +10,7 @@ import {BoostPresentation} from './boostPresentation';
 import {SkillJumpPresentation} from './skillJumpPresentation';
 import {WallJumpCue} from './wallJumpCue';
 import {SkillUnlockPresentation} from './skillUnlockPresentation';
+import {SkillUnlockPopup} from './skillUnlockPopup';
 import {AIR_JUMP_METERS} from '../endless/airJump';
 import {WALL_BOOST_METERS} from '../endless/wallBoost';
 import {LAST_KICK_METERS} from '../endless/lastKick';
@@ -58,6 +59,7 @@ export class EndlessScene extends Phaser.Scene {
   private skillHud: HTMLElement;
   private skills: {icon:HTMLElement;altitude:number;hue:number;help:string}[];
   private skillUnlock:SkillUnlockPresentation;
+  private skillPopup:SkillUnlockPopup;
   private pauseMenu: EndlessPauseMenu;
   private audioUnlocked = false;
   private reduceMotion = false;
@@ -141,6 +143,7 @@ export class EndlessScene extends Phaser.Scene {
     this.airInputCue=new AirInputCue(this,this.widthPx,this.heightPx);
     this.wallJumpCue=new WallJumpCue(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.skillUnlock=new SkillUnlockPresentation(this,this.reduceMotion);
+    this.skillPopup=new SkillUnlockPopup(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
 
     for (const [key, start, end] of [['endless-left', 0, 3], ['endless-right', 5, 8]] as const) {
@@ -601,6 +604,7 @@ export class EndlessScene extends Phaser.Scene {
     const {player} = this.run;
     const centerOffset=this.santa.displayHeight*.42;
     this.skillUnlock.paint(now,player.x,this.screenY(player.y)-centerOffset);
+    this.skillPopup.paint(now);
     this.wallJumpCue.paint(now,this.run.wallHint,this.screenY(player.y)-centerOffset);
     this.lastKickJet.paint(now,y=>this.screenY(y));
     this.lastKickJet.paintTurn(player.x,this.screenY(player.y)-centerOffset,player.direction,this.run.lastKickTurnReady);
@@ -720,15 +724,17 @@ export class EndlessScene extends Phaser.Scene {
   private showNewSkills(before:number){
     const now=this.run.skillPeak,run=this.run;
     if(now<=before)return;
-    let hue:number|undefined;
+    let hue:number|undefined,label:string|undefined;
     for(const {icon,altitude,hue:color} of this.skills){
       if(before>=altitude||now<altitude)continue;
       hue=color;
+      label=icon.getAttribute('aria-label')??undefined;
       icon.classList.add('skill-unlocking');
       this.time.delayedCall(530,()=>{if(this.run===run)icon.classList.remove('skill-unlocking');});
     }
     if(hue===undefined)return;
     this.skillUnlock.start(this.time.now,hue);
+    if(label)this.skillPopup.show(label,hue,this.time.now);
     const volume=VOLUME[this.audioMode].unlock;
     if(volume)this.soundUnlock.play({volume});
   }
@@ -736,6 +742,7 @@ export class EndlessScene extends Phaser.Scene {
   private resetSkillUnlock(){
     this.soundUnlock.stop();
     this.skillUnlock.reset();
+    this.skillPopup.reset();
     for(const {icon} of this.skills)icon.classList.remove('skill-unlocking');
   }
 
