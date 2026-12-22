@@ -175,7 +175,7 @@ export class EndlessScene extends Phaser.Scene {
     this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff,'Tap when the solid gold arrow appears at the wall. Works while falling, too.'],
       ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair while Santa’s hat pompom is purple. Recharges on landing.'],
       ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold while falling to brake as the orange gauge appears. Repeat brief holds to float; hold 0.2s to turn, then release to drop.'],
-      ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling. The teal sparks confirm the first tap. A quick third tap at the arrow turns you mid-rise.']] as const).map(([key,meters,hue,help])=>({
+      ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling to rise straight up. Tap during ascent to choose heading; one tap on descent can reverse.']] as const).map(([key,meters,hue,help])=>({
         icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help
       }));
     this.paintSantaSpeed();
@@ -549,7 +549,7 @@ export class EndlessScene extends Phaser.Scene {
       }
       if(this.run.lastKickTurn){
         const {x,y}=this.run.lastKickTurn;
-        this.lastKickJet.start(this.time.now,x,y);
+        if(!this.run.skyStepRising)this.lastKickJet.start(this.time.now,x,y,this.run.player.direction);
       }
       if(this.run.lastKick){
         const {x,y}=this.run.lastKick;
@@ -605,7 +605,8 @@ export class EndlessScene extends Phaser.Scene {
     this.skillPopup.paint(now);
     this.wallJumpCue.paint(now,this.run.wallHint,this.screenY(player.y)-centerOffset);
     this.lastKickJet.paint(now,y=>this.screenY(y));
-    this.lastKickJet.paintTurn(player.x,this.screenY(player.y)-centerOffset,player.direction,this.run.lastKickTurnReady);
+    this.lastKickJet.paintRise(now,player.x,this.screenY(player.y),this.run.skyStepRising);
+    this.lastKickJet.paintTurn(player.x,this.screenY(player.y)-centerOffset,player.direction,this.run.lastKickTurnReady,this.run.skyStepRising);
     const angle=this.skillJumpPresentation.paint(now,player.x,player.y+centerOffset,y=>this.screenY(y));
     this.santa.setOrigin(.5,angle ? .5 : .92).setAngle(angle)
       .setPosition(player.x,this.screenY(player.y)-(angle?centerOffset:0));

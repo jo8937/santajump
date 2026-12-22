@@ -822,8 +822,9 @@ export class Run {
   private recoveryKick=new LastKick();
   public get lastKickTurnReady(){
     return !this.over&&!this.flight&&!this.spikeStun&&!this.player.landed&&
-      this.recoveryKick.canTurn(this.frames,this.player.vy>0);
+      this.recoveryKick.canTurn;
   }
+  public get skyStepRising(){return !this.player.landed&&this.recoveryKick.locksHorizontal(this.player.vy);}
   private diveCharge=new ReverseDive();
   public get airInputFeedback(){
     const p=this.player;
@@ -1705,7 +1706,11 @@ export class Run {
     const used=lift.landed&&world.find(p=>p.meltBreakAt!==undefined&&p.y===lift.y&&overlaps(lift.x,p));
     if(divingLaunch)world=world.map(p=>p===charge!.platform?{...p,kind:'boost'}:p);
     const launching=lift.landed&&world.find(p=>boosts(p)&&p.y===lift.y&&overlaps(lift.x,p));
-    const steer=lift.landed?undefined:this.diveCharge.sample(held,lift.direction,Math.max(this.skillPeak,lift.y),lift.vy,1/this.santaSpeed);
+    // Sky Step suspends only sideways velocity on the upward arc; the
+    // shared integration still applies gravity, camera, and collisions.
+    const diveSteer=lift.landed?undefined:this.diveCharge.sample(held,lift.direction,Math.max(this.skillPeak,lift.y),lift.vy,1/this.santaSpeed);
+    const steer=this.recoveryKick.locksHorizontal(lift.vy)?
+      {direction:lift.direction,speed:0,fallGravity:1,fallDrag:0}:diveSteer;
     this.player=step(lift,held,world,steer);
     const bounced=!lift.landed&&(steer?.direction??lift.direction)!==this.player.direction;
     if(this.player.landed||bounced){
@@ -1780,12 +1785,15 @@ export class Run {
       this.deepSpaceJump.chargeSpent&&!this.diveCharge.committed&&
       this.player.vy<0&&screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view;
     if(this.recoveryKick.update(this.frames,held,this.player.landed||wasOnGround,canKick,bounced||Boolean(wall.launch)||this.diveCharge.engaged,this.player.vy>0)){
-      this.diveCharge.reset();
+      this.diveCharge.cancelUntilRelease();
       this.diveReturnedThisFlight=false;
       this.player={...this.player,vy:LAST_KICK_SPEED,cut:true};
       this.lastKick={frame:this.frames,x:this.player.x,y:this.player.y};
     }
     if(this.recoveryKick.reversed){
+      // The direction-select press belongs to Sky Step, not Air Turn.
+      // A fresh hold after release and descent correction may brake normally.
+      this.diveCharge.cancelUntilRelease();
       this.player={...this.player,direction:this.player.direction===1?-1:1};
       this.lastKickTurn={frame:this.frames,x:this.player.x,y:this.player.y};
     }

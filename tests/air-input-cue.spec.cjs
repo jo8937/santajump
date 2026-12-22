@@ -43,6 +43,11 @@ test('Santa shows a local charge, acknowledges the first kick tap, and fills the
     s.run.player={...s.run.player,y:36080,vy:-140};
   });
   await step([true,true,true,true,true,true]);
+  expect(await state()).toMatchObject({charge:false,firstTap:false,hold:false,progress:0});
+  // The launch press cannot trigger Air Turn across the apex. The next
+  // fresh tap is the one descent direction correction, then a new hold brakes.
+  await step([false,true,false]);
+  await step([true,true,true,true,true,true]);
   expect(await state()).toMatchObject({charge:false,firstTap:false,hold:true,progress:.5});
   await shot('diveback-hold-near-santa.png');
   await step([false]);

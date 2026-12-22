@@ -298,3 +298,5 @@ Last Orbit has an 82px breather every fifth ordinary row, the Black Hole has wid
 - Air Turn 체감 개선: 최초 제동 틱에 가로 속도 약 절반 및 낙하 속도 즉시 감소, 이후 200ms까지 추가 감속. 주황 게이지는 실제 제동과 동기화하고 Sky Step 후보는 짧은 릴리즈 후 복귀한다. 기존 점프 우선순위와 200ms 반전 유지.
 
 - Pause 메뉴를 Continue·Restart·Title screen 및 획득 스킬 설명으로 간소화했다. Classic은 타이틀에 남기고, 정지 중 사운드·배속 HUD 버튼을 실제 그대로 네이티브 모달 안에 배치하여 중복 버튼 없이 조작하도록 했다.
+
+- Sky Step을 초속 1100px/s 제자리 수직 대점프로 교체했다. 상승 중 탭마다 바라보는 방향과 예고 화살표가 즉시 바뀌나 가로 이동은 정점까지 정지한다. 청록색 지속 쌍발 제트, 정점 이후 선택 방향 이동 및 하강 중 1회 수정. 추가 상승이나 다른 스킬 중복 없이 새 홀드로 Air Turn 사용 가능.
