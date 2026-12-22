@@ -4,8 +4,8 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>SantaJump</title>
-    <link rel="stylesheet" href="static/styles.css?v=01c50da5434b">
-    <script defer src="build/bundle.js?v=08a98b660288"></script>
+    <link rel="stylesheet" href="static/styles.css?v=30713e2a7bc7">
+    <script defer src="build/bundle.js?v=97bfc0d63574"></script>
   </head>
   <body>
     <main class="shell">
@@ -47,18 +47,18 @@
       <button class="pause-open" id="pause-open" type="button" aria-controls="pause-dialog"
               aria-haspopup="dialog" hidden><span class="pause-symbol" aria-hidden="true"></span>Pause</button>
       <dialog class="pause-dialog" id="pause-dialog" aria-labelledby="pause-title">
-        <p class="eyebrow">SantaJump / Endless</p>
-        <h1 id="pause-title">Paused</h1>
-        <section class="pause-skills" id="pause-skills" aria-labelledby="pause-skills-title" hidden>
-          <h2 id="pause-skills-title">Unlocked skills</h2>
-          <dl id="pause-skill-list"></dl>
-        </section>
-        <div class="pause-options">
-          <button type="button" class="action primary" id="pause-continue" autofocus>Continue</button>
-          <button type="button" class="action" id="pause-restart">Restart</button>
-          <button type="button" class="pause-sound" id="pause-sound" title="Switch between On, Quiet and Off">Sound: <span aria-live="polite">On</span></button>
-          <a class="action" href="?mode=classic">Classic mode</a>
-          <a class="action" href="?">Title screen</a>
+        <div class="pause-card">
+          <p class="eyebrow">SantaJump / Endless</p>
+          <h1 id="pause-title">Paused</h1>
+          <section class="pause-skills" id="pause-skills" aria-labelledby="pause-skills-title" hidden>
+            <h2 id="pause-skills-title">Unlocked skills</h2>
+            <dl id="pause-skill-list"></dl>
+          </section>
+          <div class="pause-options">
+            <button type="button" class="action primary" id="pause-continue" autofocus>Continue</button>
+            <button type="button" class="action" id="pause-restart">Restart</button>
+            <a class="action" href="?">Title screen</a>
+          </div>
         </div>
       </dialog>
       <section id="star-ending" class="star-ending" aria-labelledby="star-title" hidden>
