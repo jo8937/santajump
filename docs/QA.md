@@ -175,3 +175,4 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 - `npx playwright install webkit` (호스트에 필요한 시스템 의존성은 별도 설치) → `npm run build` → `npx playwright test --config=playwright.webkit.config.cjs`.
 - iPhone 13 프로필의 Playwright WebKit에서 한국어 기본, 일본어/영어 설정·재진입, DEV 스테이지 선택, 일시정지·재개, 스킬 및 결과 표시와 실제 터치 탭(첫 점프 및 안전 발판 착지 뒤 다음 점프)을 확인한다. 터치 검증은 안전한 넓은 발판을 고정한 엔진 통합 스모크이며 실기 타이밍/고정맵 완주는 아니다.
 - 2026-12-22: Linux headless WPE WebKit 27.2 / Playwright 1.66.1에서 위 2개 스모크 통과. 호스트 GTK4·Graphene 의존성 검사와 달리 headless WPE의 실제 실행 의존성은 충족했다. 물리 iPhone Safari의 OS·입력 하드웨어와 동일하지 않다.
+- 공중 반전 → 릴리즈 → 로켓 점프 연계: 1×/2×에서 미사용 충전 유지·첫 탭 청록 표시·2타 수직 상승·재충전 금지, 홀드 중 오발 및 벽/착지 우선순위 검증.

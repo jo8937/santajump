@@ -176,7 +176,7 @@ export class EndlessScene extends Phaser.Scene {
     this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff,'Tap when the solid gold arrow appears at the wall. Works while falling, too.'],
       ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair while Santa’s hat pompom is purple. Recharges on landing.'],
       ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold while falling to brake as the orange gauge appears. Repeat brief holds to float; hold 0.2s to turn, then release to drop.'],
-      ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling to rise straight up. Tap during ascent to choose heading; one tap on descent can reverse.']] as const).map(([key,meters,hue,help])=>({
+      ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling (even after Air Turn) to rise straight up. Tap during ascent to choose heading; one tap on descent can reverse.']] as const).map(([key,meters,hue,help])=>({
         icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help:tr(help)
       }));
     this.paintSantaSpeed();
