@@ -525,6 +525,12 @@ export class EndlessScene extends Phaser.Scene {
       this.showNewSkills(previousSkillPeak);
       if (this.run.boostLaunch || this.run.longJump || this.run.wallJump)
         this.boostPresentation.start(this.time.now);
+      if(this.run.boostLaunch?.dive){
+        const {x,y}=this.run.boostLaunch;
+        this.flashAirJump(x,y,true,'hold');
+        const vol=VOLUME[this.audioMode].rescue;
+        if(vol)this.soundRescue.play({volume:vol*.82});
+      }
       if(this.run.wormholeLaunch){
         const {x,y}=this.run.wormholeLaunch;
         this.flashAirJump(x,y,true,'wall');
@@ -657,6 +663,12 @@ export class EndlessScene extends Phaser.Scene {
       if (p.kind === 'ice' || p.kind === 'moving-ice') img.setTint(0xc1edff);
       if (p.kind === 'boost' || p.kind === 'crumble-boost') img.setTint(0xffdf92);
       if(shortcut)img.setTint(0xf3f7fc);
+      if(p.diveBonus){
+        const charged=p.id===this.run.chargedDivePad,color=charged?0xffdf92:0xd6b5ff;
+        img.setTint(color);
+        this.gimmickGraphic.lineStyle(charged?2:1,color,charged?.92:.72)
+          .strokeRoundedRect(p.x,y,p.width,17,5);
+      }
       if(p.kind==='wormhole'){
         img.setTint(0x9ed9ff);
         this.paintWormhole(p.x+p.width/2,y,p.width,now);
@@ -702,7 +714,7 @@ export class EndlessScene extends Phaser.Scene {
         this.paintMeltedEdge(p.id,p.x,y+img.displayHeight,p.width,worn,now);
       }
       const skill=p.tell??p.gate;
-      const badge=p.steadyStellar&&p.tell?'↗ · ↑↑':skill?{wall:'↗╏',air:'↑↑',dive:'↶'}[skill]:p.kind?glyph[p.kind]:'';
+      const badge=p.diveBonus?(p.id===this.run.chargedDivePad?'↑':'↶'):p.steadyStellar&&p.tell?'↗ · ↑↑':skill?{wall:'↗╏',air:'↑↑',dive:'↶'}[skill]:p.kind?glyph[p.kind]:'';
       if(badge){
         const mark=this.marks[usedMarks]??(this.marks[usedMarks]=this.add.text(0,0,'',{
           fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#081052'
