@@ -31,7 +31,7 @@ test('no shortcut before 5200m; the title still starts at 0m',async({page})=>{
   await expect.poll(()=>page.evaluate(()=>window.gameUnderTest?.scene.getScene('EndlessScene')?.run?.highest)).toBe(0);
 });
 
-test('a visible late result retries its stage and cannot create a ranked score',async({page,isMobile},info)=>{
+test('a visible late result retries its stage and saves solo but not ranked',async({page,isMobile},info)=>{
   await finish(page,5250);
   const retry=page.getByRole('button',{name:'Retry Andromeda · 5,200 m'});
   await expect(retry).toBeFocused();
@@ -50,10 +50,15 @@ test('a visible late result retries its stage and cannot create a ranked score',
   expect((await state()).highest).toBeLessThan(52800);
   expect(new URL(page.url()).searchParams.has('stage')).toBe(false);
   await finish(page,8890);
-  await expect(page.locator('#run-record')).toHaveText('Stage retry · Score not saved');
+  await expect(page.locator('#run-record')).toHaveText('Best: 8,890 m · Gifts 0 · +3,640 m');
+  await expect(page.locator('#result-ranking .rank-leader')).toHaveText('#1 You · 8,890 m');
+  await expect(page.locator('#result-ranking .rank-status')).toHaveText('Stage retry · Personal record only');
+  await expect(page.locator('#run-best-badge')).toBeVisible();
+  await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('santajump.endless.solo-record.v1')).height)).toBe(88900);
   await expect(page.getByRole('button',{name:'Retry Black Hole · 8,800 m'})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('santajump.endless.record.v1')).height)).toBe(52500);
   await page.getByRole('link',{name:'Title screen'}).click();
+  await expect(page.locator('#title-ranking .rank-leader')).toHaveText('#1 You · 8,890 m');
   await page.getByRole('link',{name:'Game Start'}).click();
   await expect.poll(async()=>{const {highest,checkpoint,lives}=await state().catch(()=>({}));return {highest,checkpoint,lives};}).toEqual({highest:0,checkpoint:false,lives:3});
 });

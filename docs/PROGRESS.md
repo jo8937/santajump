@@ -281,3 +281,6 @@
 
 ### Late-ascent difficulty pass
 Last Orbit has an 82px breather every fifth ordinary row, the Black Hole has wider skill landings, Wall Jump and Double Jump have more early optional practice shelves, and White Hole ends with two to three physical skill ledges before touchdown. Stellar meteors target only separated side debris. No Cthulhu was added past 7,000m: its existing safety replay does not model every stellar skill trajectory, so reusing it here could invalidate a required route.
+
+## 솔로 개인 기록
+- 타이틀과 결과의 Solo ranking은 이 기기의 실제 개인 최고 기록만 표시한다. 정규 및 체크포인트 도전을 포함하고 연습을 제외한다. 기존 정규 기록과 로컬 기록은 키를 분리했고, 구버전 개인 최고는 그대로 읽는다.
