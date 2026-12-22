@@ -968,6 +968,7 @@ export class Run {
     this.visibleCamera=this.heightCamera;
     this.previouslyVisible.clear();
     this.pruneBelowView();
+    if(this.stellarActive)this.extend();
     return true;
   }
 
