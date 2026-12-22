@@ -1,8 +1,8 @@
 import {PRACTICE_START_LIVES,reachedRetryStage} from './practiceMode.ts';
 import {lowestLookbackY,trimLookback,LOOKBACK_REQUIRED_LIMIT,LOOKBACK_OPTIONAL_LIMIT} from './lookback.ts';
 import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
-import {LastKick,LAST_KICK_METERS,LAST_KICK_SPEED} from './lastKick.ts';
-import {ReverseDive,type DiveSteering} from './reverseDive.ts';
+import {LastKick,LAST_KICK_METERS,LAST_KICK_SPEED,LAST_KICK_SHORT_TAP} from './lastKick.ts';
+import {ReverseDive,DIVEBACK_HOLD_TICKS,type DiveSteering} from './reverseDive.ts';
 import {FallingGift} from './fallingGift.ts';
 import {ANDROMEDA_RIFT_METERS, DEEP_SPACE_METERS, FINAL_ASCENT_METERS, HOME_STAR_METERS, LAST_ORBIT_METERS, STELLAR_START_METERS, STELLAR_SUMMIT_METERS, MAGNETAR_METERS, EVENT_HORIZON_METERS, WHITE_HOLE_METERS} from './altitude.ts';
 import {WALL_BOOST_METERS, WALL_BOOST_SPEED, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
@@ -829,8 +829,12 @@ export class Run {
     const p=this.player;
     if(this.over||this.flight||this.spikeStun||p.landed||p.y<this.heightCamera-this.view*.83)return;
     const airborneReady=this.airJumpReady&&p.vy<AIR_JUMP_SPEED;
-    const firstTap=p.vy<0&&this.recoveryKick.firstTapPending(this.frames);
-    return {airborneReady,firstTap,diveProgress:p.vy<0&&!firstTap?this.diveCharge.holdProgress:0};
+    const progress=this.diveCharge.holdProgress;
+    // At the first frame too late for a short Sky Step release, show the
+    // real Air Turn charge rather than leaving the teal tap hint on screen.
+    const committedHold=progress>=(LAST_KICK_SHORT_TAP+1)/DIVEBACK_HOLD_TICKS;
+    const firstTap=p.vy<0&&!committedHold&&this.recoveryKick.firstTapPending(this.frames);
+    return {airborneReady,firstTap,diveProgress:p.vy<0&&!firstTap?progress:0};
   }
   public airJump: {frame:number;x:number;y:number}|undefined;
   private deepSpaceJump=new AirJump();

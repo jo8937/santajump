@@ -131,16 +131,20 @@ for(const speed of [1,2])for(const meters of [2100,2700])test(`150ms repeat hold
     // Double Jump already spent, so this also checks Sky Step eligibility.
     r.deepSpaceJump.update({held:true,peak:r.highest,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-100});
     const start=r.player.y,stock=r.extraLives;
-    let ticks=0;
+    let ticks=0,visibleBrake=false;
     while(r.player.y>start-400&&ticks<240){
       const previous=r.player;
       r.tick(ticks%(hold+2)<hold);ticks++;
+      if(r.airInputFeedback?.diveProgress>=.75){
+        visibleBrake=true;assert.equal(r.airInputFeedback.firstTap,false);
+      }
       assert.ok(r.player.y<previous.y&&r.player.vy<0,'braking must never grant lift or suspend gravity');
       assert.ok(!r.reverseDive&&!r.lastKick&&!r.airJump&&!r.wallJump&&!r.rescue&&!r.over);
       assert.equal(r.extraLives,stock);
       assert.equal(r.player.direction,1);
     }
     assert.ok(r.player.y<=start-400,'fall remains finite');
+    assert.equal(visibleBrake,hold>0,'show the real hold cue with no stale Sky Step flash');
     return ticks;
   };
   const plain=fall(0),braked=fall(9); // 150ms hold, 33ms release
