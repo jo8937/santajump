@@ -4,7 +4,6 @@ type PauseActions = {
   onPause: () => void;
   onContinue: () => void;
   onRestart: () => void;
-  onSound: () => void;
   focusGame: () => void;
 };
 
@@ -18,8 +17,13 @@ export class EndlessPauseMenu {
   private readonly dialog = document.querySelector<HTMLDialogElement>('#pause-dialog')!;
   private readonly continueButton = document.querySelector<HTMLButtonElement>('#pause-continue')!;
   private readonly restartButton = document.querySelector<HTMLButtonElement>('#pause-restart')!;
-  private readonly soundButton = document.querySelector<HTMLButtonElement>('#pause-sound')!;
-  private readonly soundLabel = this.soundButton.querySelector('span')!;
+  // Move the actual HUD controls into the native modal while it is open.
+  // Keeping their DOM identity preserves event handlers and settings; the
+  // native dialog still makes the game and other background controls inert.
+  private readonly hudControls = ['#endless-audio','#santa-speed'].map(selector=>{
+    const button=document.querySelector<HTMLButtonElement>(selector)!;
+    return {button,marker:document.createComment('pause HUD position')};
+  });
 
   constructor(private readonly actions: PauseActions) {
     document.getElementById('mode-back')!.hidden = true;
@@ -32,18 +36,15 @@ export class EndlessPauseMenu {
     }
     this.continueButton.addEventListener('click', this.resume);
     this.restartButton.addEventListener('click', this.restart);
-    this.soundButton.addEventListener('click',this.actions.onSound);
     this.dialog.addEventListener('cancel', this.cancel);
     window.addEventListener('keydown', this.keydown);
   }
 
   public get opened() { return this.dialog.open; }
 
-  public setAudioLabel(label: string) { this.soundLabel.textContent=label; }
-
   public setAvailable(available: boolean) {
     this.opener.hidden = !available;
-    if (!available && this.opened) this.dialog.close();
+    if (!available && this.opened) this.closeDialog();
     // Never expose the ordinary title link underneath the pause or results UI.
     document.getElementById('mode-back')!.hidden = true;
   }
@@ -58,7 +59,6 @@ export class EndlessPauseMenu {
     }
     this.continueButton.removeEventListener('click', this.resume);
     this.restartButton.removeEventListener('click', this.restart);
-    this.soundButton.removeEventListener('click',this.actions.onSound);
     this.dialog.removeEventListener('cancel', this.cancel);
     window.removeEventListener('keydown', this.keydown);
   }
@@ -77,6 +77,13 @@ export class EndlessPauseMenu {
       return row;
     }));
     this.skillSection.hidden=!skills.length;
+    for(const {button,marker} of this.hudControls){
+      button.before(marker);
+      this.dialog.prepend(button);
+    }
+    // The bottom Pause button may have scrolled the top HUD offscreen.
+    // Reveal the complete frozen playfield before placing its real controls.
+    window.scrollTo(0,0);
     this.dialog.showModal();
     this.actions.onPause();
     this.continueButton.focus({preventScroll: true});
@@ -85,10 +92,15 @@ export class EndlessPauseMenu {
   private finish(restart: boolean) {
     if (!this.opened) return;
     this.spaceButton=undefined;
-    this.dialog.close();
+    this.closeDialog();
     if (restart) this.actions.onRestart();
     else this.actions.onContinue();
     this.actions.focusGame();
+  }
+
+  private closeDialog(){
+    this.dialog.close();
+    for(const {button,marker} of this.hudControls)marker.replaceWith(button);
   }
 
   private resume = () => this.finish(false);
