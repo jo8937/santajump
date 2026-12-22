@@ -217,3 +217,15 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
   .result-height strong {font-size:clamp(34px,11vw,49px);}
 }
 .result-actions:has(#retry-stage:not([hidden])) .result-title-link {grid-column:1/-1;}
+
+.rank-panel { min-width:0;color:#d3ebff;border:1px solid #93bbe44d;border-radius:6px;background:#071332b8;font-size:12px; }
+.rank-panel summary { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;cursor:pointer;padding:6px 8px;min-height:33px;list-style:none; }
+.rank-panel summary::-webkit-details-marker {display:none;}
+.rank-panel summary:focus-visible {outline:2px solid #f7df8d;outline-offset:2px;}
+.rank-title {font-weight:750;}
+.rank-title::before {content:'▸';margin-right:4px;}
+.rank-panel[open] .rank-title::before {content:'▾';}
+.rank-leader {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;}
+.rank-own {white-space:nowrap;font-variant-numeric:tabular-nums;}
+.rank-panel .rank-status,.rank-panel ol {margin:0;padding:4px 8px 8px;font-size:12px;overflow-wrap:anywhere;}
+.rank-panel ol {padding-left:28px;max-height:100px;overflow:auto;}

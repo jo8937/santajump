@@ -70,3 +70,23 @@ test('lap and challenge stage are correct; reduced motion and practice never fak
   await expect(page.locator('#run-record')).toHaveText('Practice · Score not saved');
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('santajump.endless.record.v1')))).toEqual({height:188700,gifts:88});
 });
+
+test('title and game-over expose honest offline ranking and exclude unranked runs',async({page,isMobile},info)=>{
+  await page.goto('/');
+  await expect(page.getByRole('link',{name:'Game Start'})).toBeVisible();
+  const title=page.locator('#title-ranking');
+  await expect(title.locator('.rank-own')).toHaveText('You: —');
+  await expect(title.locator('.rank-leader')).toHaveText('#1 —');
+  await title.locator('summary').click();
+  await expect(title.locator('.rank-status')).toHaveText('Online rankings not connected yet.');
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('title-ranking.png'),scale:'css'});
+  await page.getByRole('link',{name:'Game Start'}).click();
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  await over(page,5300,42,{practice:true});
+  const result=page.locator('#result-ranking');
+  await expect(result.locator('.rank-own')).toHaveText('You: —');
+  await result.locator('summary').click();
+  await expect(result.locator('.rank-status')).toHaveText('Unranked run. This score is not submitted.');
+  await expect(page.getByRole('link',{name:'Retry same map'})).toBeInViewport();
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('result-ranking.png'),scale:'css'});
+});

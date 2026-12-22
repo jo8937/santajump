@@ -1,3 +1,4 @@
+import {paintLeaderboard} from '../endless/leaderboard';
 import {challengeSceneryAt} from '../endless/challengeSky';
 import {descentHeight, giftTrailCount, stageAt} from '../endless/skyBands';
 import {EndlessScenery} from './endlessScenery';
@@ -1145,6 +1146,7 @@ export class EndlessScene extends Phaser.Scene {
     sameButton.classList.toggle('primary',!stage);
     sameButton.setAttribute('href',practiceRunHref(this.run.isPractice,this.seed,this.practiceStart?.id));
     document.getElementById('new-run')!.setAttribute('href',practiceRunHref(this.run.isPractice,undefined,this.practiceStart?.id));
+    paintLeaderboard(document.getElementById('result-ranking')!,!this.run.isPractice&&!this.run.isStageRetry);
     panel.hidden = false;
     this.rescueHint.setVisible(false);
     this.paintLife(false,true);

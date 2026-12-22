@@ -1,3 +1,4 @@
+import {paintLeaderboard} from './endless/leaderboard';
 /// <reference path="../phaser.d.ts"/>
 
 import { MainScene } from "./scenes/mainScene";
@@ -49,7 +50,10 @@ window.onload = () => {
     input.type='hidden';input.name='seed';input.value=String(Number(raw));
     form.append(input);
   }
-  if (mode !== 'classic' && mode !== 'endless') return;
+  if (mode !== 'classic' && mode !== 'endless') {
+    paintLeaderboard(document.getElementById('title-ranking')!);
+    return;
+  }
   document.getElementById('mode-menu')!.hidden = true;
   document.getElementById('mode-back')!.hidden = mode === 'endless';
 

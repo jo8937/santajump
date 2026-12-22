@@ -17,6 +17,11 @@
         <a class="action primary game-start" href="?mode=endless">Game Start</a>
         <p class="mode-caption">Endless score mode</p>
         <a class="classic-option" href="?mode=classic">Classic mode</a>
+        <details class="rank-panel" id="title-ranking">
+          <summary><span class="rank-title">World ranking</span><span class="rank-leader">#1 —</span><span class="rank-own">You: —</span></summary>
+          <p class="rank-status">Online rankings not connected yet.</p>
+          <ol hidden></ol>
+        </details>
         <!-- PRIVATE_PRACTICE_CONTROL -->
       </section>
       <div id="game"></div>
@@ -76,6 +81,11 @@
             <p class="result-gifts" id="run-gifts"></p>
           </div>
           <p class="result-record" id="run-record" aria-live="polite"></p>
+          <details class="rank-panel" id="result-ranking">
+          <summary><span class="rank-title">World ranking</span><span class="rank-leader">#1 —</span><span class="rank-own">You: —</span></summary>
+          <p class="rank-status">Online rankings not connected yet.</p>
+          <ol hidden></ol>
+        </details>
           <div class="result-actions">
             <button class="action primary" id="retry-stage" type="button" hidden>Retry stage</button>
             <a class="action primary" id="retry-run" href="?mode=endless">Retry same map</a>
