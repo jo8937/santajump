@@ -71,9 +71,7 @@ export type Platform = {
   id: number; x: number; y: number; width: number;
   kind?: Gimmick; originX?: number; travel?: number; breakAt?: number;
   launchSpeed?:number;
-  gate?:StellarSkill;
-  tell?:StellarSkill;
-  pulseAt?:number;
+  skillHint?:StellarSkill; // Planner metadata only; never a collision condition.
   steadyStellar?:true;
   stellarApproachY?:number;
   diveBonus?:true;
@@ -255,7 +253,7 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
 
 // Certify each special edge using the same one-button skills and collision step
 // as Run. A three-press-wide recipe is required, not a one-frame solution.
-export function planStellarGate(origin:Motion,base:Platform,id:number,skill:StellarSkill,view:number,goalY?:number):(Hint & {recipe:StellarRecipe})|undefined {
+export function planSkillLedge(origin:Motion,base:Platform,id:number,skill:StellarSkill,view:number,goalY?:number):(Hint & {recipe:StellarRecipe})|undefined {
   const distance=origin.direction===1?HIGH_X-origin.x:origin.x-LOW_X;
   if(skill==='wall'&&(distance<15||distance>165))return;
   const holdOptions=[15,20,10,24,7,27];
@@ -306,7 +304,7 @@ export function planStellarGate(origin:Motion,base:Platform,id:number,skill:Stel
         // stranding the player at the edge of the next launch pad.
         const x=Math.max(6,Math.min(WIDTH-width-6,Math.round(mid.pose.x-width/2)));
         if(hits.some(h=>h!.pose.x<x+9||h!.pose.x>x+width-9))continue;
-        const platform:Platform={id,x,y,width,gate:skill};
+        const platform:Platform={id,x,y,width,skillHint:skill};
         const pose=stand(mid.pose.x,y,mid.pose.direction);
         return {platform,landed:pose,flightFrames:mid.tick+1,releaseAfter:hold,
           recipe:{hold,tap,release:skill==='dive'?tap+86:tap+1,flightFrames:mid.tick+1}};
@@ -319,9 +317,9 @@ export function planStellarGate(origin:Motion,base:Platform,id:number,skill:Stel
 /** Non-dive and dive routes must both touch the same solid shelf. The
  *  undecorated flight is canonical, so the boost cannot be a requirement. */
 function planDiveBonus(origin:Motion,base:Platform,id:number,view:number) {
-  const air=planStellarGate(origin,base,id,'air',view);
+  const air=planSkillLedge(origin,base,id,'air',view);
   if(!air)return;
-  const dive=planStellarGate(origin,base,id,'dive',view,air.platform.y);
+  const dive=planSkillLedge(origin,base,id,'dive',view,air.platform.y);
   const left=Math.min(air.platform.x,dive?.platform.x??air.platform.x);
   const right=Math.max(air.platform.x+air.platform.width,
     dive?dive.platform.x+dive.platform.width:air.platform.x+air.platform.width);
@@ -333,7 +331,7 @@ function planDiveBonus(origin:Motion,base:Platform,id:number,view:number) {
   }
   // Even if this particular row can't offer a certified dive, it never
   // reverts to a dive gate.
-  delete p.gate;
+  delete p.skillHint;
   return {...air,diveRecipe:dive?.recipe};
 }
 
@@ -840,37 +838,16 @@ export class Run {
   public get summitHeight(){return this.extended?STELLAR_SUMMIT_PAD.y:HOME_STAR_Y;}
   public get stellarActive(){return this.extended&&this.highest>=STELLAR_START_METERS*10;}
   public get blackHole(){return this.extended&&this.highest>=EVENT_HORIZON_METERS*10&&this.highest<WHITE_HOLE_METERS*10;}
-  public get stellarSkill(){
-    let next=this.platforms.find(p=>p.gate&&p.y>this.lastStellarLanding);
-    // A strong chained jump can carry a required shelf below the camera.
-    // It remains the current challenge while it is parked, not a bypass.
-    for(const a of this.parkedAnchors){
-      const p=a.platform;
-      if(p.steadyStellar&&p.gate&&p.y>this.lastStellarLanding&&(!next||p.y<next.y))next=p;
-    }
-    return next;
+  private get chasingPulsarLedge(){
+    if(this.skyLap!==1)return;
+    const isWaiting=(p:Platform)=>p.steadyStellar&&p.stellarApproachY!==undefined&&p.y>this.lastStellarLanding;
+    return this.platforms.find(isWaiting)??this.parkedAnchors.find(a=>isWaiting(a.platform))?.platform;
   }
-  public get stellarGateReady(){const p=this.stellarSkill;return !!p&&(p.steadyStellar||Boolean(this.stellarMask&SKILL_BIT[p.gate!]));}
-  private get chasingPulsarGate(){
-    const gate=this.stellarSkill;
-    return this.skyLap===1&&gate?.steadyStellar?gate:undefined;
-  }
-  private pulseAttempt?:number;
-  public get stellarPulse(){
-    const gate=this.stellarSkill;
-    if(!gate||gate.pulseAt===undefined||this.pulseAttempt!==gate.id||this.player.landed||
-      this.flight||this.spikeStun)return;
-    const remaining=gate.pulseAt-this.player.ticks;
-    if(remaining>32||remaining< -13)return;
-    return {y:gate.y+(gate.gate==='dive'?55:-142),remaining,live:remaining<=0,
-      attuned:Boolean(this.stellarMask&SKILL_BIT[gate.gate!]),skill:gate.gate!};
-  }
-  private stellarMask=0;
-  private lastGateY=STELLAR_START_METERS*10-650;
+  private diveReturnedThisFlight=false;
+  private lastChallengeY=STELLAR_START_METERS*10-650;
   private nextWormhole=0;
   private diveReturnY:number|undefined;
   private steadyAfterFirstWormhole=false;
-  private stellarCatchupSpeed:number|undefined;
   private lastStellarLanding=0;
   public wormholeLaunch:{frame:number;x:number;y:number;speed:number}|undefined;
   public get summitPlatform():Platform|undefined {
@@ -1297,8 +1274,8 @@ export class Run {
     }else{
       const target=WORMHOLE_ARRIVALS[this.nextWormhole];
       const launch=target!==undefined&&meters>=target-247;
-      const gate=base.y-this.lastGateY>=(meters>=9400?770:1080)&&meters<9920;
-      if(gate&&!launch){
+      const challengeDue=base.y-this.lastChallengeY>=(meters>=9400?770:1080)&&meters<9920;
+      if(challengeDue&&!launch){
         const index=Math.floor((meters-STELLAR_START_METERS)/108);
         const skill:StellarSkill=meters<MAGNETAR_METERS?(index%3===2?'air':'wall'):
           meters<EVENT_HORIZON_METERS?(index%3===2?'air':'dive'):
@@ -1306,18 +1283,17 @@ export class Run {
         // The introductory gate is deliberately set to a verified double-jump
         // height where possible, so each available tall launch can work.
         const intro=this.steadyAfterFirstWormhole;
-        const recipe=(intro?planStellarGate(origin,base,id,'air',this.view):undefined)??
-          (skill==='dive'?planDiveBonus(origin,base,id,this.view):planStellarGate(origin,base,id,skill,this.view));
+        const recipe=(intro?planSkillLedge(origin,base,id,'air',this.view):undefined)??
+          (skill==='dive'?planDiveBonus(origin,base,id,this.view):planSkillLedge(origin,base,id,skill,this.view));
         if(recipe&&recipe.platform.y<this.summitHeight-85){
           next=recipe;
           if(next.platform.diveBonus){
             if(next.platform.y+935<this.summitHeight)this.diveReturnY=next.platform.y+847;
             else {delete next.platform.diveBonus;delete next.diveRecipe;}
           }
-          base.tell=next.platform.gate;
-          this.lastGateY=next.platform.y;
-          // The first gate *after* the Pulsar wormhole introduces the
-          // pattern without a blinking platform or a damage wave.
+          this.lastChallengeY=next.platform.y;
+          // The first tall ledge *after* the Pulsar wormhole introduces the
+          // pattern using wide entry and landing platforms.
           if(this.steadyAfterFirstWormhole){
             this.steadyAfterFirstWormhole=false;
             base.steadyStellar=next.platform.steadyStellar=true;
@@ -1328,8 +1304,7 @@ export class Run {
             // either direction. There is still no basic-jump height route.
             next.platform.x=12;
             next.platform.width=WIDTH-24;
-          }else if(next.platform.gate&&meters<EVENT_HORIZON_METERS)next.platform.pulseAt=Math.max(
-            (recipe.recipe.tap??0)+12,recipe.flightFrames-(skill==='dive'?13:23));
+          }
         }else next=planNext(origin,id,this.random,base,true);
       }else{
         next=planNext(origin,id,this.random,base,true);
@@ -1346,7 +1321,7 @@ export class Run {
     this.anchors.set(id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames,
       releaseAfter:next.releaseAfter,stellarRecipe:next.recipe,diveRecipe:next.diveRecipe});
     // Perched gifts stop filling the path with distractions during each skill check.
-    if(!next.platform.gate&&!next.platform.diveBonus&&!next.platform.launchSpeed&&this.giftRandom()<.32){
+    if(!next.platform.skillHint&&!next.platform.diveBonus&&!next.platform.launchSpeed&&this.giftRandom()<.32){
       this.addGift({id,x:next.platform.x+next.platform.width/2,y:next.platform.y});
     }
   }
@@ -1355,7 +1330,7 @@ export class Run {
     this.lookbackPeak=Math.max(this.lookbackPeak,this.heightCamera);
     const normal=this.blackHole?this.lookbackPeak+(CAMERA_START-1.2)*this.view:
       lowestLookbackY(this.lookbackPeak,this.view,1-CAMERA_START,this.lookbackWide,this.springOrigin);
-    const approach=this.chasingPulsarGate?.stellarApproachY;
+    const approach=this.chasingPulsarLedge?.stellarApproachY;
     return approach===undefined?normal:Math.min(normal,approach);
   }
 
@@ -1426,7 +1401,7 @@ export class Run {
 
   private meltOnExit(p:Platform,advanced:boolean){
     if((p.melt??0)>=MELT_LIMIT)return true;
-    const gate=this.chasingPulsarGate;
+    const gate=this.chasingPulsarLedge;
     if(gate&&(p===gate||p.id===gate.id-1&&p.y===gate.stellarApproachY))return false;
     if(this.extended&&this.skyLap>1){this.markMelted(p);return true;}
     if(p.meltBreakAt!==undefined){this.markMelted(p);return true;}
@@ -1529,7 +1504,6 @@ export class Run {
   private recover(held:boolean,impact?:Point,cause:'spike'|'walker'='spike'):boolean {
     this.boostCameraLead=false;
     this.pendingDiveBoost=undefined;
-    this.stellarCatchupSpeed=undefined;
     // Hats include the current life. The final hat is consumed by the
     // fatal hit or fall, without scheduling a star flight.
     if(this.stock<=1){
@@ -1537,12 +1511,11 @@ export class Run {
       return false;
     }
     const unspent=(p:Platform)=>(p.melt??0)<MELT_LIMIT&&p.meltBreakAt===undefined;
-    const activeGate=this.stellarSkill;
     const hasNext=(p:Platform)=>(p.melt??0)===0&&unspent(p)&&!p.meltFragile&&this.platforms.some(next=>
       next.id===p.id+1&&unspent(next)&&this.anchors.get(next.id)?.platform===next);
     const safe=this.platforms.flatMap(p=>{
       const a=this.anchors.get(p.id);
-      return a?.platform===p&&hasNext(p)&&(!activeGate||p.y<activeGate.y)?[a]:[];
+      return a?.platform===p&&hasNext(p)?[a]:[];
     });
     const viewY=(a:Anchor)=>screenY(a.platform.y,this.heightCamera,this.view);
     const notYetReached=(a:Anchor)=>Number(a.platform.y>this.highest);
@@ -1589,8 +1562,7 @@ export class Run {
     this.deepSpaceJump.reset(held);
     this.recoveryKick.reset(held);
     this.diveCharge.reset();
-    this.stellarMask=0;
-    this.pulseAttempt=undefined;
+    this.diveReturnedThisFlight=false;
     this.resetLookback();
     this.pruneBelowView();
     if(this.flight.alternate&&(this.flight.alternate.platform.melt??0)>=MELT_LIMIT)this.flight.alternate=undefined;
@@ -1738,7 +1710,7 @@ export class Run {
     // Preserve the previous shared maximum pan speed. Geometry gets its
     // collision back only when this same camera puts its top on screen.
     const gap=this.heightCamera-goal;
-    const descentCap=this.chasingPulsarGate
+    const descentCap=this.chasingPulsarLedge
       ?Math.max(24,this.view*.045,Math.min(43,-p.vy/60+3))
       :Math.max(24,this.view*.045);
     const pan=gap<=.25?gap:Math.min(descentCap,gap*.5);
@@ -1751,10 +1723,8 @@ export class Run {
     const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
     const lift=this.player;
     const summit=this.summitPlatform;
-    const gate=this.stellarSkill;
-    const available=this.platforms.concat(active).filter(p=>!gate||p.y<gate.y||
-      p===gate&&(gate.steadyStellar||Boolean(this.stellarMask&SKILL_BIT[gate.gate!])));
-    let world=summit&&!gate?available.filter(p=>p.y<this.summitHeight).concat(summit):available;
+    const available=this.platforms.concat(active);
+    let world=summit?available.filter(p=>p.y<this.summitHeight).concat(summit):available;
     const charge=this.pendingDiveBoost;
     const divingLaunch=!!charge&&lift.landed&&world.includes(charge.platform)&&
       charge.platform.y===lift.y&&overlaps(lift.x,charge.platform);
@@ -1767,10 +1737,8 @@ export class Run {
     const launching=lift.landed&&world.find(p=>boosts(p)&&p.y===lift.y&&overlaps(lift.x,p));
     const steer=lift.landed?undefined:this.diveCharge.horizontal(held);
     this.player=step(steer?{...lift,direction:steer.direction}:lift,held,world,steer?.speed);
-    if(lift.landed&&!this.player.landed)this.pulseAttempt=gate&&
-      this.platforms.some(p=>p.id===gate.id-1&&p.y===lift.y)?gate.id:undefined;
-    if(this.player.landed){this.diveCharge.reset();this.pulseAttempt=undefined;}
-    if(summit&&!gate&&!lift.landed&&this.player.landed&&this.player.y===summit.y){
+    if(this.player.landed)this.diveCharge.reset();
+    if(summit&&!lift.landed&&this.player.landed&&this.player.y===summit.y){
       this.homeStarLanded=true;
       this.highest=this.summitHeight;
       return false;
@@ -1780,11 +1748,10 @@ export class Run {
     if(this.player.landed&&(!lift.landed||this.player.y!==lift.y)){
       const landing=world.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       this.armFragileFooting(landing);
-      if(landing?.diveBonus&&(this.stellarMask&SKILL_BIT.dive)){
+      if(landing?.diveBonus&&this.diveReturnedThisFlight){
         this.pendingDiveBoost={platform:landing,landedFrame:this.frames};
       }
       if(this.extended&&landing){
-        if(landing===gate)this.stellarCatchupSpeed=0;
         this.lastStellarLanding=Math.max(this.lastStellarLanding,landing.y);
       }
     }
@@ -1816,7 +1783,6 @@ export class Run {
       this.wallContact={frame:this.frames,x:wall.armed==='left'?LOW_X:HIGH_X,y:this.player.y,side:wall.armed,recovery:wall.recovery};
     }
     if(wall.launch){
-      this.stellarMask|=SKILL_BIT.wall;
       this.player={...this.player,vy:wallBoostVelocity(this.player.vy),cut:true};
       this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch,recovery:wall.recovery};
       this.lookbackWide=true;
@@ -1827,7 +1793,6 @@ export class Run {
       fromGround:lift.landed||wasOnGround,upwardVelocity:this.player.vy,
     });
     if(airLaunch){
-      this.stellarMask|=SKILL_BIT.air;
       this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
       this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
       this.diveCharge.arm(Math.max(this.skillPeak,this.player.y),this.player.direction);
@@ -1836,7 +1801,7 @@ export class Run {
     const diveDirection=this.diveCharge.beginDescent(held,!this.player.landed&&
       screenY(this.player.y,this.heightCamera,this.view)<this.view,this.player.vy);
     if(diveDirection){
-      this.stellarMask|=SKILL_BIT.dive;
+      this.diveReturnedThisFlight=true;
       this.player={...this.player,direction:diveDirection};
       this.reverseDive={frame:this.frames,x:this.player.x,y:this.player.y};
     }
@@ -1847,16 +1812,8 @@ export class Run {
       this.player={...this.player,vy:LAST_KICK_SPEED,cut:true};
       this.lastKick={frame:this.frames,x:this.player.x,y:this.player.y};
     }
-    const pulse=this.stellarPulse;
-    if(pulse?.live&&!pulse.attuned&&Math.min(lift.y,this.player.y)<=pulse.y+17&&
-      Math.max(lift.y,this.player.y)>=pulse.y-17){
-      this.spikeHit={frame:this.frames,platformId:gate!.id,x:this.player.x,y:this.player.y};
-      this.spikeStun={...this.spikeHit,ticksLeft:SPIKE_STUN_TICKS,totalTicks:SPIKE_STUN_TICKS};
-      this.pulseAttempt=undefined;
-      return false;
-    }
     if(this.player.landed){
-      this.stellarMask=0;
+      this.diveReturnedThisFlight=false;
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
         this.highest=Math.max(this.highest,this.scoredHeight(this.player.y));
@@ -1871,23 +1828,9 @@ export class Run {
     if(this.player.vy<=0||this.player.landed)this.boostCameraLead=false;
     const boostLead=this.boostCameraLead?Math.min(1,this.player.vy/850):0;
     const follow=.36+.18*boostLead;
-    const gateBase=this.stellarSkill&&this.platforms.find(p=>p.id===this.stellarSkill!.id-1);
-    // Keep the last launch ledge barely on screen until its airborne test is
-    // passed. A missed wall/dive cannot scroll the *only* approach out of reach.
-    const ceiling=gateBase&&!this.chasingPulsarGate?gateBase.y+this.view*.175:Infinity;
-    const goalCamera=Math.max(this.heightCamera,Math.min(ceiling,this.player.y-this.view*follow));
-    let nextCamera=this.settleRescueCamera?Math.min(goalCamera,this.heightCamera+this.view*.022):goalCamera;
-    // The locked camera must keep the original launch board retryable.
-    // Removing that cap on touchdown cannot teleport the foreground by the
-    // whole accumulated gap. Accelerate, then ease out toward the new framing.
-    if(this.stellarCatchupSpeed!==undefined){
-      const gap=goalCamera-this.heightCamera;
-      const limit=Math.max(17,Math.min(24,this.view*.038));
-      this.stellarCatchupSpeed=Math.min(limit,this.stellarCatchupSpeed+5.5);
-      const lift=gap<=1?gap:Math.min(this.stellarCatchupSpeed,Math.max(1,gap*.27));
-      nextCamera=Math.min(nextCamera,this.heightCamera+lift);
-      if(gap<=1)this.stellarCatchupSpeed=undefined;
-    }
+    // Geometry never pins the view or caps the recorded height.
+    const goalCamera=Math.max(this.heightCamera,this.player.y-this.view*follow);
+    const nextCamera=this.settleRescueCamera?Math.min(goalCamera,this.heightCamera+this.view*.022):goalCamera;
     if(nextCamera>=goalCamera)this.settleRescueCamera=false;
     const walkerTop=screenY(0,nextCamera,this.view);
     if(!this.stellarActive&&this.hitWalker(walkerTop,walkerTop-this.view,advanceWorld))return false;
@@ -1899,7 +1842,7 @@ export class Run {
       }
       return true;
     });
-    this.highest = Math.max(this.highest, this.scoredHeight(Math.min(this.player.y,this.stellarSkill?.y??Infinity)));
+    this.highest = Math.max(this.highest, this.scoredHeight(this.player.y));
     this.heightCamera = nextCamera;
     if(this.player.landed)this.resetLookback();
     else this.followDescent();

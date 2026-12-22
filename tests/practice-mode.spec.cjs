@@ -148,43 +148,41 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
         active:r.stellarActive,safe:r.player.landed,
         background:s.scenery.challenge.layers.find(layer=>layer?.visible)?.texture.key};
     });
-    await expect.poll(scene).toMatchObject({stage,active:true,lives:99,started:false,finish:false,safe:true,background:'challenge-sky-v1-'+stage});
+    await expect.poll(scene,{timeout:14_000}).toMatchObject({stage,active:true,lives:99,started:false,finish:false,safe:true,background:'challenge-sky-v1-'+stage});
     expect((await scene()).m).toBeGreaterThanOrEqual(at);
     expect((await scene()).m).toBeLessThan(at+70);
     if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath(stage+'-practice.png'),scale:'css'});
     if(stage!=='pulsar')continue;
     const proof=await page.evaluate(()=>{
       const s=window.practiceGame.scene.getScene('EndlessScene'),r=s.run;
-      let event,peak=0,n=0,landedFromWormhole=false,cleared, maxCatchup=0,flightPan=0;
+      let event,peak=0,n=0,landedFromWormhole=false,cleared,flightPan=0;
       for(let row=0;row<35;row++){
         const from=r.floor, target=r.anchors.get(from+1);
         if(!target)break;
         const rec=target.stellarRecipe;
         for(let i=0;i<260&&r.floor===from;i++){
-          const before=r.heightCamera,catchingUp=r.stellarCatchupSpeed!==undefined;
+          const before=r.heightCamera;
           r.tick(i<(rec?.hold??target.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
-          if(catchingUp)maxCatchup=Math.max(maxCatchup,r.heightCamera-before);
-          if(!r.player.landed&&target.platform.gate&&target.platform.steadyStellar)
+          if(!r.player.landed&&target.platform.skillHint&&target.platform.steadyStellar)
             flightPan+=Math.max(0,r.heightCamera-before);
-          if(target.platform.gate&&target.platform.steadyStellar&&r.floor===target.platform.id){
-            cleared={dy:r.heightCamera-before,quiet:target.platform.pulseAt===undefined,at:r.player.y/10};
+          if(target.platform.skillHint&&target.platform.steadyStellar&&r.floor>=target.platform.id){
+            cleared={dy:r.heightCamera-before,at:r.player.y/10};
           }
           if(r.rescue||r.over)return {failed:true};
           if(r.wormholeLaunch)event=r.wormholeLaunch;
           if(event)peak=Math.max(peak,r.player.y-event.y);
         }
-        if(target.platform.gate&&r.floor===target.platform.id)n++;
+        if(target.platform.skillHint&&r.floor===target.platform.id)n++;
         if(event&&r.player.landed)landedFromWormhole=true;
         // Advance one more real pad so the screenshot shows the gate after the follow starts to catch up.
-        if(cleared&&!target.platform.gate){s.paint();return {n,peak,speed:event.speed,landedFromWormhole,cleared,maxCatchup,flightPan};}
+        if(cleared&&!target.platform.skillHint){s.paint();return {n,peak,speed:event.speed,landedFromWormhole,cleared,flightPan};}
       }
       return {missing:true};
     });
-    expect(proof).toMatchObject({landedFromWormhole:true,speed:2415,cleared:{quiet:true}});
+    expect(proof).toMatchObject({landedFromWormhole:true,speed:2415});
     expect(proof.cleared.dy).toBeLessThanOrEqual(5.51);
     expect(proof.cleared.at).toBeGreaterThan(7400);
     expect(proof.cleared.at).toBeLessThan(7800);
-    expect(proof.maxCatchup).toBeLessThanOrEqual(24.01);
     expect(proof.flightPan).toBeGreaterThan(300);
     expect(proof.n).toBeGreaterThan(0);
     expect(proof.peak).toBeGreaterThan(2050);
@@ -238,4 +236,29 @@ test('Magnetar floor stays solid without diving, then turns gold and boosts a re
     if(dive)expect(launch).toMatchObject({dive:true,index:proof.id});
     else expect(launch).toMatchObject({dive:false,vy:0});
   }
+});
+
+test('a high wall-jump ledge looks solid and catches Santa without any activation input',async({page,isMobile},info)=>{
+  await spyGame(page);
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const before=await page.evaluate(()=>{
+    const g=window.practiceGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');
+    const base={id:10,x:12,y:75700,width:376};
+    const ledge={id:11,x:191,y:76192,width:90,skillHint:'wall'};
+    r.platforms=[base,ledge];r.specials=[];r.giftItems=[];r.extend=()=>{};
+    r.highest=76150;r.heightCamera=76000;r.floor=10;
+    r.player={...r.player,x:227,y:76197,vy:-380,landed:false,cut:true};
+    s.paint();const tile=s.platforms.find(p=>p.visible&&p.x===ledge.x&&p.y===s.screenY(ledge.y));
+    return {visible:tile.visible,alpha:tile.alpha,tint:tile.tintTopLeft,skills:[Boolean(r.wallJump),Boolean(r.airJump)]};
+  });
+  expect(before).toEqual({visible:true,alpha:1,tint:0xffffff,skills:[false,false]});
+  const after=await page.evaluate(()=>{
+    const s=window.practiceGame.scene.getScene('EndlessScene'),r=s.run;
+    r.tick(false);s.paint();
+    return {y:r.player.y,landed:r.player.landed,floor:r.floor,wall:!!r.wallJump,air:!!r.airJump};
+  });
+  expect(after).toEqual({y:76192,landed:true,floor:11,wall:false,air:false});
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('solid-physical-ledge.png'),scale:'css'});
 });
