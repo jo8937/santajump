@@ -61,11 +61,20 @@ export class AndromedaLaunch {
         const x=cx+Math.cos(q)*r0,y=cy+Math.sin(q)*r0*.53;
         g.fillStyle(i%3===0?0xffe7a7:0xcbbdfa,open*.73).fillCircle(x,y,1+i%3*.45);
       }
-      g.fillStyle(0x090623,open*.92).fillCircle(cx,cy,r*.31);
-      g.fillStyle(0xffecd2,open).fillCircle(cx,cy,2.5+2*f.dive);
+      g.fillStyle(0x202850,open*.92).fillCircle(cx,cy,r*.31);
+      g.fillStyle(0xdff8ff,open).fillCircle(cx,cy,2.5+3*f.dive);
+      // Passage turns the familiar inward spiral into an outward ejection.
+      const out=smooth(clamp((f.dive-.66)/.34));
+      if(out>0)for(let i=0;i<24;i++){
+        const q=i*TAU/24+f.t*.25;
+        const radial=14+out*(77+i%5*24),tail=8+out*22;
+        const co=Math.cos(q),si=Math.sin(q);
+        g.lineStyle(i%4===0?2:1,i%3===0?0xffefcf:0xc3f2ff,(1-out*.78)*.68);
+        g.lineBetween(cx+co*radial,cy+si*radial,cx+co*(radial+tail),cy+si*(radial+tail));
+      }
     }
-    // A short dark dissolve avoids a hard flash or a visible stage swap.
-    if(f.dive>.80)g.fillStyle(0x0a0821,smooth(clamp((f.dive-.80)/.20))).fillRect(0,0,w,h);
+    // A restrained blue dissolve avoids a full-screen white flash.
+    if(f.dive>.80)g.fillStyle(0x131d3c,.86*smooth(clamp((f.dive-.80)/.20))).fillRect(0,0,w,h);
     return f;
   }
   clear(){this.fx.clear();}

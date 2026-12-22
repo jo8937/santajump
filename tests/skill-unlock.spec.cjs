@@ -49,8 +49,8 @@ test('a newly unlocked skill gathers light around Santa and highlights just its 
     const s=window.skillFxGame.scene.getScene('EndlessScene');
     for(let i=0;i<5;i++){s.accumulator=0;s.update(s.time.now,17);}
     const initialCalls=window.unlockCalls.length;
-    s.run.heightCamera=59730;
-    s.run.player={...s.run.player,x:190,y:70002,vy:-210,landed:false,cut:true};
+    s.run.heightCamera=99730;
+    s.run.player={...s.run.player,x:190,y:100002,vy:-210,landed:false,cut:true};
     s.run.tick(false);
     const next=s.run.nextSky();
     s.resetRun(next.mapSeed,next);

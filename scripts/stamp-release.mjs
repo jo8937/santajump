@@ -2,11 +2,11 @@ import {createHash} from 'node:crypto';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {SKY_BANDS} from '../src/santa/endless/skyBands.ts';
-import {PRACTICE_START_LIVES} from '../src/santa/endless/practiceMode.ts';
+import {CHALLENGE_PRACTICE_STAGES,PRACTICE_START_LIVES,STANDARD_PRACTICE_STAGES} from '../src/santa/endless/practiceMode.ts';
 
 export const releaseAssetId = bytes => createHash('sha256').update(bytes).digest('hex').slice(0,12);
 
+const stageOptions=stages=>stages.map(({id,title,at})=>`<option value="${id}">${title} · ${at} m</option>`).join('');
 const PRACTICE_SLOT = '<!-- PRIVATE_PRACTICE_CONTROL -->';
 
 export function stampRelease(html,{bundle,styles,privatePreview=false}) {
@@ -26,7 +26,8 @@ export function stampRelease(html,{bundle,styles,privatePreview=false}) {
           <input type="hidden" name="mode" value="endless"><input type="hidden" name="practice" value="1">
           <label>Start at stage<select name="stage" required>
             <option value="" selected disabled>Choose a stage</option>
-            ${SKY_BANDS.filter(({at})=>at>0).map(({id,title,at})=>`<option value="${id}">${title} · ${at} m</option>`).join('')}
+            ${stageOptions(STANDARD_PRACTICE_STAGES)}
+            <optgroup label="Challenge sky">${stageOptions(CHALLENGE_PRACTICE_STAGES)}</optgroup>
           </select></label><button type="submit">Start</button>
         </form>`);
   }else output=output.replace(PRACTICE_SLOT,'');

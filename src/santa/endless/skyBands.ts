@@ -54,8 +54,8 @@ export function weatherAt(meters: number) {
   return {snow,clouds,wind};
 }
 
-export function descentHeight(progress: number) {
-  return HOME_STAR_METERS * 10 * Math.pow(1-clamp01(progress),2);
+export function descentHeight(progress: number, summit=HOME_STAR_METERS*10) {
+  return summit * Math.pow(1-clamp01(progress),2);
 }
 
 // The scroll follows a continuous presentation camera rather than quantized

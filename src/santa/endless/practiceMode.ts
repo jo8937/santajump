@@ -1,7 +1,16 @@
 import {saveBest,type Score} from './records.ts';
-import {SKY_BANDS} from './skyBands.ts';
+import {HOME_STAR_METERS,SKY_BANDS} from './skyBands.ts';
 
 export const PRACTICE_START_LIVES=99;
+export type PracticeStage = {id:string;title:string;at:number;challenge?:true};
+export const STANDARD_PRACTICE_STAGES: readonly PracticeStage[]=SKY_BANDS.filter(({at})=>at>0&&at<HOME_STAR_METERS);
+export const CHALLENGE_PRACTICE_STAGES: readonly PracticeStage[]=[
+  {id:'pulsar',title:'Pulsar',at:7000,challenge:true},
+  {id:'magnetar',title:'Magnetar',at:8000,challenge:true},
+  {id:'black-hole',title:'Black Hole',at:8800,challenge:true},
+  {id:'white-hole',title:'White Hole',at:9800,challenge:true},
+];
+const knownPracticeStage=(id:string|null)=>[...STANDARD_PRACTICE_STAGES,...CHALLENGE_PRACTICE_STAGES].find(stage=>stage.id===id);
 
 /** The private host enables this client feature after authenticating the owner. */
 export function isPracticeMode(doc: Pick<Document,'querySelector'>, location: Pick<Location,'search'>) {
@@ -13,14 +22,14 @@ export function isPracticeMode(doc: Pick<Document,'querySelector'>, location: Pi
 export function practiceStage(doc: Pick<Document,'querySelector'>,location: Pick<Location,'search'>) {
   if(!isPracticeMode(doc,location))return undefined;
   const id=new URLSearchParams(location.search).get('stage');
-  return SKY_BANDS.find(band=>band.id===id&&band.at>0);
+  return knownPracticeStage(id);
 }
 
 export function practiceRunHref(practice:boolean,seed?:number,stage?:string) {
   const query=new URLSearchParams({mode:'endless'});
   if(practice){
     query.set('practice','1');
-    if(stage&&SKY_BANDS.some(b=>b.id===stage&&b.at>0))query.set('stage',stage);
+    if(stage&&knownPracticeStage(stage))query.set('stage',stage);
   }
   if(seed!==undefined)query.set('seed',String(seed));
   return '?'+query.toString();

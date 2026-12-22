@@ -1,3 +1,4 @@
+import {ChallengeScenery} from './challengeScenery';
 import {AtmosphereVfx} from './atmosphereVfx';
 import {SKY_BANDS, skyAt, weatherAt, clamp01, scenicOffsets, travelOffsets, nordicTravel} from '../endless/skyBands';
 
@@ -286,6 +287,7 @@ type Layers = {sky: Phaser.GameObjects.Image; far: Phaser.GameObjects.Image; nea
 
 export class EndlessScenery {
   private layers: Layers[]=[];
+  private challenge:ChallengeScenery;
   private vfx: AtmosphereVfx;
   private driftingMist: Phaser.GameObjects.Image[]=[];
   private ground?: Phaser.GameObjects.Image;
@@ -293,6 +295,7 @@ export class EndlessScenery {
   private orbitalBridge?: Phaser.GameObjects.Image;
   public visibleBands: number[]=[];
   constructor(private scene:Phaser.Scene,private width:number,private height:number,private still:boolean) {
+    this.challenge=new ChallengeScenery(scene,width,height,still);
     for(let i=0;i<2;i++) {
       const image=(depth:number)=>scene.add.image(0,0,'bg').setOrigin(0).setDepth(depth).setVisible(false);
       this.layers.push({sky:image(-40+i),far:image(-30+i),near:image(-20+i),index:-1});
@@ -384,8 +387,9 @@ export class EndlessScenery {
     });
   }
 
-  paint(height:number,camera:number,time:number) {
+  paint(height:number,camera:number,time:number,challenge=false,practiceAt?:number) {
     const meters = Math.max(0,height/10);
+    this.challenge.paint(challenge,meters,time,practiceAt);
     const {low,high,mix}=skyAt(meters);
     this.visibleBands=high===low?[low]:[low,high];
     const hasGround=Boolean(this.ground && low<=2);

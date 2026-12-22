@@ -117,3 +117,12 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 마지막 모자 QA: 낙하·가시·크툴루로 1개에서 0개가 되면 별점프 없이 게임오버; 2개에서 1개가 되면 정상 부활. 연습판과 선물 획득도 같은 목숨 규칙을 따른다.
 
 대점프 연속 루트 QA: 벽점프와 독립 상승 높이를 비교하고, 각각의 발판이 자동으로 상승을 발동하는지와 연속 착지 후 필수 경로 복귀를 실제 입력으로 재생한다. 대점프를 전혀 이용하지 않은 기본 경로도 정상 진행해야 한다.
+
+### Owner preview challenge checkpoints
+- The private Developer practice selector has a separate Challenge sky group: Pulsar (7000 m), Magnetar (8000 m), Black Hole (8800 m), and White Hole (9800 m). These are test starts, not public skips.
+- Public HTML must have neither selector nor private marker. A crafted challenge-stage query without the private marker must not activate practice or skip the normal opening.
+- Keep existing standard practice starts, seed propagation, restart behavior, and the practice record-write guard intact. The selector does not offer a finish-only shortcut.
+
+### 10,000m / 2회차
+- `node --test tests/stellar-finale.test.mjs`: 여러 시드의 7,000→10,000m 실물리 경로, 3개의 웜홀 상승량, 벽/공중/다이브 관문, 스킬 없이 지름길 통과 금지, 블랙홀 1회 발판, 2회차 즉시 삭제.
+- `playwright test tests/practice-mode.spec.cjs tests/classic.spec.cjs tests/challenge-scenery.spec.cjs`: 실제 빌드에서 비공개 체크포인트 4개, 웜홀, 10,000m 화이트홀 엔딩, 새 시드 및 누적 상태, 데스크톱 및 iPhone Chromium 에뮬레이션. 실제 iPhone Safari와 사람의 전체 플레이는 별도 미검증.

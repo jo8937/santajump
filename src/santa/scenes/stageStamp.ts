@@ -132,12 +132,21 @@ export class StageStamp {
 
   show(zone:Stage,now:number){
     const style=TILE_STAMPS[zone.id];
-    this.panel.setTexture(stampTexture(this.card.scene,zone)).setDisplaySize(W,H);
+    this.panel.clearTint().setTexture(stampTexture(this.card.scene,zone)).setDisplaySize(W,H);
     this.eyebrow.setText(String(style.index).padStart(2,'0')+' / '+COUNT+'   ·   '+zone.at.toLocaleString('en-US')+' m')
       .setColor(style.accent);
     this.title.setText(zone.title).setScale(1).setVisible(true);
     if(this.title.width>W-SPLIT-18) this.title.setScale((W-SPLIT-18)/this.title.width,1);
     this.hue=Number('0x'+style.accent.slice(1));
+    this.shownAt=now;
+    this.paint(now);
+  }
+
+  showStellar(zone:{name:string;at:number;color:number},now:number){
+    this.panel.setTexture('__WHITE').setDisplaySize(W,H).setTint(0x242b4d);
+    this.eyebrow.setText('✦  '+zone.at.toLocaleString('en-US')+' m').setColor('#'+zone.color.toString(16));
+    this.title.setText(zone.name).setScale(1).setVisible(true);
+    this.hue=zone.color;
     this.shownAt=now;
     this.paint(now);
   }

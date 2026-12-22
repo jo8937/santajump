@@ -9,3 +9,10 @@ export const HOME_STAR_METERS=7000;
 
 // Skill pacing is independent of scenic stage boundaries.
 export const SKILL_UNLOCK_METERS={wall:400,hold:900,air:1500,dive:2100,kick:2700} as const;
+
+// Original 7,000m summit becomes the entrance to the final stretch.
+export const STELLAR_START_METERS=7000;
+export const MAGNETAR_METERS=8000;
+export const EVENT_HORIZON_METERS=8800;
+export const WHITE_HOLE_METERS=9800;
+export const STELLAR_SUMMIT_METERS=10000;
