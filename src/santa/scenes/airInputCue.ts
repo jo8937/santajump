@@ -29,7 +29,7 @@ export class AirInputCue {
       .setScale(santa.scaleX,santa.scaleY).setAngle(santa.angle)
       .setAlpha(santa.alpha).setPosition(santa.x,santa.y);
     this.firstTap.setVisible(feedback.firstTap).setPosition(center,underfoot);
-    // Delay the drawing only, not physics, so very brief taps don't flicker orange.
+    // The model exposes progress only while the brake is physically engaged.
     const p=feedback.diveProgress,g=this.hold.setVisible(p>=.25).setPosition(center,underfoot);
     if(p>=.25){
       g.clear().fillStyle(0x21172b,.88).fillRoundedRect(-13,-3,26,6,3)

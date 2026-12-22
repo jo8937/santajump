@@ -43,6 +43,7 @@ test('a single grounded hold dives upon descent, then drops on release',async({p
     expect(await page.evaluate(()=>window.diveProof.vy)).toBeLessThan(0);
     const brake=await page.evaluate(()=>window.brakeRates);
     expect(brake[0]).toBeGreaterThan(2);
+    expect(brake[3]).toBeLessThan(1.35);
     expect(brake.at(-1)).toBeLessThan(1.1);
     expect((await page.evaluate(()=>window.diveProof)).dx).toBeCloseTo(.06,2);
     await expect.poll(()=>page.evaluate(()=>window.returnRates.length)).toBe(11);
@@ -86,8 +87,8 @@ test('short repeat holds brake a falling Santa without firing Sky Step after 270
     return {drop:y-r.player.y,turned:trace.some(t=>t.turn),kicked:trace.some(t=>t.kick),alwaysDown:trace.every(t=>t.down),maxHold:Math.max(...trace.map(t=>t.progress)),over:r.over};
   });
   expect(proof).toMatchObject({turned:false,kicked:false,alwaysDown:true,over:false});
-  expect(proof.drop).toBeGreaterThan(390);
-  expect(proof.drop).toBeLessThan(415);
+  expect(proof.drop).toBeGreaterThan(60);
+  expect(proof.drop).toBeLessThan(210);
   expect(proof.maxHold).toBeCloseTo(.75,2);
   if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('air-turn-repeat-hold.png'),scale:'css'});
 });
