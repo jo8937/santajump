@@ -637,21 +637,6 @@ export class EndlessScene extends Phaser.Scene {
     const visible = this.run.platforms.concat(this.run.specials).filter(p => (!summit||p.y<summit.y)&&this.screenY(p.y)>-20&&this.screenY(p.y)<this.heightPx);
     this.gimmickGraphic.clear();
     this.paintNewMeltBreaks(visible);
-    const pulse=this.run.stellarPulse;
-    if(pulse){
-      const y=this.screenY(pulse.y), g=this.gimmickGraphic;
-      const color=pulse.attuned?0xb7f4ff:pulse.skill==='dive'?0xf4a8ff:0xff9c90;
-      if(y>-12&&y<this.heightPx+12){
-        if(pulse.live){
-          const opacity=(1+pulse.remaining/15)*(pulse.attuned?.21:.48);
-          g.fillStyle(color,opacity*.25).fillRect(0,y-8,this.widthPx,16);
-          g.lineStyle(2,color,opacity).lineBetween(0,y,this.widthPx,y);
-        }else{
-          g.fillStyle(color,.45*(1-pulse.remaining/42));
-          for(let x=4;x<this.widthPx;x+=15)g.fillRect(x,y,6,1.5);
-        }
-      }
-    }
     let usedSpikes=0,usedMarks=0;
     const glyph = {moving:'↔', crumble:'⌁', ice:'◇', boost:'↑', 'moving-ice':'↔ ◇',
       'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'','long-shelf':'','wall-shelf':'','walker-ledge':'',wormhole:'◈'};
@@ -672,19 +657,6 @@ export class EndlessScene extends Phaser.Scene {
       if(p.kind==='wormhole'){
         img.setTint(0x9ed9ff);
         this.paintWormhole(p.x+p.width/2,y,p.width,now);
-      }
-      if(p.gate){
-        const solid=p.steadyStellar||p.id<=this.run.floor||p===this.run.stellarSkill&&this.run.stellarGateReady;
-        const color={wall:0xffd19d,air:0xa5eeff,dive:0xf3b4ff}[p.gate];
-        img.setTint(color).setAlpha(solid?1:.42);
-        this.gimmickGraphic.lineStyle(solid?2:1,color,solid?.9:.6)
-          .strokeRoundedRect(p.x,y,p.width,17,5);
-      }
-      if(p.tell){
-        const period=p.tell==='wall'?108:186;
-        const wave=(p.steadyStellar||this.reduceMotion) ? .65 : .28+.5*(1-Math.cos(this.run.frames/period*Math.PI*2))/2;
-        this.gimmickGraphic.lineStyle(2,{wall:0xffd19d,air:0xa5eeff,dive:0xf3b4ff}[p.tell],wave)
-          .lineBetween(p.x+1,y-1,p.x+p.width-1,y-1);
       }
       if (p.breakAt !== undefined && Math.floor((p.breakAt-this.run.frames)/5)%2===0) img.setAlpha(this.reduceMotion?.7:.55);
       if (p.kind==='spike') {
@@ -713,8 +685,7 @@ export class EndlessScene extends Phaser.Scene {
         img.setAlpha(img.alpha*(worn?.53:.82));
         this.paintMeltedEdge(p.id,p.x,y+img.displayHeight,p.width,worn,now);
       }
-      const skill=p.tell??p.gate;
-      const badge=p.diveBonus?(p.id===this.run.chargedDivePad?'↑':'↶'):p.steadyStellar&&p.tell?'↗ · ↑↑':skill?{wall:'↗╏',air:'↑↑',dive:'↶'}[skill]:p.kind?glyph[p.kind]:'';
+      const badge=p.diveBonus?(p.id===this.run.chargedDivePad?'↑':'↶'):p.kind?glyph[p.kind]:'';
       if(badge){
         const mark=this.marks[usedMarks]??(this.marks[usedMarks]=this.add.text(0,0,'',{
           fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#081052'
