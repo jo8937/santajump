@@ -2,7 +2,7 @@ import {PRACTICE_START_LIVES} from './practiceMode.ts';
 import {lowestLookbackY,trimLookback,LOOKBACK_REQUIRED_LIMIT,LOOKBACK_OPTIONAL_LIMIT} from './lookback.ts';
 import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
 import {LastKick,LAST_KICK_METERS,LAST_KICK_SPEED} from './lastKick.ts';
-import {ReverseDive} from './reverseDive.ts';
+import {ReverseDive,type DiveSteering} from './reverseDive.ts';
 import {FallingGift} from './fallingGift.ts';
 import {ANDROMEDA_RIFT_METERS, DEEP_SPACE_METERS, FINAL_ASCENT_METERS, HOME_STAR_METERS, LAST_ORBIT_METERS, STELLAR_START_METERS, STELLAR_SUMMIT_METERS, MAGNETAR_METERS, EVENT_HORIZON_METERS, WHITE_HOLE_METERS} from './altitude.ts';
 import {WALL_BOOST_METERS, WALL_BOOST_SPEED, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
@@ -65,7 +65,7 @@ export type Gimmick = 'moving' | 'crumble' | 'ice' | 'boost' | 'spike' | 'blink'
   'moving-ice' | 'crumble-boost' | 'moving-blink' | 'air-shelf' | 'wall-shelf' | 'long-shelf' | 'walker-ledge' | 'wormhole';
 export type StellarSkill='wall'|'air'|'dive';
 const SKILL_BIT={wall:1,air:2,dive:4} as const;
-export type StellarRecipe={hold:number;tap?:number;release?:number;flightFrames:number};
+export type StellarRecipe={hold:number;tap?:number;repress?:number;release?:number;flightFrames:number};
 const WORMHOLE_ARRIVALS=[7450,8430,9280] as const; // launch pads appear ~230m below these rewards
 export type Platform = {
   id: number; x: number; y: number; width: number;
@@ -141,12 +141,11 @@ function horizontal(s: Motion, speed = H_SPEED): [number, Direction] {
   return [x, s.direction];
 }
 
-export function step(s: Motion, held: boolean, platforms: readonly Platform[], xOverride?:number): Motion {
+export function step(s: Motion, held: boolean, platforms: readonly Platform[], steer?:DiveSteering): Motion {
   const support = s.landed && platforms.find(p => p.y === s.y && overlaps(s.x, p));
   const boost = support && boosts(support);
-  const [x, direction] = xOverride===undefined
-    ? horizontal(s,support&&slips(support)?H_SPEED*1.72:H_SPEED)
-    : [Math.max(LOW_X,Math.min(HIGH_X,s.x+s.direction*xOverride)),s.direction];
+  const [x, direction] = horizontal(steer?{...s,direction:steer.direction}:s,
+    steer?.speed??(support&&slips(support)?H_SPEED*1.72:H_SPEED));
   if (s.landed && !held && !boost && platforms.some(p => p.y === s.y && overlaps(x, p))) {
     return stand(x, s.y, direction);
   }
@@ -155,7 +154,10 @@ export function step(s: Motion, held: boolean, platforms: readonly Platform[], x
   let vy = s.landed ? (boost ? support.launchSpeed??BOOST_SPEED : held ? 330 : 0) : s.vy;
   if (held && !cut && ticks <= 6) vy = Math.min(890, vy + 100);
   if (cut && !s.cut && !s.landed && vy > 0) vy *= 0.42;
-  vy -= 1300 / 60;
+  const gravity=1300/60;
+  vy -= steer&&vy<=0?gravity*steer.fallGravity:gravity;
+  // Braking never modifies the ascent or lifts Santa back upward.
+  if(steer&&vy<0)vy*=1-steer.fallDrag;
   const y = s.y + vy / 60;
   if (vy <= 0) {
     let landing: Platform | undefined;
@@ -257,18 +259,20 @@ export function planSkillLedge(origin:Motion,base:Platform,id:number,skill:Stell
   const distance=origin.direction===1?HIGH_X-origin.x:origin.x-LOW_X;
   if(skill==='wall'&&(distance<15||distance>165))return;
   const holdOptions=[15,20,10,24,7,27];
-  for(const hold of holdOptions){
-    const paths=new Map<number,{course:Motion[];activated:boolean}>();
+  for(const hold of holdOptions)for(const delay of (skill==='dive'?[4,10,16]:[0])){
+    const paths=new Map<number,{course:Motion[];returning:boolean[];activated:boolean}>();
     const first=hold+2,last=skill==='wall'?100:53;
     for(let tap=first;tap<=last;tap++){
       let body=origin,mask=0,camera=origin.y-view*.36;
-      const course:Motion[]=[];
+      const course:Motion[]=[],returning:boolean[]=[];
+      let diveClear=false;
       const wall=new WallBoost(),air=new AirJump(),dive=new ReverseDive();
       for(let i=0;i<170;i++){
-        const held=i<hold||(i>=tap&&i<(skill==='dive'?tap+86:tap+1));
-        const prev=body,steer=prev.landed?undefined:dive.horizontal(held);
-        body=step(steer?{...prev,direction:steer.direction}:prev,held,[],steer?.speed);
-        const bounced=!steer&&!prev.landed&&prev.direction!==body.direction;
+        const held=i<hold||i===tap||delay>0&&i>=tap+delay;
+        const prev=body,steer=prev.landed?undefined:dive.sample(held,prev.direction);
+        body=step(prev,held,[],steer);
+        const bounced=!prev.landed&&(steer?.direction??prev.direction)!==body.direction;
+        if(bounced){dive.reset();diveClear=false;}
         const descending=prev.vy<0&&body.vy<0;
         const w=wall.update({frame:i,peak:origin.y,held,airborne:body.y>=camera-view*.83&&
           (!descending||screenY(body.y,camera,view)-RADIUS*2<view),descending,
@@ -276,15 +280,15 @@ export function planSkillLedge(origin:Motion,base:Platform,id:number,skill:Stell
         if(w.launch){mask|=1;body={...body,vy:WALL_BOOST_SPEED,cut:true};}
         if(air.update({peak:origin.y,held,airborne:body.y>=camera-view*.83,fromGround:prev.landed,
           wallLaunch:Boolean(w.launch),upwardVelocity:body.vy})){
-          mask|=2;body={...body,vy:AIR_JUMP_SPEED,cut:true};dive.arm(origin.y,body.direction);
+          mask|=2;body={...body,vy:AIR_JUMP_SPEED,cut:true};dive.arm(origin.y);
         }
-        const turn=dive.beginDescent(held,screenY(body.y,camera,view)<view,body.vy);
-        if(turn){mask|=4;body={...body,direction:turn};}
-        course.push(body);
+        const turn=dive.beginDescent(screenY(body.y,camera,view)<view,body.vy,body.direction);
+        if(turn){mask|=4;diveClear=true;body={...body,direction:turn};}
+        course.push(body);returning.push(diveClear);
         camera=Math.max(camera,body.y-view*.36);
         if(body.y<origin.y-5||body.y<camera-view*.83)break;
       }
-      paths.set(tap,{course,activated:Boolean(mask&SKILL_BIT[skill])&&
+      paths.set(tap,{course,returning,activated:Boolean(mask&SKILL_BIT[skill])&&
         (skill==='wall'||!(mask&1))});
     }
     for(let tap=first+1;tap<last;tap++){
@@ -294,9 +298,9 @@ export function planSkillLedge(origin:Motion,base:Platform,id:number,skill:Stell
       for(const y of goalY===undefined?[63,85,107,126,145,163,181,200].map(margin=>Math.floor(minPeak-margin)):[goalY]){
         if(y>minPeak-19)continue;
         if(y-origin.y<(skill==='wall'?412:328))continue;
-        const hits=batch.map(({course})=>{
+        const hits=batch.map(({course,returning})=>{
           const tick=course.findIndex((m,i)=>i>0&&m.vy<0&&m.y<=y&&course[i-1].y>=y);
-          return tick<0?undefined:{tick,pose:course[tick]};
+          return tick<0||skill==='dive'&&!returning[tick]?undefined:{tick,pose:course[tick]};
         });
         if(hits.some(h=>!h))continue;
         const mid=hits[1]!,width=skill==='dive'?88:76;
@@ -307,7 +311,7 @@ export function planSkillLedge(origin:Motion,base:Platform,id:number,skill:Stell
         const platform:Platform={id,x,y,width,skillHint:skill};
         const pose=stand(mid.pose.x,y,mid.pose.direction);
         return {platform,landed:pose,flightFrames:mid.tick+1,releaseAfter:hold,
-          recipe:{hold,tap,release:skill==='dive'?tap+86:tap+1,flightFrames:mid.tick+1}};
+          recipe:{hold,tap,...(delay?{repress:tap+delay}:{}),release:delay?tap+170:tap+1,flightFrames:mid.tick+1}};
       }
     }
   }
@@ -844,6 +848,7 @@ export class Run {
     return this.platforms.find(isWaiting)??this.parkedAnchors.find(a=>isWaiting(a.platform))?.platform;
   }
   private diveReturnedThisFlight=false;
+  public diveInterrupted=false;
   private lastChallengeY=STELLAR_START_METERS*10-650;
   private nextWormhole=0;
   private diveReturnY:number|undefined;
@@ -1735,9 +1740,14 @@ export class Run {
     const used=lift.landed&&world.find(p=>p.meltBreakAt!==undefined&&p.y===lift.y&&overlaps(lift.x,p));
     if(divingLaunch)world=world.map(p=>p===charge!.platform?{...p,kind:'boost'}:p);
     const launching=lift.landed&&world.find(p=>boosts(p)&&p.y===lift.y&&overlaps(lift.x,p));
-    const steer=lift.landed?undefined:this.diveCharge.horizontal(held);
-    this.player=step(steer?{...lift,direction:steer.direction}:lift,held,world,steer?.speed);
-    if(this.player.landed)this.diveCharge.reset();
+    const steer=lift.landed?undefined:this.diveCharge.sample(held,lift.direction,1/this.santaSpeed);
+    this.player=step(lift,held,world,steer);
+    const bounced=!lift.landed&&(steer?.direction??lift.direction)!==this.player.direction;
+    if(this.player.landed||bounced){
+      this.diveInterrupted||=this.diveCharge.engaged;
+      this.diveCharge.reset();
+      if(!this.player.landed)this.diveReturnedThisFlight=false;
+    }
     if(summit&&!lift.landed&&this.player.landed&&this.player.y===summit.y){
       this.homeStarLanded=true;
       this.highest=this.summitHeight;
@@ -1770,14 +1780,13 @@ export class Run {
       this.longJump={frame:this.frames,x:this.player.x,y:this.player.y};
       this.lookbackWide=true;
     }
-    const bounced=!steer&&!lift.landed&&!this.player.landed&&lift.direction!==this.player.direction;
     const descending=lift.vy<0&&this.player.vy<0;
     const wall=this.wallBoost.update({
       frame:this.frames,peak:Math.max(this.skillPeak,this.player.y),held,
       airborne:!this.player.landed&&this.player.y>=this.heightCamera-this.view*.83&&
         (!descending||screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view),
       descending,
-      contact:bounced?(this.player.direction===1?'left':'right'):undefined,
+      contact:bounced&&!this.player.landed?(this.player.direction===1?'left':'right'):undefined,
     });
     if(wall.armed){
       this.wallContact={frame:this.frames,x:wall.armed==='left'?LOW_X:HIGH_X,y:this.player.y,side:wall.armed,recovery:wall.recovery};
@@ -1795,20 +1804,22 @@ export class Run {
     if(airLaunch){
       this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
       this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
-      this.diveCharge.arm(Math.max(this.skillPeak,this.player.y),this.player.direction);
+      this.diveCharge.arm(Math.max(this.skillPeak,this.player.y));
       this.lookbackWide=true;
     }
-    const diveDirection=this.diveCharge.beginDescent(held,!this.player.landed&&
-      screenY(this.player.y,this.heightCamera,this.view)<this.view,this.player.vy);
+    const diveDirection=this.diveCharge.beginDescent(!this.player.landed&&
+      screenY(this.player.y,this.heightCamera,this.view)<this.view,this.player.vy,this.player.direction);
     if(diveDirection){
       this.diveReturnedThisFlight=true;
       this.player={...this.player,direction:diveDirection};
       this.reverseDive={frame:this.frames,x:this.player.x,y:this.player.y};
     }
     const canKick=Math.max(this.skillPeak,this.player.y)>=LAST_KICK_METERS*10&&
-      this.deepSpaceJump.chargeSpent&&!steer&&!diveDirection&&
+      this.deepSpaceJump.chargeSpent&&!this.diveCharge.committed&&
       this.player.vy<0&&screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view;
     if(this.recoveryKick.update(this.frames,held,this.player.landed||wasOnGround,canKick)){
+      this.diveCharge.reset();
+      this.diveReturnedThisFlight=false;
       this.player={...this.player,vy:LAST_KICK_SPEED,cut:true};
       this.lastKick={frame:this.frames,x:this.player.x,y:this.player.y};
     }
@@ -1858,6 +1869,7 @@ export class Run {
     this.wallJump=undefined;
     this.airJump=undefined;
     this.reverseDive=undefined;
+    this.diveInterrupted=false;
     this.lastKick=undefined;
     this.longJump=undefined;
     this.boostLaunch=undefined;

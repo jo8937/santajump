@@ -162,7 +162,7 @@ test('all four stellar developer jumps render and the Pulsar wormhole exits into
         const rec=target.stellarRecipe;
         for(let i=0;i<260&&r.floor===from;i++){
           const before=r.heightCamera;
-          r.tick(i<(rec?.hold??target.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
+          r.tick(i<(rec?.hold??target.releaseAfter)||(rec?.tap!==undefined&&(i===rec.tap||i>=(rec.repress??rec.tap)&&i<rec.release)));
           if(!r.player.landed&&target.platform.skillHint&&target.platform.steadyStellar)
             flightPan+=Math.max(0,r.heightCamera-before);
           if(target.platform.skillHint&&target.platform.steadyStellar&&r.floor>=target.platform.id){
@@ -212,7 +212,7 @@ test('Magnetar floor stays solid without diving, then turns gold and boosts a re
         if(!n)return {missing:true};
         const recipe=(dive?n.diveRecipe:undefined)??n.stellarRecipe;
         for(let i=0;i<260&&from===r.floor;i++){
-          r.tick(i<(recipe?.hold??n.releaseAfter)||(recipe?.tap!==undefined&&i>=recipe.tap&&i<recipe.release));
+          r.tick(i<(recipe?.hold??n.releaseAfter)||(recipe?.tap!==undefined&&(i===recipe.tap||i>=(recipe.repress??recipe.tap)&&i<recipe.release)));
           if(r.reverseDive)returned=true;
           if(r.rescue||r.over)return {failed:true};
         }
