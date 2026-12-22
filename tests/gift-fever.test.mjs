@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run, planNext, seedRandom, startingPlatform, startingMotion} from '../src/santa/endless/ascent.ts';
 import {GiftFever,GIFT_FEVER_METERS,GIFT_FEVER_FRAMES,GIFT_FEVER_MAX_DROPS,GIFT_FEVER_MAX_ACTIVE,
-  GIFT_FEVER_ID_BASE,MAX_RUN_GIFTS,MAX_LIFE_GIFT_TARGET} from '../src/santa/endless/giftFever.ts';
+  GIFT_FEVER_ID_BASE,MAX_RUN_GIFTS} from '../src/santa/endless/giftFever.ts';
 
 const peak=GIFT_FEVER_METERS*10;
 function frame(number,lowest=peak,player={x:200,y:peak,direction:1}){
@@ -63,7 +63,7 @@ test('a falling fever drop is collected through the visible gameplay footprint a
   }
 });
 
-test('all gift sources share a 300 ceiling and 160 is the last extra-life target',()=>{
+test('gift sources stay active past 300 and share the 9999 ceiling',()=>{
   const run=new Run(77,640);
   let id=90_000_000;
   const fill=(target)=>{
@@ -74,19 +74,22 @@ test('all gift sources share a 300 ceiling and 160 is the last extra-life target
     }
   };
   fill(159);
-  assert.equal(run.nextLifeAt,MAX_LIFE_GIFT_TARGET);
+  assert.equal(run.nextLifeAt,160);
   const stock=run.extraLives;
   fill(160);
   assert.equal(run.extraLives,stock+1);
-  assert.equal(run.nextLifeAt,undefined);
-  fill(MAX_RUN_GIFTS-1);
+  assert.equal(run.nextLifeAt,320);
+  fill(321);
+  assert.equal(run.nextLifeAt,640);
+  assert.equal(run.giftCapReached,false);
+  run.gifts=MAX_RUN_GIFTS-1;
   run.player=startingMotion();
   run.giftItems.push({id:id++,x:200,y:28},{id:id++,x:200,y:28});
   run.fallingGift.warning={x:200,at:run.frames+1};
   run.tick(false);
-  assert.equal(run.gifts,300);
+  assert.equal(run.gifts,MAX_RUN_GIFTS);
   assert.equal(run.giftPickups.length,1);
-  assert.equal(run.extraLives,stock+1);
+  assert.equal(run.extraLives,stock+7);
   assert.equal(run.nextLifeAt,undefined);
   assert.equal(run.giftCapReached,true);
   assert.deepEqual(run.giftItems,[]);
@@ -96,7 +99,7 @@ test('all gift sources share a 300 ceiling and 160 is the last extra-life target
   run.player=startingMotion();
   run.giftItems.push({id:id++,x:200,y:28});
   run.tick(false);
-  assert.equal(run.gifts,300);
+  assert.equal(run.gifts,MAX_RUN_GIFTS);
   assert.deepEqual(run.giftItems,[]);
   assert.deepEqual(run.giftPickups,[]);
   assert.equal(new Run(77).giftFever.phase,'ready');
