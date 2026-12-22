@@ -23,7 +23,10 @@ test('public DEV popup is a corner control, and only practice opt-in enables sta
   const dev=page.getByRole('button',{name:'Developer practice'});
   const popup=page.getByRole('dialog',{name:'Developer practice'});
   const start=page.getByRole('link',{name:'Game Start',exact:true});
-  await expect(dev).toBeVisible();
+  await expect(dev).toBeVisible(); // a hit-testable, visually transparent box
+  await expect(dev).toHaveText('');
+  await expect(dev).toHaveCSS('opacity','0');
+  await expect(dev).toHaveAttribute('tabindex','-1');
   await expect(start).toBeVisible();
   const geometry=await dev.evaluate(el=>{
     const r=el.getBoundingClientRect(),shell=el.closest('.shell').getBoundingClientRect();
@@ -34,8 +37,18 @@ test('public DEV popup is a corner control, and only practice opt-in enables sta
   expect(geometry.width).toBeGreaterThanOrEqual(44);
   expect(geometry.height).toBeGreaterThanOrEqual(44);
   await expect(popup).toBeHidden();
+  // Verify the rendered pixels, not just the CSS: hiding the hit area must
+  // leave the entire corner unchanged.
+  const box=await dev.boundingBox();
+  const clip={x:Math.floor(box.x),y:Math.floor(box.y),width:Math.floor(box.width),height:Math.floor(box.height)};
+  const shownPixels=await page.screenshot({clip});
+  await dev.evaluate(el=>el.hidden=true);
+  const removedPixels=await page.screenshot({clip});
+  expect(shownPixels.equals(removedPixels)).toBe(true);
+  await dev.evaluate(el=>el.hidden=false);
   if(isMobile)await page.screenshot({path:info.outputPath('public-dev-title.png'),scale:'css'});
-  await dev.click();
+  else {await dev.hover();await expect(dev).toHaveCSS('opacity','0');}
+  if(isMobile)await dev.tap();else await dev.click();
   await expect(popup).toBeVisible();
   await expect(popup.getByText('99 lives · All skills · No records')).toBeVisible();
   const select=popup.getByRole('combobox',{name:'Start at stage'});
@@ -45,7 +58,8 @@ test('public DEV popup is a corner control, and only practice opt-in enables sta
   await popup.getByRole('button',{name:'Cancel'}).click();
   await expect(popup).toBeHidden();
   await expect(dev).toBeFocused();
-  await dev.click();
+  await expect(dev).toHaveCSS('opacity','0');
+  if(isMobile)await dev.tap();else await dev.click();
   await select.selectOption('white-hole');
   await popup.getByRole('button',{name:'Start',exact:true}).click();
   await expect(page.locator('canvas')).toBeVisible();
@@ -78,6 +92,8 @@ test('private practice starts at 99, shows gains and spending, and never saves M
   await page.goto('/');
   const dev=page.getByRole('button',{name:'Developer practice'});
   await expect(dev).toBeVisible();
+  await expect(dev).toHaveText('DEV');
+  await expect(dev).toHaveCSS('opacity','0.58');
   await dev.click();
   const popup=page.getByRole('dialog',{name:'Developer practice'});
   await expect(popup).toBeVisible();

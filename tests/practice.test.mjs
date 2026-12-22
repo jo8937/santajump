@@ -10,7 +10,8 @@ const opts={bundle:Buffer.from('js'),styles:Buffer.from('css')};
 test('public and private releases use the same explicit unranked practice opt-in',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const normal=stampRelease(html,opts), preview=stampRelease(html,{...opts,privatePreview:true});
-  assert.equal(normal,preview);
+  assert.match(normal,/aria-controls="practice-dialog" hidden tabindex="-1"><\/button>/);
+  assert.match(preview,/aria-controls="practice-dialog" hidden data-visible-dev>DEV<\/button>/);
   assert.match(normal,/id="practice-open"/);
   assert.match(normal,/id="practice-dialog"/);
   assert.doesNotMatch(normal,/santajump-private-preview/);
@@ -51,7 +52,8 @@ test('repeat practice rescues consume exactly one of the 99 starting lives',()=>
 test('challenge practice checkpoint links require explicit practice opt-in on either host',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   const normal=stampRelease(html,opts),preview=stampRelease(html,{...opts,privatePreview:true});
-  assert.equal(normal,preview);
+  assert.match(normal,/aria-controls="practice-dialog" hidden tabindex="-1"><\/button>/);
+  assert.match(preview,/aria-controls="practice-dialog" hidden data-visible-dev>DEV<\/button>/);
   for(const [id,at] of [['pulsar',7000],['magnetar',8000],['black-hole',8800],['white-hole',9800]]){
     const href=practiceRunHref(true,77,id);
     assert.equal(href,`?mode=endless&practice=1&stage=${id}&seed=77`);
