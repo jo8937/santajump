@@ -19,7 +19,7 @@ import {GIFT_FEVER_FRAMES,GIFT_FEVER_ID_BASE,MAX_RUN_GIFTS} from '../endless/gif
 import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, Score} from '../endless/records';
-import {isPracticeMode, practiceStage, practiceRunHref, saveScoredBest} from '../endless/practiceMode';
+import {isPracticeMode, practiceStage, practiceRunHref, reachedRetryStage, saveScoredBest} from '../endless/practiceMode';
 
 export class EndlessScene extends Phaser.Scene {
   public run: Run;
@@ -38,6 +38,7 @@ export class EndlessScene extends Phaser.Scene {
   private resultAt: number | undefined;
   private retryAt: number | undefined;
   private retrySeed: number | undefined;
+  private retryStageAt: number | undefined;
   private waitForRelease = false;
   private space: Phaser.Input.Keyboard.Key;
   private platforms: Phaser.GameObjects.Image[] = [];
@@ -210,6 +211,11 @@ export class EndlessScene extends Phaser.Scene {
     };
     const same = document.getElementById('retry-run') as HTMLAnchorElement;
     const fresh = document.getElementById('new-run') as HTMLAnchorElement;
+    const stage = document.getElementById('retry-stage') as HTMLButtonElement;
+    const stageClick = () => {
+      if(!stage.hidden) this.beginRetry(true,reachedRetryStage(this.run.highest)?.at);
+    };
+    stage.addEventListener('click',stageClick);
     const retry = (event: MouseEvent, sameMap: boolean) => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
@@ -219,9 +225,13 @@ export class EndlessScene extends Phaser.Scene {
     const freshClick = (event: MouseEvent) => retry(event, false);
     const resultSpace = (event: KeyboardEvent) => {
       if (event.code !== 'Space' || this.resultAt === undefined
-          || (document.activeElement !== same && document.activeElement !== fresh)) return;
+          || (document.activeElement !== same && document.activeElement !== fresh &&
+            document.activeElement !== stage)) return;
       event.preventDefault();
-      if (!event.repeat) this.beginRetry(document.activeElement === same);
+      if (!event.repeat) {
+        if(document.activeElement===stage)stageClick();
+        else this.beginRetry(document.activeElement === same);
+      }
     };
     same.addEventListener('click', sameClick);
     fresh.addEventListener('click', freshClick);
@@ -243,6 +253,7 @@ export class EndlessScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-SPACE', keyboardStart);
     this.events.once('shutdown', () => {
       same.removeEventListener('click', sameClick);
+      stage.removeEventListener('click',stageClick);
       fresh.removeEventListener('click', freshClick);
       window.removeEventListener('keydown', resultSpace);
       this.pauseMenu.destroy();
@@ -753,7 +764,8 @@ export class EndlessScene extends Phaser.Scene {
     }
     if(this.skillHud.hidden===show)this.skillHud.hidden=!show;
     this.label.setText(Math.floor(this.run.scoreHeight / 10) + ' m');
-    this.stats.setText(this.run.isPractice ? 'Practice  ·  Gifts ' + this.run.gifts
+    this.stats.setText(this.run.isStageRetry ? 'Stage retry  ·  Gifts ' + this.run.gifts
+      : this.run.isPractice ? 'Practice  ·  Gifts ' + this.run.gifts
       : 'Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
   }
 
@@ -1000,7 +1012,7 @@ export class EndlessScene extends Phaser.Scene {
     this.soundRescue.stop();
     if(VOLUME[this.audioMode].gift) this.soundGift.play({volume:VOLUME[this.audioMode].gift});
     // Commit the record before the animation or a potential tab close.
-    this.best=saveScoredBest(this.run.isPractice,()=>window.localStorage,
+    this.best=saveScoredBest(this.run.isPractice||this.run.isStageRetry,()=>window.localStorage,
       {height:Math.floor(this.run.scoreHeight),gifts:this.run.gifts},this.best).best;
     this.audioButton.hidden=true;
     this.speedButton.hidden=true;
@@ -1091,7 +1103,7 @@ export class EndlessScene extends Phaser.Scene {
     const panel = document.getElementById('run-result')!;
     const report = document.getElementById('run-height')!;
     const score = {height: Math.floor(this.run.scoreHeight), gifts: this.run.gifts};
-    const saved = saveScoredBest(this.run.isPractice,() => window.localStorage,score,this.best);
+    const saved = saveScoredBest(this.run.isPractice||this.run.isStageRetry,() => window.localStorage,score,this.best);
     document.getElementById('run-title')!.textContent = 'Run over';
     this.best = saved.best;
     this.wallJumpCue.hide();
@@ -1101,11 +1113,17 @@ export class EndlessScene extends Phaser.Scene {
     this.speedButton.inert=true;
     this.pauseMenu.setAvailable(false);
     report.textContent = Math.floor(score.height / 10) + ' m · Gifts ' + score.gifts;
-    document.getElementById('run-record')!.textContent = this.run.isPractice ? 'Practice · Score not saved' :
+    document.getElementById('run-record')!.textContent = this.run.isStageRetry ? 'Stage retry · Score not saved' : this.run.isPractice ? 'Practice · Score not saved' :
       (saved.improved && saved.persisted ? 'New best: ' : 'Best: ')
       + Math.floor(this.best.height / 10) + ' m · Gifts ' + this.best.gifts
       + (saved.improved && !saved.persisted ? ' (not saved)' : '');
-    document.getElementById('retry-run')!.setAttribute('href',practiceRunHref(this.run.isPractice,this.seed,this.practiceStart?.id));
+    const stage=this.run.isPractice?undefined:reachedRetryStage(this.run.highest);
+    const stageButton=document.getElementById('retry-stage')!;
+    const sameButton=document.getElementById('retry-run')!;
+    stageButton.hidden=!stage;
+    if(stage)stageButton.textContent='Retry '+stage.title+' · '+stage.at.toLocaleString('en-US')+' m';
+    sameButton.classList.toggle('primary',!stage);
+    sameButton.setAttribute('href',practiceRunHref(this.run.isPractice,this.seed,this.practiceStart?.id));
     document.getElementById('new-run')!.setAttribute('href',practiceRunHref(this.run.isPractice,undefined,this.practiceStart?.id));
     panel.hidden = false;
     this.rescueHint.setVisible(false);
@@ -1115,19 +1133,20 @@ export class EndlessScene extends Phaser.Scene {
     for (const star of this.giftTrail) star.setVisible(false);
     this.resultSanta.setVisible(true).setTexture('scg', 2).setAngle(0);
     this.paintResult(this.resultAt);
-    document.getElementById('retry-run')!.focus({preventScroll:true});
+    (stage?stageButton:sameButton).focus({preventScroll:true});
   }
 
-  private beginRetry(sameMap: boolean) {
+  private beginRetry(sameMap: boolean, stageAt?:number) {
     if (this.resultAt === undefined || this.retryAt !== undefined) return;
     this.retryAt = this.time.now;
+    this.retryStageAt=stageAt;
     this.retrySeed = sameMap ? this.seed : (this.seed + 1 + Math.floor(Math.random() * 0xffffffff)) >>> 0;
     this.unlockAudio();
     const panel = document.getElementById('run-result')!;
     panel.classList.add('retrying');
     (panel.firstElementChild as HTMLElement).inert = true;
     if (document.activeElement instanceof HTMLElement && panel.contains(document.activeElement)) document.activeElement.blur();
-    if (this.endingDone || this.reduceMotion) this.resetRun(this.retrySeed);
+    if (this.endingDone || this.reduceMotion) this.resetRun(this.retrySeed,undefined,this.retryStageAt);
     else this.paintResult(this.retryAt);
   }
 
@@ -1165,10 +1184,10 @@ export class EndlessScene extends Phaser.Scene {
       this.portrait.setFrame(0);
       this.resultSanta.setFrame(this.retrySeed === this.seed ? 0 : 1).setScale(scale * (1 - .42 * t))
         .setPosition(this.widthPx / 2 + 24 * t, y + 21 - (y + this.resultSanta.displayHeight/2 + 48) * (1 - (1 - t) ** 3));
-    } else this.resetRun(this.retrySeed!);
+    } else this.resetRun(this.retrySeed!,undefined,this.retryStageAt);
   }
 
-  private resetRun(seed:number,continuing?:Run) {
+  private resetRun(seed:number,continuing?:Run,stageAt?:number) {
     for(const effect of this.children.list.slice()){
       if(effect.name==='gift-box-bonus'){this.tweens.killTweensOf(effect);effect.destroy();}
     }
@@ -1189,6 +1208,7 @@ export class EndlessScene extends Phaser.Scene {
     this.speedButton.hidden=false;
     this.pauseMenu.setAvailable(true);
     this.resultAt = this.retryAt = this.retrySeed = this.endingAt = undefined;
+    this.retryStageAt=undefined;
     this.endingDone = false;
     this.endingRevealed=false;
     this.andromedaLaunch.clear();
@@ -1206,6 +1226,10 @@ export class EndlessScene extends Phaser.Scene {
     if(continuing) {this.practiceStart=undefined;url.searchParams.delete('stage');}
     history.replaceState(history.state, '', url);
     const speed=this.run.santaSpeed;
+    if(stageAt!==undefined&&!this.run.isPractice){
+      const candidate=new Run(seed,this.heightPx,false,true,true);
+      continuing=candidate.startStageRetryAt(stageAt,this.run.lapOffset)?candidate:undefined;
+    }
     this.run = continuing??this.makeRun(seed,this.run.isPractice);
     this.run.santaSpeed=speed;
     this.paintSantaSpeed();
