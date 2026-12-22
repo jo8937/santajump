@@ -20,8 +20,8 @@ import {FEVER_BOX_SIZE,GIFT_BOX_SIZE} from '../endless/giftBox';
 import {GIFT_FEVER_FRAMES,GIFT_FEVER_ID_BASE,MAX_RUN_GIFTS} from '../endless/giftFever';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
-import {readBest, Score} from '../endless/records';
-import {isPracticeMode, practiceStage, reachedRetryStage, saveScoredBest} from '../endless/practiceMode';
+import {readSoloBest,saveRunBest,type RunRecordKind,type Score} from '../endless/records';
+import {isPracticeMode, practiceStage, reachedRetryStage} from '../endless/practiceMode';
 
 export class EndlessScene extends Phaser.Scene {
   public run: Run;
@@ -114,7 +114,7 @@ export class EndlessScene extends Phaser.Scene {
       ? Number(raw) : (Math.random() * 0x100000000) >>> 0;
     this.practiceStart=practiceStage(document,location);
     this.run=this.makeRun(this.seed,isPracticeMode(document,location));
-    this.best = readBest(() => window.localStorage);
+    this.best = readSoloBest(() => window.localStorage);
     this.reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.scenery = new EndlessScenery(this, this.widthPx, this.heightPx, this.reduceMotion);
     this.meteorGraphic=this.add.graphics().setDepth(1.7);
@@ -749,9 +749,12 @@ export class EndlessScene extends Phaser.Scene {
     }
     if(this.skillHud.hidden===show)this.skillHud.hidden=!show;
     this.label.setText(Math.floor(this.run.scoreHeight / 10) + ' m');
-    this.stats.setText(this.run.isStageRetry ? 'Stage retry  ·  Gifts ' + this.run.gifts
-      : this.run.isPractice ? 'Practice  ·  Gifts ' + this.run.gifts
+    this.stats.setText(this.run.isPractice ? 'Practice  ·  Gifts ' + this.run.gifts
       : 'Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
+  }
+
+  private get recordKind(): RunRecordKind {
+    return this.run.isPractice?'practice':this.run.isStageRetry?'checkpoint':'standard';
   }
 
   private paintFever() {
@@ -998,8 +1001,8 @@ export class EndlessScene extends Phaser.Scene {
     this.soundRescue.stop();
     if(VOLUME[this.audioMode].gift) this.soundGift.play({volume:VOLUME[this.audioMode].gift});
     // Commit the record before the animation or a potential tab close.
-    this.best=saveScoredBest(this.run.isPractice||this.run.isStageRetry,()=>window.localStorage,
-      {height:Math.floor(this.run.scoreHeight),gifts:this.run.gifts},this.best).best;
+    this.best=saveRunBest(()=>window.localStorage,
+      {height:Math.floor(this.run.scoreHeight),gifts:this.run.gifts},this.best,this.recordKind).best;
     this.audioButton.hidden=true;
     this.speedButton.hidden=true;
     this.skillHud.hidden=true;
@@ -1088,9 +1091,9 @@ export class EndlessScene extends Phaser.Scene {
     this.stageStamp.hide();
     const panel = document.getElementById('run-result')!;
     const report = document.getElementById('run-height')!;
-    const previousBest=readBest(()=>window.localStorage);
+    const previousBest=readSoloBest(()=>window.localStorage);
     const score = {height: Math.floor(this.run.scoreHeight), gifts: this.run.gifts};
-    const saved = saveScoredBest(this.run.isPractice||this.run.isStageRetry,() => window.localStorage,score,this.best);
+    const saved = saveRunBest(() => window.localStorage,score,this.best,this.recordKind);
     document.getElementById('run-title')!.textContent = 'Run over';
     this.best = saved.best;
     this.wallJumpCue.hide();
@@ -1108,19 +1111,19 @@ export class EndlessScene extends Phaser.Scene {
     const zone=challengeSceneryAt(localMeters)?.name??stageAt(localMeters).title;
     document.getElementById('run-stage')!.textContent=(this.run.skyLap>1?'Lap '+this.run.skyLap+' · ':'')+zone;
     document.getElementById('run-gifts')!.textContent='Gifts collected · '+format(score.gifts);
-    const newBest=saved.improved&&saved.persisted&&!this.run.isPractice&&!this.run.isStageRetry;
+    const newBest=saved.improved&&saved.persisted;
     panel.toggleAttribute('data-new-best',newBest);
     document.getElementById('run-best-badge')!.hidden=!newBest;
     const difference=meters-Math.floor(previousBest.height/10);
     const gain=newBest&&previousBest.height>0&&difference>0?' · +'+format(difference)+' m':'';
-    document.getElementById('run-record')!.textContent = this.run.isStageRetry ? 'Stage retry · Score not saved' : this.run.isPractice ? 'Practice · Score not saved' :
+    document.getElementById('run-record')!.textContent = this.run.isPractice ? 'Practice · Score not saved' :
       'Best: '+format(Math.floor(this.best.height / 10))+' m · Gifts '+format(this.best.gifts)
       +gain+(saved.improved&&!saved.persisted?' (not saved)':'');
     if(newBest&&VOLUME[this.audioMode].unlock)this.soundUnlock.play({volume:VOLUME[this.audioMode].unlock});
     const stage=this.run.isPractice?undefined:reachedRetryStage(this.run.highest);
     const retryButton=document.getElementById('retry-run')!;
     retryButton.textContent=stage?'Retry '+stage.title+' · '+stage.at.toLocaleString('en-US')+' m':'Retry';
-    paintLeaderboard(document.getElementById('result-ranking')!,!this.run.isPractice&&!this.run.isStageRetry);
+    paintLeaderboard(document.getElementById('result-ranking')!,this.recordKind);
     panel.hidden = false;
     this.rescueHint.setVisible(false);
     this.paintLife(false,true);

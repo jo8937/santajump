@@ -3,7 +3,10 @@ const {test,expect}=require('@playwright/test');
 test.beforeEach(async({page,isMobile})=>{
   if(isMobile)await page.setViewportSize({width:320,height:580});
   await page.addInitScript(()=>{
-    localStorage.setItem('santajump.endless.record.v1',JSON.stringify({height:51000,gifts:19}));
+    if(!sessionStorage.getItem('scoreFixtureInitialized')){
+      localStorage.setItem('santajump.endless.record.v1',JSON.stringify({height:51000,gifts:19}));
+      sessionStorage.setItem('scoreFixtureInitialized','1');
+    }
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
       const Game=p.Game;p.Game=class extends Game{constructor(...a){super(...a);window.resultGame=this;}};
@@ -32,6 +35,7 @@ test('a ranked new best highlights altitude and stage, fits two action controls,
   await expect(page.locator('#run-record')).toHaveText('Best: 5,256 m · Gifts 43 · +156 m');
   await expect(page.locator('#run-result')).toHaveAttribute('data-new-best','');
   await expect(page.locator('#run-best-badge')).toBeVisible();
+  await expect(page.locator('#result-ranking .rank-leader')).toHaveText('#1 You · 5,256 m');
   const layout=await page.evaluate(()=>{
     const panel=document.querySelector('#run-result>div'),q=document.querySelector('#run-meters'),r=document.querySelector('#run-title'),actions=[...document.querySelectorAll('#run-result .action:not([hidden])')];
     return {scoreSize:parseFloat(getComputedStyle(q).fontSize),titleSize:parseFloat(getComputedStyle(r).fontSize),top:panel.getBoundingClientRect().top,bottom:panel.getBoundingClientRect().bottom,
@@ -53,7 +57,9 @@ test('a ranked new best highlights altitude and stage, fits two action controls,
   await expect(page.locator('#run-best-badge')).toBeHidden();
   await expect(page.locator('#run-result')).not.toHaveAttribute('data-new-best','');
   await expect(page.locator('#run-stage')).toHaveText('Snowcap Ridge');
-  await expect(page.locator('#run-record')).toHaveText('Stage retry · Score not saved');
+  await expect(page.locator('#run-record')).toHaveText('Best: 5,256 m · Gifts 43');
+  await page.locator('#run-result').getByRole('link',{name:'Title screen'}).click();
+  await expect(page.locator('#title-ranking .rank-leader')).toHaveText('#1 You · 5,256 m');
 });
 
 test('lap and challenge stage are correct; reduced motion and practice never fake a new best',async({page})=>{
@@ -69,25 +75,34 @@ test('lap and challenge stage are correct; reduced motion and practice never fak
   await expect(page.locator('#run-stage')).toHaveText('Lap 3 · White Hole');
   await expect(page.locator('#run-best-badge')).toBeHidden();
   await expect(page.locator('#run-record')).toHaveText('Practice · Score not saved');
-  expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('santajump.endless.record.v1')))).toEqual({height:188700,gifts:88});
+  expect(await page.evaluate(()=>['santajump.endless.record.v1','santajump.endless.solo-record.v1'].map(k=>JSON.parse(localStorage.getItem(k))))).toEqual([{height:188700,gifts:88},{height:188700,gifts:88}]);
 });
 
 test('title and game-over expose honest offline ranking and exclude unranked runs',async({page,isMobile},info)=>{
   await page.goto('/');
   await expect(page.getByRole('link',{name:'Game Start'})).toBeVisible();
   const title=page.locator('#title-ranking');
+  await expect(title.locator('.rank-title')).toHaveText('Solo ranking');
+  await expect(title.locator('.rank-own')).toHaveText('You: #1');
+  await expect(title.locator('.rank-leader')).toHaveText('#1 You · 5,100 m');
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('title-solo-record.png'),scale:'css'});
+  await page.evaluate(()=>localStorage.removeItem('santajump.endless.record.v1'));
+  await page.reload();
   await expect(title.locator('.rank-own')).toHaveText('You: —');
   await expect(title.locator('.rank-leader')).toHaveText('#1 —');
   await title.locator('summary').click();
-  await expect(title.locator('.rank-status')).toHaveText('Online rankings not connected yet.');
+  await expect(title.locator('.rank-status')).toHaveText('On this device only.');
   if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('title-ranking.png'),scale:'css'});
+  await page.evaluate(()=>localStorage.setItem('santajump.endless.record.v1',JSON.stringify({height:51000,gifts:19})));
   await page.getByRole('link',{name:'Game Start'}).click();
   await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
   await over(page,5300,42,{practice:true});
   const result=page.locator('#result-ranking');
-  await expect(result.locator('.rank-own')).toHaveText('You: —');
+  await expect(result.locator('.rank-title')).toHaveText('Solo ranking');
+  await expect(result.locator('.rank-own')).toHaveText('You: #1');
+  await expect(result.locator('.rank-leader')).toHaveText('#1 You · 5,100 m');
   await expect(result.locator('summary')).toHaveCount(0);
-  await expect(result.locator('.rank-status')).toHaveText('Unranked run. This score is not submitted.');
+  await expect(result.locator('.rank-status')).toHaveText('Practice · Saved best only.');
   await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeInViewport();
   if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('result-ranking.png'),scale:'css'});
 });
