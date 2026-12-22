@@ -135,3 +135,22 @@ for(const speed of [1,2])test(`the Last Kick arrow and third tap end at the apex
   for(let i=0;i<DIVEBACK_HOLD_TICKS+DIVEBACK_BRAKE_TICKS;i++)r.tick(true);
   assert.ok(r.reverseDive,'a distinct downward hold still works after the kick');
 });
+
+test('the first kick tap is acknowledged only until the combo fires, expires, or is held too long',()=>{
+  for(const mode of ['kick','expiry','hold','wall']){
+    const r=descent();
+    r.tick(true);
+    assert.equal(r.airInputFeedback?.firstTap,true);
+    if(mode==='hold'){
+      for(let i=0;i<9;i++)r.tick(true);
+      assert.ok(r.airInputFeedback?.diveProgress>0);
+    }else{
+      r.tick(false);
+      assert.equal(r.airInputFeedback?.firstTap,true);
+      if(mode==='kick'){r.tick(true);assert.ok(r.lastKick);}
+      if(mode==='expiry')for(let i=0;i<=LAST_KICK_TAP_WINDOW;i++)r.tick(false);
+      if(mode==='wall'){r.player={...r.player,x:24.1,direction:-1};r.tick(false);}
+    }
+    assert.notEqual(r.airInputFeedback?.firstTap,true,mode);
+  }
+});

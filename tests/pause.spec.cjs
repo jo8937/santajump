@@ -105,7 +105,7 @@ test('Pause and the clickable skills open one guide restricted to the current ru
   await expect(dialog).toBeVisible();
   await expect(guide).toBeVisible();
   expect(await visibleTitles()).toEqual(['Wall jump']);
-  await expect(guide.getByText('Tap jump just as you bounce off a wall, even while falling.')).toBeVisible();
+  await expect(guide.getByText('Tap when the solid gold arrow appears at the wall. Works while falling, too.')).toBeVisible();
   expect(await snapshot()).toEqual(before);
   await dialog.getByRole('button',{name:'Continue'}).click();
   await expect(page.locator('canvas')).toBeFocused();
@@ -114,7 +114,7 @@ test('Pause and the clickable skills open one guide restricted to the current ru
   await opener.click();
   await expect(dialog).toBeVisible();
   expect(await visibleTitles()).toEqual(['Wall jump','Double jump','Reverse dive','Last Kick']);
-  await expect(guide.getByText('Hold jump for 0.25s while falling to start braking and turn back. Release to drop straight down.')).toBeVisible();
+  await expect(guide.getByText('Hold jump for 0.2s while falling. The orange bar fills, then you turn back. Release to drop straight down.')).toBeVisible();
   const flow=await dialog.evaluate(el=>({width:el.clientWidth,onScreen:el.getBoundingClientRect().bottom<=innerHeight,
     usable:el.scrollWidth<=el.clientWidth+1}));
   expect(flow.onScreen).toBe(true);

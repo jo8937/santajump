@@ -19,6 +19,10 @@ export class LastKick {
 
   reset(held=false){this.held=held;this.clearFirst();this.used=false;this.reversed=false;this.clearTurn();}
 
+  firstTapPending(frame:number){
+    return !this.used&&this.first!==undefined&&frame-this.first<=LAST_KICK_TAP_WINDOW&&
+      (this.firstReleased||frame-this.first<=LAST_KICK_SHORT_TAP);
+  }
   private clearFirst(){this.first=undefined;this.firstReleased=false;}
   canTurn(frame:number,rising:boolean){
     return rising&&this.turnUntil!==undefined&&frame<=this.turnUntil&&

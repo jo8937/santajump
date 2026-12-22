@@ -31,9 +31,14 @@ export class WallJumpCue {
 
   private draw(left:boolean,ready:boolean){
     const g=this.icon.clear(),d=left?1:-1,color=ready?0xffe7a0:0x9cdef5;
-    g.fillStyle(0x091737,ready?.87:.6).fillRoundedRect(-13,-12,26,24,7);
-    if(ready)g.lineStyle(1,color,.65).strokeRoundedRect(-13,-12,26,24,7);
-    g.lineStyle(ready?3:2,color,1);
+    if(!ready){
+      // Open chevron means a wall is approaching, not "press now".
+      g.lineStyle(2,color,1).beginPath().moveTo(-4*d,-6).lineTo(4*d,0).lineTo(-4*d,6).strokePath();
+      return;
+    }
+    g.fillStyle(0x091737,.87).fillRoundedRect(-13,-12,26,24,7);
+    g.lineStyle(1,color,.65).strokeRoundedRect(-13,-12,26,24,7);
+    g.lineStyle(3,color,1);
     g.beginPath().moveTo(-8*d,6).lineTo(-3*d,6).lineTo(5*d,-2).strokePath();
     g.fillStyle(color,1).fillTriangle(9*d,-6,1*d,-4,7*d,2);
   }
