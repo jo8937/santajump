@@ -168,8 +168,8 @@ export class EndlessScene extends Phaser.Scene {
     this.skillHud=document.getElementById('unlocked-skills')!;
     this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff,'Tap jump just as you bounce off a wall, even while falling.'],
       ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair. Once per landing, separate from Wall jump.'],
-      ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold jump while falling to brake and turn. Release to drop straight down.'],
-      ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling. A quick third tap reverses without extra lift.']] as const).map(([key,meters,hue,help])=>({
+      ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold jump for 0.2s while falling to start braking and turn back. Release to drop straight down.'],
+      ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling to kick up. Tap once more while the teal arrow shows to turn in mid-rise.']] as const).map(([key,meters,hue,help])=>({
         icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help
       }));
     this.paintSantaSpeed();
@@ -620,6 +620,7 @@ export class EndlessScene extends Phaser.Scene {
     this.skillUnlock.paint(now,player.x,this.screenY(player.y)-centerOffset);
     this.wallJumpCue.paint(now,this.run.wallHint,this.screenY(player.y)-centerOffset);
     this.lastKickJet.paint(now,y=>this.screenY(y));
+    this.lastKickJet.paintTurn(player.x,this.screenY(player.y)-centerOffset,player.direction,this.run.lastKickTurnReady);
     const angle=this.skillJumpPresentation.paint(now,player.x,player.y+centerOffset,y=>this.screenY(y));
     this.santa.setOrigin(.5,angle ? .5 : .92).setAngle(angle)
       .setPosition(player.x,this.screenY(player.y)-(angle?centerOffset:0));

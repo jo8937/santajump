@@ -29,7 +29,7 @@ function descent({peak=at,spent=true,practice=false,speed=1,dive=false}={}){
   if(spent)r.tick(true); // actually use the double jump charge
   r.player={...r.player,y:peak+25,vy:-140,direction:-1};
   r.tick(false);
-  if(dive)for(let i=0;i<12;i++)r.tick(true); // release, then re-hold to commit on descent
+  if(dive)for(let i=0;i<20;i++)r.tick(true); // release, then re-hold to commit on descent
   return r;
 }
 
@@ -105,4 +105,31 @@ test('third reversal is cancelled by a long hold, wall contact, landing, or expi
     assert.ok(!r.lastKickTurn,mode);
     if(mode==='wall')assert.equal(r.player.direction,1,'the wall itself reflected him');
   }
+});
+
+test('a long hold followed by one tap is not a Last Kick',()=>{
+  const k=new LastKick();
+  assert.equal(k.update(1,true,false,true),false);
+  for(let i=2;i<=10;i++)assert.equal(k.update(i,true,false,true),false);
+  assert.equal(k.update(11,false,false,true),false);
+  assert.equal(k.update(12,true,false,true),false);
+  k.update(13,false,false,true);
+  assert.equal(k.update(14,true,false,true),true);
+});
+
+for(const speed of [1,2])test(`the Last Kick arrow and third tap end at the apex at ${speed}×`,()=>{
+  const r=descent({speed});
+  r.tick(true);r.tick(false);r.tick(true);
+  assert.ok(r.lastKick&&r.lastKickTurnReady);
+  r.tick(false);
+  r.tick(true);
+  // Release on the first frame that crosses the apex, even within the short-tap window.
+  r.player={...r.player,vy:1};
+  r.tick(false);
+  assert.ok(r.player.vy<0);
+  assert.equal(r.lastKickTurn,undefined);
+  assert.equal(r.lastKickTurnReady,false);
+  assert.equal(r.player.direction,-1);
+  for(let i=0;i<20;i++)r.tick(true);
+  assert.ok(r.reverseDive,'a distinct downward hold still works after the kick');
 });

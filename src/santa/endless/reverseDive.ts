@@ -2,13 +2,14 @@ import {SKILL_UNLOCK_METERS} from './altitude.ts';
 
 export const REVERSE_DIVE_METERS=SKILL_UNLOCK_METERS.dive;
 export const DIVEBACK_HOLD_TICKS=12; // 0.2s of world time, including at 2×
+export const DIVEBACK_BRAKE_TICKS=8;
 export const DIVEBACK_START_SPEED=.18;
 export const DIVEBACK_ACCELERATION=.16;
 export const DIVEBACK_MAX_SPEED=5.3;
 const RUN_SPEED=2.5;
 const GRAVITY_RISE_TICKS=23;
 type Heading=1|-1;
-type Phase='idle'|'braking'|'returning'|'drop'|'blocked';
+type Phase='idle'|'arming'|'braking'|'returning'|'drop'|'blocked';
 export type DiveSteering={
   direction:Heading;
   speed:number;
@@ -36,8 +37,16 @@ export class ReverseDive {
   sample(held:boolean,direction:Heading,peak:number,vy:number,scale=1):DiveSteering|undefined {
     if(peak<REVERSE_DIVE_METERS*10){this.reset();return;}
     if(this.phase==='blocked'){if(!held)this.reset();return;}
-    if(this.phase==='idle'&&held&&vy<0){this.phase='braking';this.heldFor=0;}
-    if(this.phase==='braking'&&(!held||vy>=0)){this.phase='idle';this.heldFor=0;}
+    if(this.phase==='idle'&&held&&vy<0){this.phase='arming';this.heldFor=0;}
+    if((this.phase==='arming'||this.phase==='braking')&&(!held||vy>=0)){
+      this.reset();
+      return;
+    }
+    if(this.phase==='arming'){
+      this.heldFor+=scale;
+      if(this.heldFor>=DIVEBACK_HOLD_TICKS)this.phase='braking';
+      return; // No momentum change during the initial hold; taps cannot accumulate drag.
+    }
     if(this.phase==='returning'&&!held)this.phase='drop';
     if(this.phase==='drop')return {direction:this.heading,speed:0,fallGravity:1,fallDrag:0};
     if(this.phase==='returning'){
@@ -47,20 +56,15 @@ export class ReverseDive {
       return {direction:this.heading,speed,fallGravity:.28+.72*growing,fallDrag:0};
     }
     if(this.phase==='braking'){
-      this.heldFor=Math.min(DIVEBACK_HOLD_TICKS,this.heldFor+scale);
-      this.brake=smooth(this.heldFor/DIVEBACK_HOLD_TICKS);
-      return {direction,speed:RUN_SPEED*(1-this.brake)+.06*this.brake,
-        fallGravity:1-.74*this.brake,fallDrag:.46*this.brake};
-    }
-    if(this.phase==='idle'&&this.brake>0&&vy<0){
-      // A short abandoned press is not a dive and eases back into the run.
-      this.brake=Math.max(0,this.brake-.25);
-      return {direction,speed:RUN_SPEED*(1-this.brake)+.06*this.brake,fallGravity:1,fallDrag:0};
+      this.brake=Math.min(DIVEBACK_BRAKE_TICKS,this.brake+scale);
+      const eased=smooth(this.brake/DIVEBACK_BRAKE_TICKS);
+      return {direction,speed:RUN_SPEED*(1-eased)+.06*eased,
+        fallGravity:1-.74*eased,fallDrag:.46*eased};
     }
   }
 
   beginDescent(inView:boolean,vy:number,direction:Heading):Heading|undefined {
-    if(this.phase!=='braking'||this.heldFor<DIVEBACK_HOLD_TICKS||!inView||vy>=0)return;
+    if(this.phase!=='braking'||this.brake<DIVEBACK_BRAKE_TICKS||!inView||vy>=0)return;
     this.phase='returning';
     this.heading=direction===1?-1:1;
     this.stepsBack=0;
