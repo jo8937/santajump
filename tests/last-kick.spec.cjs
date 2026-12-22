@@ -19,10 +19,11 @@ test('two real taps boost immediately and a short third tap reverses without mor
     r.tick(false); // release the air jump before apex; not a Diveback
     const tick=r.tick.bind(r);
     r.tick=h=>{
-      if(window.turnProof||(window.kickProof&&!h&&!window.thirdDown)){r.lastKick=undefined;return;}
+      if(window.turnProof||(window.kickUp&&!h&&!window.thirdDown)){r.lastKick=undefined;return;}
       if(window.kickProof&&h)window.thirdDown=true;
       const prev=r.player.vy;
       tick(h);
+      if(window.kickProof&&!h)window.kickUp=true;
       if(h&&!window.firstKickPress)window.firstKickPress=r.frames;
       if(window.firstKickPress&&!h)window.kickReleased=true;
       if(r.lastKickTurn){
@@ -51,6 +52,7 @@ test('two real taps boost immediately and a short third tap reverses without mor
   await expect(page.getByRole('img',{name:'Last Kick'})).toBeVisible();
   if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('last-kick-rocket-jet.png'),scale:'css'});
   await page.evaluate(()=>window.kickGame.scene.resume('EndlessScene'));
+  await expect.poll(()=>page.evaluate(()=>window.kickUp)).toBe(true);
   await tap();
   await expect.poll(()=>page.evaluate(()=>window.turnProof)).toEqual({direction:1,lessLift:true,lives:3});
 });

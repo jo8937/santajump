@@ -74,6 +74,6 @@ test('skill discovery honors quiet, mute and reduced motion',async({page})=>{
   await page.getByRole('button',{name:'Sound: Quiet'}).click();
   const muted=await page.evaluate(()=>window.crossSkill(900));
   expect(muted.calls).toEqual([.07]);
-  expect(muted.keys).toContain('hold');
+  expect(muted.keys).toContain('air');
   expect(muted.commands).toBeGreaterThan(0);
 });
