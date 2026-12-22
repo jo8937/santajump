@@ -16,9 +16,11 @@ export const METEOR_ALTITUDE = DEEP_SPACE_METERS * 10;
 export const METEOR_WARNING_FRAMES = 68;
 
 /** World ticks between the end of a warning and eligibility for the next. */
-export function meteorCooldownFrames(peak: number, roll: number): number {
+export function meteorCooldownFrames(peak: number, roll: number, stellar=false): number {
   const meters=peak/10;
-  const [min,max]=meters>=LAST_ORBIT_METERS?[20,38]:meters>=ANDROMEDA_RIFT_METERS?[26,48]:
+  const [min,max]=stellar&&meters>=STELLAR_START_METERS?(meters>=9400?[52,89]:meters>=EVENT_HORIZON_METERS?[128,190]:
+    meters>=MAGNETAR_METERS?[84,130]:[120,175]):
+    meters>=LAST_ORBIT_METERS?[20,38]:meters>=ANDROMEDA_RIFT_METERS?[26,48]:
     meters>=5900?[38,64]:meters>=5600?[45,76]:
     meters>=5200?[64,104]:meters>=4800?[85,140]:[110,200];
   return min+Math.floor(roll*(max-min+1));
@@ -76,6 +78,7 @@ export type Platform = {
   diveBonus?:true;
   melt?: number; // 0–2 while usable; 3 permanently retired
   meltFragile?: true;
+  stellarDebris?:true;
   meltBreakAt?: number;
 };
 export const HOME_STAR_Y=HOME_STAR_METERS*10;
@@ -197,6 +200,7 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
   const finalWidth=[0,10,14,20][finalTier];
   const finalGap=[0,12,17,23][finalTier];
   const altitudePressure=Math.min(1,Math.max(0,(origin.y-SPIKE_RUNWAY_METERS*10)/34000));
+  const orbitRest=!stellar&&finalTier===3&&id%5===0;
   const wideRest=origin.y>=SPIKE_RUNWAY_METERS*10&&id%23===0;
   let fallback: Hint | undefined;
   let widestStagger = -1;
@@ -227,7 +231,7 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
       sizes[Math.min(3,Math.max(0,Math.floor(sizeRoll*(4-.9*difficulty)-altitudePressure*1.22))+Number(difficulty<.4&&sizeRoll<.15))];
     // The final room is tighter, but every shorter pad still goes through
     // the same collision solver and retains the occasional recovery rest.
-    const width=finalTier&&!wideRest?Math.max(44,normalWidth-finalWidth):normalWidth;
+    const width=orbitRest?82:finalTier&&!wideRest?Math.max(44,normalWidth-finalWidth):normalWidth;
     const offset=(random()-.5)*(width-42);
     const x = Math.min(WIDTH - width, Math.max(0, Math.round(crossing.x - width / 2 + offset)));
     const platform = {id, x, y, width};
@@ -302,7 +306,7 @@ export function planSkillLedge(origin:Motion,base:Platform,id:number,skill:Stell
           return tick<0||skill==='dive'&&!returning[tick]?undefined:{tick,pose:course[tick]};
         });
         if(hits.some(h=>!h))continue;
-        const mid=hits[1]!,width=skill==='dive'?88:76;
+        const mid=hits[1]!,width=origin.y>=EVENT_HORIZON_METERS*10&&origin.y<94000?98:skill==='dive'?88:76;
         // A touchdown must tolerate adjacent input frames; avoid immediately
         // stranding the player at the edge of the next launch pad.
         const x=Math.max(6,Math.min(WIDTH-width-6,Math.round(mid.pose.x-width/2)));
@@ -516,8 +520,12 @@ function optionalPlatform(from: Motion, base: Platform, main: Platform, index: n
   // Alternate easy-to-read pairs rather than rolling a random stack of effects.
   const pair=main.id%6;
   const lateMix: readonly Gimmick[]=['moving-blink','moving-ice','crumble-boost','blink','moving-blink','moving-ice'];
-  const useCombo=tier>=3||tier===2&&pair!==3||tier===1&&pair%3!==1;
-  const kind=scripted||!useCombo?(raw==='spike'?'crumble':raw):lateMix[pair];
+  const useCombo=tier>=3&&main.id%5<2||tier===2&&pair!==3||tier===1&&pair%3!==1;
+  // Force three of five Last Orbit rows to stay single-effect even
+  // when the ordinary late pool would otherwise draw a compound pad.
+  const single=raw==='moving-blink'?'blink':raw==='moving-ice'?'ice':
+    raw==='crumble-boost'||raw==='spike'?'crumble':raw;
+  const kind=tier===3&&!useCombo?single:scripted||!useCombo?(raw==='spike'?'crumble':raw):lateMix[pair];
   const sliding=kind==='moving'||kind==='moving-ice'||kind==='moving-blink';
   const width=kind==='blink'?64:sliding?74:80;
   const left=main.x-SIDE_BY_SIDE_GAP;
@@ -1105,9 +1113,9 @@ export class Run {
       this.tail = next.landed;
       this.platforms.push(next.platform);
       if(next.platform.y>=WALL_BOOST_METERS*10+WALL_SHELF_MIN_RISE&&
-          next.platform.y<AIR_JUMP_METERS*10&&(!this.recentWallShortcut||next.platform.id%4===1||next.platform.id%6===3))
+          next.platform.y<17000&&(!this.recentWallShortcut||next.platform.id%4===1||next.platform.id%6===3))
         this.pendingWallRows.push(next.platform);
-      if(next.platform.y>=AIR_JUMP_METERS*10+AIR_SHELF_MIN_RISE&&next.platform.id%8===5)
+      if(next.platform.y>=AIR_JUMP_METERS*10+AIR_SHELF_MIN_RISE&&next.platform.id%(next.platform.y<27000?5:8)=== (next.platform.y<27000?2:5))
         this.pendingAirRows.push(next.platform);
       this.anchors.set(next.platform.id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames,releaseAfter:next.releaseAfter});
       if (next.platform.id > 1 && this.giftRandom() < .50) {
@@ -1195,6 +1203,8 @@ export class Run {
     });
   }
 
+  private whiteHoleGates=0;
+
   private extendStellar(){
     const base=this.previous,origin=this.tail,id=this.nextId++;
     const meters=base.y/10;
@@ -1212,7 +1222,10 @@ export class Run {
     }else{
       const target=WORMHOLE_ARRIVALS[this.nextWormhole];
       const launch=target!==undefined&&meters>=target-247;
-      const challengeDue=base.y-this.lastChallengeY>=(meters>=9400?770:1080)&&meters<9920;
+      const finalGate=meters>=WHITE_HOLE_METERS&&this.whiteHoleGates<2&&
+        base.y-this.lastChallengeY>=(this.whiteHoleGates===0?220:165)&&meters<9935;
+      const challengeDue=finalGate||(meters<WHITE_HOLE_METERS&&
+        base.y-this.lastChallengeY>=(meters>=9400?770:1080));
       if(challengeDue&&!launch){
         const index=Math.floor((meters-STELLAR_START_METERS)/108);
         const skill:StellarSkill=meters<MAGNETAR_METERS?(index%3===2?'air':'wall'):
@@ -1221,15 +1234,17 @@ export class Run {
         // The introductory gate is deliberately set to a verified double-jump
         // height where possible, so each available tall launch can work.
         const intro=this.steadyAfterFirstWormhole;
-        const recipe=(intro?planSkillLedge(origin,base,id,'air',this.view):undefined)??
+        const recipe=finalGate?(planSkillLedge(origin,base,id,'air',this.view)??
+          planSkillLedge(origin,base,id,'wall',this.view)):(intro?planSkillLedge(origin,base,id,'air',this.view):undefined)??
           (skill==='dive'?planDiveBonus(origin,base,id,this.view):planSkillLedge(origin,base,id,skill,this.view));
         if(recipe&&recipe.platform.y<this.summitHeight-85){
           next=recipe;
           if(next.platform.diveBonus){
-            if(next.platform.y+935<this.summitHeight)this.diveReturnY=next.platform.y+847;
+            if(next.platform.y+935<WHITE_HOLE_METERS*10)this.diveReturnY=next.platform.y+847;
             else {delete next.platform.diveBonus;delete next.diveRecipe;}
           }
           this.lastChallengeY=next.platform.y;
+          if(finalGate)this.whiteHoleGates++;
           // The first tall ledge *after* the Pulsar wormhole introduces the
           // pattern using wide entry and landing platforms.
           if(this.steadyAfterFirstWormhole){
@@ -1256,6 +1271,18 @@ export class Run {
     this.previous=next.platform;
     this.tail=next.landed;
     this.platforms.push(next.platform);
+    // Stellar debris is off the certified chain: same row, bounded lateral
+    // movement and a full safe gap even at its closest point.
+    const cadence=meters<8000?8:meters<8800?5:meters<9400?10:meters<9800?3:0;
+    if(cadence&&id%cadence===0&&!base.launchSpeed&&!next.platform.launchSpeed&&
+      !next.platform.skillHint&&!this.steadyAfterFirstWormhole&&!this.diveReturnY){
+      const main=next.platform,width=68,travel=12;
+      const left=main.x-SIDE_BY_SIDE_GAP,right=WIDTH-main.x-main.width-SIDE_BY_SIDE_GAP;
+      if(Math.max(left,right)>=width+travel*2){
+        const x=left>=right?(left-width)/2:WIDTH-(right+width)/2;
+        this.specials.push({id:-id,x,y:main.y,width,kind:meters>=9400?'moving-ice':'moving',originX:x,travel,stellarDebris:true});
+      }
+    }
     this.anchors.set(id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames,
       releaseAfter:next.releaseAfter,stellarRecipe:next.recipe,diveRecipe:next.diveRecipe});
     // Perched gifts stop filling the path with distractions during each skill check.
@@ -1427,10 +1454,10 @@ export class Run {
     // Keep the seeded roll but resolve it against the current band, so
     // crossing a new threshold doesn't leave an older, slower pause queued.
     const recovery=this.meteorRecovery;
-    if(recovery&&this.frames<recovery.after+meteorCooldownFrames(this.highest,recovery.roll))return;
+    if(recovery&&this.frames<recovery.after+meteorCooldownFrames(this.highest,recovery.roll,this.stellarActive))return;
     const eligible=this.specials.filter(p=>{
       const y=screenY(p.y,this.heightCamera,this.view);
-      return p.id<0&&p.kind!=='air-shelf'&&p.kind!=='spike'&&p.y>=METEOR_ALTITUDE&&(!this.finaleEnabled||p.y<HOME_STAR_Y)&&p.breakAt===undefined&&y>this.view*.13&&y<this.view*.74;
+      return p.id<0&&p.kind!=='air-shelf'&&p.kind!=='spike'&&p.y>=METEOR_ALTITUDE&&(!this.finaleEnabled||p.y<HOME_STAR_Y||p.stellarDebris)&&p.breakAt===undefined&&y>this.view*.13&&y<this.view*.74;
     });
     if(!eligible.length) return;
     const hit=eligible[Math.floor(this.meteorRandom()*eligible.length)];

@@ -269,3 +269,6 @@
 
 ## 다이브백 점진 제동
 - 하강 중 첫 50ms는 물리를 그대로 두고 이후 200ms까지 완만한 비선형 곡선으로 가로·낙하를 감속한다. 200ms에 방향 전환하며 별도 130ms 제동 대기는 제거한다. 짧은 탭, 벽/2단점프 우선권, 기존 복귀 가속은 유지한다.
+
+### Late-ascent difficulty pass
+Last Orbit has an 82px breather every fifth ordinary row, the Black Hole has wider skill landings, Wall Jump and Double Jump have more early optional practice shelves, and White Hole ends with two to three physical skill ledges before touchdown. Stellar meteors target only separated side debris. No Cthulhu was added past 7,000m: its existing safety replay does not model every stellar skill trajectory, so reusing it here could invalidate a required route.

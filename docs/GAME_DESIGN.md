@@ -127,3 +127,10 @@
 - 다이브백은 실제 하강 중 50ms 이후부터 가로와 낙하를 점진 감속하고 200ms에 반전한다. 충분히 누르고 있으면 뒤로 돌아가고, 돌아가기 시작한 뒤 놓으면 수직 낙하한다. 50ms 이내의 짧은 연타는 감속을 만들거나 누적하지 않는다. 반전 전 버튼을 놓으면 추가 감속은 즉시 끝나고 이미 바뀐 속도에서 정상 물리를 다시 적용한다. 벽점프 우선순위는 유지한다.
 
 - 조작 신호는 산타 근처에 작게 둔다. 공중에서 2단점프를 쓸 수 있을 때 모자 뒤의 흰 방울이 보라색으로 변하고, 사용 시 원래 흰색으로 돌아가며 착지 후 다음 점프에서 돌아온다. 라스트 킥 첫 탭은 발밑 청록색 두 점, 다이브백 홀드는 발밑 주황색 채움으로 구분한다. 벽은 예고 빈 꺾쇠와 발동 시 둥근 칸 안 금색 화살표를 사용한다.
+
+### Late-ascent difficulty tuning
+- 6,750–7,000m: a grounded 82px breather every five ordinary rows. Mixed optional pads retain spaced single-effect rows instead of stacking effects throughout.
+- 7,000–9,800m: occasional moving side debris can draw a telegraphed meteor, with lower pressure in early Pulsar and the Black Hole and more in the 9,400–9,800m stretch. The full movement envelope is separated from the required landing; wormholes, required pads and recovery supports remain out of the meteor target list.
+- 8,800–9,400m: ordinary skill ledges widen to 98px. The Black Hole's short lookback and the requirement for extra jump height are unchanged.
+- 9,800–10,000m: two to three high physical skill ledges extend the final climb. Ordinary touchdown still triggers the summit result. Optional Diveback return paths reconnect below 9,800m.
+- Earlier skill practice stays optional: verified wall/air shelves get extra opportunities before 2,700m. Gift frequency and second-lap rules stay unchanged.

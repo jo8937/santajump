@@ -140,3 +140,11 @@ test('a faster altitude band only shortens the inter-impact rest, never a warnin
   assert.ok(run.meteor,'higher band applies to the already queued rest');
   assert.ok(run.meteor.started-first.impact>=20);
 });
+
+test('stellar debris has its own pressure bands without altering standard meteor cooldowns',()=>{
+  for(const [meters,min,max] of [[7000,120,175],[8000,84,130],[8800,128,190],[9400,52,89]]){
+    assert.equal(meteorCooldownFrames(meters*10,0,true),min);
+    assert.equal(meteorCooldownFrames(meters*10,.99999,true),max);
+    assert.equal(meteorCooldownFrames(meters*10,0),20);
+  }
+});
