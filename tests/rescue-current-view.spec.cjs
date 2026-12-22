@@ -18,7 +18,7 @@ test('fall rescue follows the jump monotonically and holds the settled landing f
     }
     const max=r.heightCamera;
     r.heightCamera=Math.max(0,max-s.heightPx*.42);
-    const before=r.heightCamera,heightBefore=r.highest;
+    const before=r.heightCamera,heightBefore=r.highest,stockBefore=r.extraLives;
     s.paint();
     r.player={...r.player,y:before-s.heightPx,vy:-330,landed:false,cut:true};
     s.accumulator=0;s.update(s.time.now,17);
@@ -35,7 +35,7 @@ test('fall rescue follows the jump monotonically and holds the settled landing f
       if(i===4){early=r.heightCamera;earlyY=s.santa.y;}
     }
     return {before,after,early,earlyY,during:r.heightCamera,main:sy(id),alt:sy(alt),height:s.heightPx,
-      max,chosen:platform?.id,spent:r.extraLives===1,previousHighest:heightBefore,highest:r.highest};
+      max,chosen:platform?.id,spent:r.extraLives===stockBefore-1,previousHighest:heightBefore,highest:r.highest};
   });
   expect(proof.max).toBeGreaterThan(proof.before);
   expect(proof.after).toBe(proof.before);
