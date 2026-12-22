@@ -143,3 +143,7 @@
 - 8,800–9,400m: ordinary skill ledges widen to 98px and favor Double Jump over wall-contact timing. The Black Hole's short lookback and the requirement for extra jump height are unchanged.
 - 9,800–10,000m: two to three high physical skill ledges extend the final climb. Ordinary touchdown still triggers the summit result. Optional Diveback return paths reconnect below 9,800m.
 - Earlier skill practice stays optional: verified wall/air shelves get extra opportunities before 2,700m. Gift frequency and second-lap rules stay unchanged.
+
+### 플레이어 표시 최종 스킬 명칭
+- 400m **Wall Jump**, 900m **Double Jump**, 2,100m **Air Turn** (기존 Reverse Dive), 2,700m **Sky Step** (기존 Last Kick).
+- 획득 코믹 팝업, HUD 접근성 이름 및 Pause 설명 제목은 동일한 이름을 사용한다. Air Turn의 감속·방향 전환/낙하와 Sky Step의 추락 중 공중 발차기 동작 및 해금 조건은 그대로 유지하며, 코드 내부 식별자도 보존한다.
