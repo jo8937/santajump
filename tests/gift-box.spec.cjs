@@ -46,6 +46,6 @@ test('red boxes with green ribbons sit on their platforms, and +10 adds a life w
     const s=window.giftBoxGame.scene.getScene('EndlessScene');
     return {hud:s.nextLifeText.text,bonus:s.children.list.find(o=>o.name==='gift-box-bonus')?.text};
   });
-  expect(after).toEqual({hud:'18/20  →  +1',bonus:'+10'});
+  expect(after).toEqual({hud:'18 / 20',bonus:'+10'});
   if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('ribbon-star-plus-ten.png'),scale:'css'});
 });

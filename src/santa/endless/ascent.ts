@@ -8,7 +8,7 @@ import {ANDROMEDA_RIFT_METERS, DEEP_SPACE_METERS, FINAL_ASCENT_METERS, HOME_STAR
 import {WALL_BOOST_METERS, WALL_BOOST_SPEED, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
 import {LongJump,LONG_JUMP_HOLD_FRAMES,LONG_JUMP_METERS,LONG_JUMP_SPEED} from './longJump.ts';
 import {PERCHED_BOX_OFFSET,createPlatformGiftDeck} from './giftBox.ts';
-import {GiftFever,MAX_RUN_GIFTS,MAX_LIFE_GIFT_TARGET,touchesGift} from './giftFever.ts';
+import {GiftFever,MAX_RUN_GIFTS,touchesGift} from './giftFever.ts';
 import {OuterWalker,walkerLedgeInView,walkerSearchEvery} from './outerWalker.ts';
 
 export const STEP_MS = 1000 / 60;
@@ -879,7 +879,7 @@ export class Run {
   public get extraLives() {return this.stock;}
   public get isPractice() {return this.practice;}
   private readonly practice:boolean;
-  public get nextLifeAt() {return this.lifeThreshold<=MAX_LIFE_GIFT_TARGET?this.lifeThreshold:undefined;}
+  public get nextLifeAt() {return this.lifeThreshold<=MAX_RUN_GIFTS?this.lifeThreshold:undefined;}
   public get giftCapReached(){return this.gifts>=MAX_RUN_GIFTS;}
   public get rescueFlight():RescueFlight|undefined {
     const f=this.flight;
@@ -1569,9 +1569,10 @@ export class Run {
     const credited=Math.min(g.value??1,MAX_RUN_GIFTS-this.gifts);
     this.gifts+=credited;
     // A ten-box can skip past a milestone rather than hitting it exactly.
-    while(this.lifeThreshold<=MAX_LIFE_GIFT_TARGET&&this.gifts>=this.lifeThreshold){
+    while(this.lifeThreshold<=MAX_RUN_GIFTS&&this.gifts>=this.lifeThreshold){
       this.stock++;
-      this.lifeThreshold*=2;
+      this.lifeThreshold=this.lifeThreshold===MAX_RUN_GIFTS?MAX_RUN_GIFTS+1:
+        Math.min(this.lifeThreshold*2,MAX_RUN_GIFTS);
     }
     this.giftPickups.push({...g,credited});
   }

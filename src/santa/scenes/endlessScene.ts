@@ -16,7 +16,7 @@ import {LastKickJet} from './lastKickJet';
 import {REVERSE_DIVE_METERS} from '../endless/reverseDive';
 import {LONG_JUMP_METERS} from '../endless/longJump';
 import {FEVER_BOX_SIZE,GIFT_BOX_SIZE} from '../endless/giftBox';
-import {GIFT_FEVER_FRAMES,GIFT_FEVER_ID_BASE} from '../endless/giftFever';
+import {GIFT_FEVER_FRAMES,GIFT_FEVER_ID_BASE,MAX_RUN_GIFTS} from '../endless/giftFever';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readBest, Score} from '../endless/records';
@@ -277,6 +277,10 @@ export class EndlessScene extends Phaser.Scene {
     this.paint();
   }
 
+  private get giftGaugeX(){return this.widthPx-104;}
+  private static readonly GIFT_GAUGE_WIDTH=97;
+  private static readonly GIFT_BAR_HEIGHT=7;
+
   private addLifeGauge(x: number) {
     this.nextLifeBar = this.add.graphics().setDepth(8.5);
     this.lifeHats = [-21, 0, 21].map(dx =>
@@ -285,10 +289,10 @@ export class EndlessScene extends Phaser.Scene {
       fontFamily:'system-ui, sans-serif', fontSize:'15px', fontStyle:'bold',color:'#fefefe',
       stroke:'#081052', strokeThickness:3
     }).setOrigin(0,.5).setDepth(9);
-    this.progressGift = this.add.image(x-33,114,'gift-box-ribbon').setDisplaySize(18,18).setDepth(9);
-    this.nextLifeText = this.add.text(x+6,107,'', {
-      fontFamily:'system-ui, sans-serif', fontSize:'11px', fontStyle:'bold',color:'#fff3cd'
-    }).setOrigin(.5,0).setDepth(9);
+    this.progressGift = this.add.image(this.giftGaugeX+13,116,'gift-box-ribbon').setDisplaySize(17,17).setDepth(9);
+    this.nextLifeText = this.add.text(this.giftGaugeX+59,116,'', {
+      fontFamily:'system-ui, sans-serif', fontSize:'15px', fontStyle:'bold',color:'#fff3cd'
+    }).setOrigin(.5,.5).setDepth(9);
   }
 
   private paintLife(alive: boolean, visible: boolean) {
@@ -304,17 +308,24 @@ export class EndlessScene extends Phaser.Scene {
       this.lifeCount.setVisible(visible && overflow).setText(overflow ? '+'+stock : '');
     }
     this.progressGift.setVisible(visible);
-    const goal=this.run.nextLifeAt;
-    const active=typeof goal==='number'&&Number.isFinite(goal)&&goal>0;
-    this.nextLifeText.setVisible(visible).setText(active ? this.run.gifts + '/' + goal + '  →  +1' : '160 · MAX');
+    const goal=this.run.nextLifeAt??MAX_RUN_GIFTS;
+    const label=this.run.gifts+' / '+goal;
+    this.nextLifeText.setVisible(visible);
+    if(this.nextLifeText.text!==label){
+      this.nextLifeText.setText(label);
+      // Preserve the larger type for everyday scores, fitting double
+      // four-digit totals without touching the gift icon or the edge.
+      this.nextLifeText.setScale(Math.min(1,68/this.nextLifeText.width));
+    }
     const bars=this.nextLifeBar.clear().setVisible(visible);
     if (visible) {
-      const x=this.widthPx-86,y=127,width=76;
-      bars.fillStyle(0x081052,.93).fillRoundedRect(x-4,104,width+8,32,6);
-      bars.lineStyle(1,0x7eb4c8,.72).strokeRoundedRect(x-4,104,width+8,32,6);
-      bars.fillStyle(0x293759,.98).fillRoundedRect(x,y,width,4,2);
-      const filled=active?Math.min(width,width*this.run.gifts/goal):width;
-      if (filled>1) bars.fillStyle(0xffd983,.96).fillRoundedRect(x,y,filled,4,2);
+      const left=this.giftGaugeX, panelWidth=EndlessScene.GIFT_GAUGE_WIDTH;
+      const x=left+5,y=129,width=panelWidth-10,h=EndlessScene.GIFT_BAR_HEIGHT;
+      bars.fillStyle(0x081052,.93).fillRoundedRect(left,103,panelWidth,39,6);
+      bars.lineStyle(1,0x7eb4c8,.72).strokeRoundedRect(left,103,panelWidth,39,6);
+      bars.fillStyle(0x293759,.98).fillRoundedRect(x,y,width,h,h/2);
+      const filled=Math.min(width,width*this.run.gifts/goal);
+      if (filled>0) bars.fillStyle(0xffd983,.96).fillRoundedRect(x,y,filled,h,Math.min(h/2,filled/2));
     }
   }
 

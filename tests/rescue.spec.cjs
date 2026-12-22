@@ -44,9 +44,9 @@ test('gift milestone, star flight, live landing choice and final game over',asyn
     };
     s.paint();
   });
-  expect(await scene()).toMatchObject({text:'9/10  →  +1',gifts:9,count:3,stock:3});
+  expect(await scene()).toMatchObject({text:'9 / 10',gifts:9,count:3,stock:3});
   await (isMobile?canvas.tap({position:{x:130,y:350}}):page.keyboard.press('Space'));
-  await expect.poll(scene).toMatchObject({text:'10/20  →  +1',gifts:10,stock:4,overflow:'+4',bgm:true});
+  await expect.poll(scene).toMatchObject({text:'10 / 20',gifts:10,stock:4,overflow:'+4',bgm:true});
   await expect.poll(async()=>(await scene()).awardStars).toBeGreaterThan(1);
   const fall=(first)=>page.evaluate(first=>{
     const s=window.rescueGame.scene.getScene('EndlessScene');

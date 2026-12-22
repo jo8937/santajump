@@ -61,20 +61,26 @@ test('a physically collected starred box grants ten and credits crossed life mil
   assert.equal(run.nextLifeAt,40);
 });
 
-test('a bonus across 160 grants the last life and never grants points above 300',()=>{
+test('star boxes credit crossed milestones and grant the 9999 life at most once',()=>{
   const r=new Run(77);
-  for(let id=0;id<156;id++)r.pickUpGift({id:1000+id,x:0,y:0});
-  assert.equal(r.nextLifeAt,160);
-  r.pickUpGift({id:9000,x:0,y:0,value:10});
+  for(const [target,next] of [[10,20],[20,40],[40,80],[80,160],[160,320],[320,640],[640,1280],
+    [1280,2560],[2560,5120],[5120,9999]]){
+    r.gifts=target-4;
+    const stock=r.extraLives;
+    r.pickUpGift({id:9000+target,x:0,y:0,value:10});
+    assert.equal(r.gifts,target+6);
+    assert.equal(r.nextLifeAt,next);
+    assert.equal(r.extraLives,stock+1);
+  }
+  r.gifts=9995;
+  r.pickUpGift({id:20001,x:0,y:0,value:10});
+  assert.equal(r.gifts,9999);
   assert.equal(r.nextLifeAt,undefined);
-  assert.equal(r.extraLives,8);
-  r.gifts=296;
-  r.pickUpGift({id:9001,x:0,y:0,value:10});
-  assert.equal(r.gifts,300);
   assert.equal(r.giftPickups.at(-1).credited,4);
-  r.pickUpGift({id:9002,x:0,y:0,value:10});
-  assert.equal(r.extraLives,8);
-  assert.equal(r.giftPickups.at(-1).id,9001);
+  assert.equal(r.extraLives,14);
+  r.pickUpGift({id:20002,x:0,y:0,value:10});
+  assert.equal(r.extraLives,14);
+  assert.equal(r.giftPickups.at(-1).id,20001);
 });
 
 test('a perched box follows its moving support and cannot be picked up without support',()=>{

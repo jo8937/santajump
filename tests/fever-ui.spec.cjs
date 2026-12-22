@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('the cloud fever rains visible gifts once and 160 is the last extra life',async({page,isMobile},info)=>{
+test('the cloud fever rains visible gifts once and 160 grants a life and advances to 320',async({page,isMobile},info)=>{
   const errors=[];
   page.on('pageerror',error=>errors.push(error.message));
   await page.addInitScript(()=>{
@@ -49,6 +49,6 @@ test('the cloud fever rains visible gifts once and 160 is the last extra life',a
     s.accumulator=0;s.update(s.time.now,17);
     return {gifts:r.gifts, gain:r.extraLives-prior, next:r.nextLifeAt,label:s.nextLifeText.text};
   });
-  expect(reward).toMatchObject({gifts:160,gain:1,next:undefined,label:'160 · MAX'});
+  expect(reward).toMatchObject({gifts:160,gain:1,next:320,label:'160 / 320'});
   expect(errors).toEqual([]);
 });
