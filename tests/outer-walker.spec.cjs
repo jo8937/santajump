@@ -32,6 +32,22 @@ test('late walker telegraphs, physically drops in, and contact triggers Classic-
   });
   expect(animation).toEqual({cueIsNotBody:true,beginsAbove:true,key:'outer-walker',drop:true,frame:3,visible:true});
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('outer-walker-uranus.png'),scale:'css'});
+  const walk=await page.evaluate(()=>{
+    const s=window.walkerGame.scene.getScene('EndlessScene'),r=s.run,walker=r.outerWalker;
+    const top=r.heightCamera+s.heightPx*.8;
+    const input={highest:r.highest,top,bottom:top-s.heightPx,ledges:r.specials,path:[{x:90,y:36040}]};
+    for(let i=0;i<130&&walker.state?.phase==='drop';i++)walker.tick(input);
+    const frames=[],x=walker.state?.x;
+    for(let i=0;i<21&&walker.state?.phase==='walking';i++){
+      s.paint();frames.push(Number(s.outerWalkerBody.frame.name));walker.tick(input);
+    }
+    s.paint();
+    return {frames:[...new Set(frames)],moved:walker.state?.x!==x,
+      phase:walker.state?.phase,visible:s.outerWalkerBody.visible,
+      size:[s.outerWalkerBody.displayWidth,s.outerWalkerBody.displayHeight]};
+  });
+  expect(walk).toEqual({frames:[0,1,2],moved:true,phase:'walking',visible:true,size:[54,54]});
+  if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('outer-walker-walking.png'),scale:'css'});
   const hit=await page.evaluate(()=>{
     const s=window.walkerGame.scene.getScene('EndlessScene');
     // Start a new ordinary run state so the impact has real canonical anchors.
