@@ -42,7 +42,7 @@ for(const speed of [1,2])test(`Last Kick recovers after the double-jump charge, 
   assert.ok(r.lastKick);
   assert.ok(r.player.vy>590&&r.player.vy<=LAST_KICK_SPEED);
   assert.equal(r.player.direction,-1);
-  assert.equal(r.extraLives,3);
+  assert.equal(r.extraLives,2);
   assert.equal(r.airJump,undefined);
   r.tick(false);r.tick(true);assert.equal(r.lastKick,undefined);
 });
@@ -54,7 +54,7 @@ test('no Last Kick below the unlock, before spending air charge, while rising or
     r.tick(true);assert.equal(r.lastKick,undefined);
     r.tick(false);r.tick(true);
     assert.equal(r.lastKick,undefined,variant);
-    assert.equal(r.extraLives,3);
+    assert.equal(r.extraLives,2);
   }
 });
 

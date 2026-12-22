@@ -45,7 +45,7 @@ test('repeat practice rescues consume exactly one of the 99 starting lives',()=>
     for(let tick=0;run.rescueFlight&&tick<100;tick++)run.tick(false);
     assert.equal(run.player.landed,true);
   }
-  assert.equal(new Run(77,viewport).extraLives,3);
+  assert.equal(new Run(77,viewport).extraLives,2);
 });
 
 test('challenge practice checkpoint links opt in only in owner preview',()=>{

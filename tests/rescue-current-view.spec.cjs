@@ -35,7 +35,7 @@ test('fall rescue follows the jump monotonically and holds the settled landing f
       if(i===4){early=r.heightCamera;earlyY=s.santa.y;}
     }
     return {before,after,early,earlyY,during:r.heightCamera,main:sy(id),alt:sy(alt),height:s.heightPx,
-      max,chosen:platform?.id,spent:r.extraLives===2,previousHighest:heightBefore,highest:r.highest};
+      max,chosen:platform?.id,spent:r.extraLives===1,previousHighest:heightBefore,highest:r.highest};
   });
   expect(proof.max).toBeGreaterThan(proof.before);
   expect(proof.after).toBe(proof.before);

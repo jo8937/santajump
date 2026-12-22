@@ -125,7 +125,7 @@ test('a descending wall kick works on either side, unless the wall charge was al
     run.tick(true);
     assert.equal(run.wallJump?.recovery,spent?undefined:true);
     assert.equal(run.airJump,undefined);
-    assert.equal(run.extraLives,3);
+    assert.equal(run.extraLives,2);
     assert.equal(run.rescue,undefined);
   }
 });

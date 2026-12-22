@@ -45,7 +45,7 @@ test('a visible late result retries its stage and saves solo but not ranked',asy
     const s=window.gameUnderTest.scene.getScene('EndlessScene'),r=s.run;
     return {seed:r.mapSeed,highest:r.highest,checkpoint:r.isStageRetry,lives:r.extraLives,gifts:r.gifts,landed:r.player.landed};
   });
-  await expect.poll(state).toMatchObject({seed:77,checkpoint:true,lives:3,gifts:0,landed:true});
+  await expect.poll(state).toMatchObject({seed:77,checkpoint:true,lives:2,gifts:0,landed:true});
   expect((await state()).highest).toBeGreaterThanOrEqual(52000);
   expect((await state()).highest).toBeLessThan(52800);
   expect(new URL(page.url()).searchParams.has('stage')).toBe(false);
@@ -60,5 +60,5 @@ test('a visible late result retries its stage and saves solo but not ranked',asy
   await page.getByRole('link',{name:'Title screen'}).click();
   await expect(page.locator('#title-ranking .rank-leader')).toHaveText('#1 You · 8,890 m');
   await page.getByRole('link',{name:'Game Start'}).click();
-  await expect.poll(async()=>{const {highest,checkpoint,lives}=await state().catch(()=>({}));return {highest,checkpoint,lives};}).toEqual({highest:0,checkpoint:false,lives:3});
+  await expect.poll(async()=>{const {highest,checkpoint,lives}=await state().catch(()=>({}));return {highest,checkpoint,lives};}).toEqual({highest:0,checkpoint:false,lives:2});
 });

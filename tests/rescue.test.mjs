@@ -46,11 +46,11 @@ function canonicalNext(seed,id) {
   }
 }
 
-test('10, 20, 40, 80 cumulative gifts add one stored life each and never spend score',()=>{
+test('5, 10, 20, 40, 80 cumulative gifts add one stored life each and never spend score',()=>{
   const run=new Run(42);
-  for(const [count,stock,goal] of [[9,0,10],[1,1,20],[9,1,20],[1,2,40],[19,2,40],[1,3,80],[39,3,80],[1,4,160]]){
+  for(const [count,stock,goal] of [[4,0,5],[1,1,10],[4,1,10],[1,2,20],[9,2,20],[1,3,40],[19,3,40],[1,4,80],[39,4,80],[1,5,160]]){
     award(run,count);
-    assert.equal(run.extraLives,stock+3);
+    assert.equal(run.extraLives,stock+2);
     assert.equal(run.nextLifeAt,goal);
   }
   const event=fall(run);
@@ -187,10 +187,10 @@ test('a high on-screen landing eases back into normal camera following without a
   assert.ok(advanced);
 });
 
-test('three hats grant two rescues; the third fall spends the last hat and ends the run',()=>{
+test('two hats grant one rescue; the second fall spends the last hat and ends the run',()=>{
   const run=new Run(7);
-  assert.equal(run.extraLives,3);
-  for(const remaining of [2,1]){
+  assert.equal(run.extraLives,2);
+  for(const remaining of [1]){
     assert.equal(fall(run).remainingLives,remaining);
     finishFlight(run);
     assert.equal(run.extraLives,remaining);
@@ -235,7 +235,7 @@ test('the initial rescue works across seeds and short or tall viewports without 
   for(const view of [360, 640, 800]) for(let seed=0;seed<24;seed++){
     const run=new Run(seed,view);
     const event=fall(run);
-    assert.equal(event?.remainingLives,2);
+    assert.equal(event?.remainingLives,1);
     assert.equal(run.over,false);
     finishFlight(run);
     assert.equal(run.player.y,run.platforms.find(p=>p.id===event.platformId)?.y);
@@ -271,7 +271,7 @@ test('if the viewport contains only melting footing, rescue eases to the nearest
   assert.equal(highestCamera,run.heightCamera,'touchdown stays in the settled viewport');
   assert.equal(run.rescueLanding?.platformId,above.id);
   assert.equal(run.player.y,above.y);
-  assert.equal(run.extraLives,2);
+  assert.equal(run.extraLives,1);
   assert.equal(run.highest,1590);
   assert.ok(!run.platforms.includes(vanished));
   assert.equal(softened.meltBreakAt,undefined);
@@ -301,7 +301,7 @@ test('real upward rescue culls and melts a departing platform only once on landi
 test('practice starts at 99, spends stock, and does not silently revive from zero',()=>{
   const r=new Run(77,640,true);
   assert.equal(r.extraLives,99);
-  award(r,10);
+  award(r,5);
   assert.equal(r.extraLives,100);
   assert.equal(fall(r)?.remainingLives,99);
   finishFlight(r);

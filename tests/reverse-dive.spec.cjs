@@ -38,7 +38,7 @@ test('a single grounded hold dives upon descent, then drops on release',async({p
     await pointer.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:box.x+145,y:box.y+310}]});
   }else await page.keyboard.down('Space');
   try{
-    await expect.poll(()=>page.evaluate(()=>window.diveProof)).toMatchObject({direction:-1,stock:3});
+    await expect.poll(()=>page.evaluate(()=>window.diveProof)).toMatchObject({direction:-1,stock:2});
     expect(await page.evaluate(()=>window.unexpectedAir)).toBeUndefined();
     expect(await page.evaluate(()=>window.diveProof.vy)).toBeLessThan(0);
     const brake=await page.evaluate(()=>window.brakeRates);

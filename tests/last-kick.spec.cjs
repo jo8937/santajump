@@ -42,7 +42,7 @@ test('two real taps boost immediately and a short third tap reverses without mor
   await expect.poll(()=>page.evaluate(()=>Boolean(window.kickReleased)),{intervals:[8,15,22]}).toBe(true);
   expect(await page.evaluate(()=>window.kickProof)).toBeUndefined();
   await tap();
-  await expect.poll(()=>page.evaluate(()=>window.kickProof)).toEqual({direction:-1,vy:625,lives:3});
+  await expect.poll(()=>page.evaluate(()=>window.kickProof)).toEqual({direction:-1,vy:625,lives:2});
   const jet=await page.evaluate(()=>{
     const s=window.kickGame.scene.getScene('EndlessScene');
     return {commands:s.lastKickJet.graphics.commandBuffer.length,x:s.lastKickJet.burst.x,cue:s.lastKickJet.turnCue.commandBuffer.length};
@@ -55,7 +55,7 @@ test('two real taps boost immediately and a short third tap reverses without mor
   await page.evaluate(()=>window.kickGame.scene.resume('EndlessScene'));
   await expect.poll(()=>page.evaluate(()=>window.kickUp)).toBe(true);
   await tap();
-  await expect.poll(()=>page.evaluate(()=>window.turnProof)).toEqual({direction:1,lessLift:true,lives:3});
+  await expect.poll(()=>page.evaluate(()=>window.turnProof)).toEqual({direction:1,lessLift:true,lives:2});
   expect(await page.evaluate(()=>{
     const s=window.kickGame.scene.getScene('EndlessScene');
     return s.lastKickJet.turnCue.commandBuffer.length;

@@ -24,7 +24,7 @@ test('the public home omits the hidden practice link and ignores a crafted pract
   await expect.poll(()=>page.evaluate(()=>{
     const scene=window.practiceGame?.scene.getScene('EndlessScene');
     return scene?.run&&[scene.run.isPractice,scene.run.extraLives,scene.run.skillPeak];
-  })).toEqual([false,3,0]);
+  })).toEqual([false,2,0]);
 });
 
 test('private practice starts at 99, shows gains and spending, and never saves My Star',async({page,isMobile},info)=>{
@@ -52,29 +52,29 @@ test('private practice starts at 99, shows gains and spending, and never saves M
       badge:s.lifeCount?.text,gift:s.nextLifeText?.text,
       gauge:s.progressGift?.visible&&s.nextLifeText?.visible&&s.nextLifeBar?.visible,height:s.run.highest,flight:Boolean(s.run.rescueFlight),over:s.run.over,seed:s.seed};
   });
-  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:4,height:0,badge:'99',gift:'0 / 10',gauge:true});
+  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:4,height:0,badge:'99',gift:'0 / 5',gauge:true});
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
     for(let id=0;id<9;id++)s.run.pickUpGift({id,x:100,y:100});
     s.paint();
   });
-  await expect.poll(state).toMatchObject({lives:99,badge:'99',gift:'9 / 10',gauge:true});
+  await expect.poll(state).toMatchObject({lives:100,badge:'100',gift:'9 / 10',gauge:true});
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
     s.run.pickUpGift({id:9,x:100,y:100});
     s.paint();
   });
-  await expect.poll(state).toMatchObject({lives:100,badge:'100',gift:'10 / 20',gauge:true});
+  await expect.poll(state).toMatchObject({lives:101,badge:'101',gift:'10 / 20',gauge:true});
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('practice-gift-gauge.png'),scale:'css'});
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
     s.started=true;
     s.run.player={...s.run.player,y:-700,vy:-300,landed:false};
   });
-  await expect.poll(state).toMatchObject({practice:true,lives:99,badge:'99',flight:true,over:false});
+  await expect.poll(state).toMatchObject({practice:true,lives:100,badge:'100',flight:true,over:false});
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'Restart',exact:true}).click();
-  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:4,badge:'99',height:0,flight:false,over:false,gift:'0 / 10',gauge:true});
+  await expect.poll(state).toMatchObject({practice:true,lives:99,skills:4,badge:'99',height:0,flight:false,over:false,gift:'0 / 5',gauge:true});
   const seed=(await state()).seed;
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
@@ -84,7 +84,7 @@ test('private practice starts at 99, shows gains and spending, and never saves M
     for(let id=0;id<99;id++)s.run.pickUpGift({id:5000+id,x:100,y:100});
   });
   await page.getByRole('button',{name:'Skip descent'}).click();
-  await expect.poll(state).toMatchObject({practice:true,lives:103,badge:'103',height:0,over:false,gift:'99 / 160',gauge:true});
+  await expect.poll(state).toMatchObject({practice:true,lives:104,badge:'104',height:0,over:false,gift:'99 / 160',gauge:true});
   expect((await state()).seed).not.toBe(seed);
   expect(await page.evaluate(()=>window.practiceGame.scene.getScene('EndlessScene').run.scoreHeight)).toBe(100000);
   await expect.poll(()=>page.evaluate(()=>localStorage.getItem('santajump.endless.record.v1')))
