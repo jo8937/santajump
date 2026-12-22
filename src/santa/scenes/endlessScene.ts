@@ -1108,6 +1108,7 @@ export class EndlessScene extends Phaser.Scene {
     this.stageStamp.hide();
     const panel = document.getElementById('run-result')!;
     const report = document.getElementById('run-height')!;
+    const previousBest=readBest(()=>window.localStorage);
     const score = {height: Math.floor(this.run.scoreHeight), gifts: this.run.gifts};
     const saved = saveScoredBest(this.run.isPractice||this.run.isStageRetry,() => window.localStorage,score,this.best);
     document.getElementById('run-title')!.textContent = 'Run over';
@@ -1119,11 +1120,23 @@ export class EndlessScene extends Phaser.Scene {
     this.audioButton.inert = true;
     this.speedButton.inert=true;
     this.pauseMenu.setAvailable(false);
-    report.textContent = Math.floor(score.height / 10) + ' m · Gifts ' + score.gifts;
+    const meters=Math.floor(score.height/10);
+    const localMeters=Math.floor(this.run.highest/10);
+    const format=(n:number)=>n.toLocaleString('en-US');
+    document.getElementById('run-meters')!.textContent=format(meters);
+    report.toggleAttribute('data-long',meters>=100000);
+    const zone=challengeSceneryAt(localMeters)?.name??stageAt(localMeters).title;
+    document.getElementById('run-stage')!.textContent=(this.run.skyLap>1?'Lap '+this.run.skyLap+' · ':'')+zone;
+    document.getElementById('run-gifts')!.textContent='Gifts collected · '+format(score.gifts);
+    const newBest=saved.improved&&saved.persisted&&!this.run.isPractice&&!this.run.isStageRetry;
+    panel.toggleAttribute('data-new-best',newBest);
+    document.getElementById('run-best-badge')!.hidden=!newBest;
+    const difference=meters-Math.floor(previousBest.height/10);
+    const gain=newBest&&previousBest.height>0&&difference>0?' · +'+format(difference)+' m':'';
     document.getElementById('run-record')!.textContent = this.run.isStageRetry ? 'Stage retry · Score not saved' : this.run.isPractice ? 'Practice · Score not saved' :
-      (saved.improved && saved.persisted ? 'New best: ' : 'Best: ')
-      + Math.floor(this.best.height / 10) + ' m · Gifts ' + this.best.gifts
-      + (saved.improved && !saved.persisted ? ' (not saved)' : '');
+      'Best: '+format(Math.floor(this.best.height / 10))+' m · Gifts '+format(this.best.gifts)
+      +gain+(saved.improved&&!saved.persisted?' (not saved)':'');
+    if(newBest&&VOLUME[this.audioMode].unlock)this.soundUnlock.play({volume:VOLUME[this.audioMode].unlock});
     const stage=this.run.isPractice?undefined:reachedRetryStage(this.run.highest);
     const stageButton=document.getElementById('retry-stage')!;
     const sameButton=document.getElementById('retry-run')!;
@@ -1205,6 +1218,7 @@ export class EndlessScene extends Phaser.Scene {
     this.airInputCue.hide();
     const panel = document.getElementById('run-result')!;
     panel.hidden = true;
+    panel.removeAttribute('data-new-best');
     panel.classList.remove('retrying');
     (panel.firstElementChild as HTMLElement).inert = false;
     this.resultSanta.setVisible(false);

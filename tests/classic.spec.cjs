@@ -114,7 +114,7 @@ test('Endless opens from the menu, jumps, ends and retries the same seed', async
   const record = await page.evaluate(() => JSON.parse(localStorage.getItem('santajump.endless.record.v1')));
   expect(record.height).toBeGreaterThan(45);
   expect(record.gifts).toBeGreaterThanOrEqual(0);
-  await expect(page.locator('#run-record')).toContainText('New best');
+  await expect(page.locator('#run-best-badge')).toBeVisible();
 
   const assets = () => page.evaluate(() => {
     const scene = window.classicTestGame.scene.getScene('EndlessScene');
