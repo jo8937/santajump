@@ -1,4 +1,4 @@
-import {applyLanguage,currentLanguage,setLanguage,type Language} from '../endless/i18n';
+import {applyLanguage,currentLanguage,setLanguage,type Language} from '../endless/i18n.ts';
 import {paintLeaderboard} from '../endless/leaderboard';
 import {refreshPracticeLanguage} from './practiceMenu';
 

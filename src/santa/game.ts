@@ -1,7 +1,7 @@
 import {paintLeaderboard} from './endless/leaderboard';
 import {installPracticeMenu} from './scenes/practiceMenu';
 import {installOptionsMenu} from './scenes/optionsMenu';
-import {applyLanguage} from './endless/i18n';
+import {applyLanguage} from './endless/i18n.ts';
 /// <reference path="../phaser.d.ts"/>
 
 import { MainScene } from "./scenes/mainScene";

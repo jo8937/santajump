@@ -1,4 +1,4 @@
-import {tr,uiFont,currentLanguage} from '../endless/i18n';
+import {tr,uiFont,currentLanguage} from '../endless/i18n.ts';
 import type {SKY_BANDS} from '../endless/skyBands';
 
 type Stage=(typeof SKY_BANDS)[number];

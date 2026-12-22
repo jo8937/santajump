@@ -1,4 +1,4 @@
-import {tr,uiFont} from '../endless/i18n';
+import {tr,uiFont} from '../endless/i18n.ts';
 /**
  *
  *

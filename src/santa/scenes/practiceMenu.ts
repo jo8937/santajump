@@ -1,4 +1,4 @@
-import {tr} from '../endless/i18n';
+import {tr} from '../endless/i18n.ts';
 import {CHALLENGE_PRACTICE_STAGES,PRACTICE_START_LIVES,STANDARD_PRACTICE_STAGES,type PracticeStage} from '../endless/practiceMode';
 
 /** Title-only, unlocked practice. All stage choices come from the same

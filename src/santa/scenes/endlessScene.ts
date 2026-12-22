@@ -1,4 +1,4 @@
-import {tr,uiFont} from '../endless/i18n';
+import {tr,uiFont} from '../endless/i18n.ts';
 import {paintLeaderboard} from '../endless/leaderboard';
 import {challengeSceneryAt} from '../endless/challengeSky';
 import {descentHeight, giftTrailCount, stageAt} from '../endless/skyBands';

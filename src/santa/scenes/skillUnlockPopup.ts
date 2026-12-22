@@ -1,4 +1,4 @@
-import {tr,uiFont} from '../endless/i18n';
+import {tr,uiFont} from '../endless/i18n.ts';
 // A short, non-interactive arcade callout. All coordinates are HUD-space;
 // world motion, score, input and camera are deliberately untouched.
 const POP_MS=1230;
