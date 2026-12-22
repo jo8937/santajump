@@ -55,8 +55,9 @@ test('holding in a spent free fall brakes both axes; continuing passes the origi
   const x=r.player.x;
   r.tick(false);assert.equal(r.player.x,x);assert.ok(r.player.vy<0);
 });
-for(const speed of [1,2])test(`the brake threshold remains 12 world ticks at ${speed}×`,()=>{
+for(const speed of [1,2])test(`the brake threshold is 15 world ticks (250ms) at ${speed}×`,()=>{
   const d=new ReverseDive();
+  assert.equal(DIVEBACK_HOLD_TICKS,15);
   const brakeStarts=DIVEBACK_HOLD_TICKS*speed;
   const reverseAt=(DIVEBACK_HOLD_TICKS+DIVEBACK_BRAKE_TICKS)*speed;
   for(let i=1;i<=reverseAt;i++){
@@ -92,4 +93,23 @@ for(const speed of [1,2])test(`repeated short falling taps do not change gravity
     assert.deepEqual(tapping.player,neutral.player,`input frame ${i+1}`);
     assert.ok(!tapping.reverseDive&&!tapping.diveCharge.engaged);
   }
+});
+
+for(const speed of [1,2])test(`Double Jump stays immediate; releasing at 233ms into descent avoids Diveback at ${speed}×`,()=>{
+  const hold=setup(),release=setup();
+  for(const r of [hold,release]){
+    r.santaSpeed=speed;
+    r.player={...r.player,y:at+290,landed:false,cut:true,vy:-105};
+    r.tick(true);
+    assert.ok(r.airJump&&r.player.vy>0,'a new press launches on the same tick');
+    r.player={...r.player,vy:-90,cut:true};
+  }
+  for(let n=0;n<14;n++){
+    hold.tick(true);release.tick(false);
+    assert.deepEqual(hold.player,release.player);
+    assert.ok(!hold.diveCharge.engaged&&!hold.reverseDive);
+  }
+  hold.tick(false);release.tick(false);
+  assert.deepEqual(hold.player,release.player);
+  assert.ok(!hold.reverseDive);
 });
