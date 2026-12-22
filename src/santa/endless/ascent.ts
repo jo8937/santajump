@@ -271,7 +271,7 @@ export function planSkillLedge(origin:Motion,base:Platform,id:number,skill:Stell
         const prev=body,steer=prev.landed?undefined:dive.sample(held,prev.direction,origin.y,prev.vy);
         body=step(prev,held,[],steer);
         const bounced=!prev.landed&&(steer?.direction??prev.direction)!==body.direction;
-        if(bounced){if(dive.engaged)dive.cancelUntilRelease();else dive.reset();diveClear=false;}
+        if(bounced){if(dive.engaged||dive.bracing)dive.cancelUntilRelease();else dive.reset();diveClear=false;}
         const descending=prev.vy<0&&body.vy<0;
         const w=wall.update({frame:i,peak:origin.y,held,airborne:body.y>=camera-view*.83&&
           (!descending||screenY(body.y,camera,view)-RADIUS*2<view),descending,
@@ -1679,7 +1679,7 @@ export class Run {
       this.diveInterrupted||=this.diveCharge.engaged;
       if(this.player.landed)this.diveCharge.reset();
       else {
-        if(this.diveCharge.engaged)this.diveCharge.cancelUntilRelease();
+        if(this.diveCharge.engaged||this.diveCharge.bracing)this.diveCharge.cancelUntilRelease();
         else this.diveCharge.reset();
         this.diveReturnedThisFlight=false;
       }

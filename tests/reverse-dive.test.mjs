@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run,startingMotion} from '../src/santa/endless/ascent.ts';
-import {DIVEBACK_START_SPEED,DIVEBACK_MAX_SPEED,DIVEBACK_HOLD_TICKS,DIVEBACK_BRAKE_TICKS,REVERSE_DIVE_METERS,ReverseDive} from '../src/santa/endless/reverseDive.ts';
+import {DIVEBACK_START_SPEED,DIVEBACK_MAX_SPEED,DIVEBACK_HOLD_TICKS,DIVEBACK_TAP_TICKS,REVERSE_DIVE_METERS,ReverseDive} from '../src/santa/endless/reverseDive.ts';
 const at=REVERSE_DIVE_METERS*10;
 function setup(peak=at){
   const r=new Run(77,640);
@@ -48,21 +48,26 @@ test('holding in a spent free fall brakes both axes; continuing passes the origi
   r.deepSpaceJump.reset(true);r.deepSpaceJump.update({held:false,peak:at,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-130});
   r.deepSpaceJump.update({held:true,peak:at,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-130});
   const x0=r.player.x,vy0=r.player.vy;
-  for(let i=0;i<DIVEBACK_HOLD_TICKS+DIVEBACK_BRAKE_TICKS;i++)r.tick(true);
+  for(let i=0;i<DIVEBACK_HOLD_TICKS;i++)r.tick(true);
   assert.ok(r.reverseDive&&Math.abs(r.player.vy)<Math.abs(vy0)*.75);
   for(let i=0;i<60&&r.player.x>x0-12;i++){const x=r.player.x;r.tick(true);assert.ok(x-r.player.x<=DIVEBACK_MAX_SPEED+.01);}
   assert.ok(r.player.x<x0-12&&!r.player.landed);
   const x=r.player.x;
   r.tick(false);assert.equal(r.player.x,x);assert.ok(r.player.vy<0);
 });
-for(const speed of [1,2])test(`the brake threshold is 12 world ticks (200ms) at ${speed}×`,()=>{
+for(const speed of [1,2])test(`braking ramps from 50ms and turns at 200ms at ${speed}×`,()=>{
   const d=new ReverseDive();
   assert.equal(DIVEBACK_HOLD_TICKS,12);
-  const brakeStarts=DIVEBACK_HOLD_TICKS*speed;
-  const reverseAt=(DIVEBACK_HOLD_TICKS+DIVEBACK_BRAKE_TICKS)*speed;
+  const brakeStarts=DIVEBACK_TAP_TICKS*speed;
+  let priorSpeed=2.5,priorGravity=1;
+  const reverseAt=(DIVEBACK_HOLD_TICKS)*speed;
   for(let i=1;i<=reverseAt;i++){
     const steer=d.sample(true,1,at,-10,1/speed);
     assert.equal(Boolean(steer),i>brakeStarts);
+    if(steer){
+      assert.ok(steer.speed<priorSpeed&&steer.fallGravity<priorGravity);
+      priorSpeed=steer.speed;priorGravity=steer.fallGravity;
+    }
     assert.equal(d.beginDescent(true,-10,1),i===reverseAt?-1:undefined);
   }
 });
@@ -106,9 +111,12 @@ for(const speed of [1,2])test(`Double Jump stays immediate; releasing at 183ms i
   }
   for(let n=0;n<11;n++){
     hold.tick(true);release.tick(false);
-    assert.deepEqual(hold.player,release.player);
+    if(n<3)assert.deepEqual(hold.player,release.player);
     assert.ok(!hold.diveCharge.engaged&&!hold.reverseDive);
   }
+  // Releasing resumes ordinary velocity integration (not a rewind of the
+  // previous intentional brake).
+  release.player={...hold.player};
   hold.tick(false);release.tick(false);
   assert.deepEqual(hold.player,release.player);
   assert.ok(!hold.reverseDive);

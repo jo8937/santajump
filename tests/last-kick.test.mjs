@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Run,startingMotion} from '../src/santa/endless/ascent.ts';
 import {LastKick,LAST_KICK_METERS,LAST_KICK_TAP_WINDOW,LAST_KICK_SPEED} from '../src/santa/endless/lastKick.ts';
 
-import {DIVEBACK_HOLD_TICKS,DIVEBACK_BRAKE_TICKS} from '../src/santa/endless/reverseDive.ts';
+import {DIVEBACK_HOLD_TICKS} from '../src/santa/endless/reverseDive.ts';
 
 const at=LAST_KICK_METERS*10;
 test('a real double tap is required; holding, late presses and a third tap do not add charges',()=>{
@@ -31,7 +31,7 @@ function descent({peak=at,spent=true,practice=false,speed=1,dive=false}={}){
   if(spent)r.tick(true); // actually use the double jump charge
   r.player={...r.player,y:peak+25,vy:-140,direction:-1};
   r.tick(false);
-  if(dive)for(let i=0;i<DIVEBACK_HOLD_TICKS+DIVEBACK_BRAKE_TICKS;i++)r.tick(true); // release, then re-hold to commit on descent
+  if(dive)for(let i=0;i<DIVEBACK_HOLD_TICKS;i++)r.tick(true); // release, then re-hold to commit on descent
   return r;
 }
 
@@ -132,7 +132,7 @@ for(const speed of [1,2])test(`the Last Kick arrow and third tap end at the apex
   assert.equal(r.lastKickTurn,undefined);
   assert.equal(r.lastKickTurnReady,false);
   assert.equal(r.player.direction,-1);
-  for(let i=0;i<DIVEBACK_HOLD_TICKS+DIVEBACK_BRAKE_TICKS;i++)r.tick(true);
+  for(let i=0;i<DIVEBACK_HOLD_TICKS;i++)r.tick(true);
   assert.ok(r.reverseDive,'a distinct downward hold still works after the kick');
 });
 

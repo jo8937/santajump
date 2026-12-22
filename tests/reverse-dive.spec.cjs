@@ -23,7 +23,7 @@ test('a single grounded hold dives upon descent, then drops on release',async({p
       const prev={...r.player};
       tick(h);
       if(r.airJump)window.unexpectedAir=true;
-      if(r.reverseDive)window.diveProof={direction:r.player.direction,vy:r.player.vy,stock:r.extraLives};
+      if(r.reverseDive)window.diveProof={direction:r.player.direction,vy:r.player.vy,stock:r.extraLives,dx:Math.abs(r.player.x-prev.x)};
       else if(window.diveProof){
         if(h)window.returnRates.push(prev.x-r.player.x);
         else window.releaseSamples.push({fromX:prev.x,x:r.player.x,dy:r.player.y-prev.y});
@@ -43,7 +43,8 @@ test('a single grounded hold dives upon descent, then drops on release',async({p
     expect(await page.evaluate(()=>window.diveProof.vy)).toBeLessThan(0);
     const brake=await page.evaluate(()=>window.brakeRates);
     expect(brake[0]).toBeGreaterThan(2);
-    expect(brake.at(-1)).toBeLessThan(.4);
+    expect(brake.at(-1)).toBeLessThan(1.1);
+    expect((await page.evaluate(()=>window.diveProof)).dx).toBeCloseTo(.06,2);
     await expect.poll(()=>page.evaluate(()=>window.returnRates.length)).toBe(11);
     const rates=await page.evaluate(()=>window.returnRates);
     expect(rates[0]).toBeCloseTo(.18,3);
