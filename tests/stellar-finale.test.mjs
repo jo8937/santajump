@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Run,BOOST_SPEED,startingMotion,screenY} from '../src/santa/endless/ascent.ts';
+
+function climb(r,{omitSkill=false}={}){
+  const startLives=r.extraLives;
+  let worm=0,maxWorld=0,skills={wall:0,air:0,dive:0},apices=[],launch,visited=0,attuned=0;
+  while(!r.homeStarLanded&&visited++<260&&!r.over){
+    const n=r.anchors.get(r.floor+1), from=r.floor;
+    assert.ok(n,'generated successor '+r.floor);
+    const rec=n.stellarRecipe;
+    for(let i=0;i<290&&r.floor===from&&!r.homeStarLanded;i++){
+      const t=rec?.tap;
+      r.tick(i<(rec?.hold??n.releaseAfter??10)||(!omitSkill&&t!==undefined&&i>=t&&i<rec.release));
+      if(r.stellarPulse?.attuned)attuned++;
+      if(r.wormholeLaunch){
+        launch=r.wormholeLaunch;worm++;
+        assert.ok(launch.speed>BOOST_SPEED);
+        apices.push(0);
+      }
+      if(launch) {
+        apices[apices.length-1]=Math.max(apices.at(-1),r.player.y-launch.y);
+        if(r.player.landed)launch=undefined;
+      }
+      assert.ok(r.extraLives>=startLives&&!r.rescue&&!r.over,'scripted route should not spend a hat');
+      maxWorld=Math.max(maxWorld,r.platforms.length+r.specials.length);
+    }
+    assert.ok(r.floor>from||r.homeStarLanded,'landed beyond '+from+' at '+r.highest);
+    if(n.platform.gate&&r.floor===n.platform.id)skills[n.platform.gate]++;
+  }
+  assert.ok(r.homeStarLanded);
+  return {worm,skills,maxWorld,attuned,apices};
+}
+
+for(const [seed,view] of [[1,480],[2,640],[77,480],[42,640],[1983,800],[2019,460],[12,360],[156,660]]){
+  test(`stellar route clears without a rescue on seed ${seed}/${view}`,()=>{
+    const r=new Run(seed,view,true,true,true);
+    assert.ok(r.startPracticeAt(7000));
+    assert.ok(r.stellarActive);
+    assert.ok(!r.homeStarLanded);
+    const {worm,skills,maxWorld,attuned,apices}=climb(r);
+    assert.equal(worm,3);
+    assert.ok(apices.every(y=>y>=2000&&y<=3000), JSON.stringify(apices));
+    assert.ok(skills.wall>0&&skills.air>0&&skills.dive>0,JSON.stringify(skills));
+    assert.ok(attuned>0);
+    assert.ok(maxWorld<50);
+    assert.equal(r.highest,100000);
+    const sequel=r.nextSky();
+    assert.equal(sequel.skyLap,2);
+    assert.equal(sequel.scoreHeight,100000);
+    assert.notEqual(sequel.mapSeed,r.mapSeed);
+    assert.equal(sequel.extraLives,r.extraLives);
+    assert.equal(sequel.gifts,r.gifts);
+    assert.equal(sequel.skillPeak,70000);
+    assert.equal(sequel.player.y,0);
+  });
+}
+
+test('reaching a gate or the platforms behind it without its skill cannot skip it',()=>{
+  const r=new Run(77,600,true,true,true);
+  r.startPracticeAt(8000);
+  r.heightCamera+=640;
+  r.extend();
+  const gate=r.stellarSkill;
+  assert.ok(gate);
+  const roof={id:gate.id+10000,x:0,y:gate.y+62,width:400};
+  r.platforms.push(roof);r.extend=()=>{};
+  r.player={...startingMotion(),x:gate.x+gate.width/2,y:roof.y+7,vy:-600,landed:false,cut:true};
+  for(let i=0;i<11;i++){
+    r.tick(false);
+    assert.ok(!r.player.landed||r.player.y<gate.y);
+  }
+  assert.ok(!r.homeStarLanded);
+});
+
+test('10,000m requires touchdown; 7,000m no longer triggers a clear',()=>{
+  const r=new Run(77,600,false,true,true);
+  r.extend=()=>{};
+  r.highest=70000;r.heightCamera=69800;
+  r.player={...startingMotion(),y:70002,vy:-220,landed:false,cut:true};
+  r.tick(false);
+  assert.ok(!r.homeStarLanded);
+  r.highest=99960;r.heightCamera=99800;
+  r.player={...r.player,y:99999,vy:300,landed:false};
+  r.tick(false);
+  assert.equal(r.highest,100000);
+  assert.ok(!r.homeStarLanded);
+  r.player={...r.player,y:100002,vy:-220,landed:false};
+  r.tick(false);
+  assert.ok(r.homeStarLanded);
+});
+
+test('black-hole lookback leaves a single fragile footing and never beyond 1.2 screens',()=>{
+  const r=new Run(77,500,true,true,true);
+  assert.ok(r.startPracticeAt(8800));
+  const base=r.anchors.get(r.floor).platform;
+  r.heightCamera=base.y;
+  const shallow={id:5001,x:0,y:base.y-120,width:400};
+  const deep={id:-5002,x:0,y:base.y-220,width:400};
+  r.specials=[shallow,deep];r.visibleCamera=base.y-230;
+  r.previouslyVisible=new Set([shallow,deep]);
+  r.pruneBelowView();
+  assert.ok(r.parkedSpecials.includes(shallow));
+  assert.ok(!r.parkedSpecials.includes(deep));
+  assert.equal(shallow.melt,2);
+  assert.ok(shallow.meltFragile);
+  assert.equal(screenY(shallow.y,base.y,500),520);
+  r.heightCamera=base.y-70;
+  r.refreshLookback();
+  assert.ok(r.specials.includes(shallow));
+  r.armFragileFooting(shallow);
+  r.player={...startingMotion(),y:shallow.y};
+  r.moveSanta(true,true,true);
+  assert.ok(!r.specials.includes(shallow));
+});
+
+test('lap 2 retires an invisible ledge permanently and stops descent tracking',()=>{
+  const first=new Run(1,600,false,true,true);
+  first.highest=100000;first.homeStarLanded=true;
+  const r=first.nextSky();
+  const p=r.platforms[0];
+  r.heightCamera=119;
+  r.pruneBelowView();
+  assert.ok(r.platforms.includes(p),'still partially on screen');
+  r.heightCamera=124;
+  r.pruneBelowView();
+  assert.ok(!r.platforms.includes(p));
+  assert.ok(!r.parkedAnchors.some(a=>a.platform===p));
+  r.player={...startingMotion(),y:-38,landed:false,vy:-130};
+  r.followDescent();
+  assert.equal(r.heightCamera,124);
+});

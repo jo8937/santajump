@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {Run,startingMotion} from '../src/santa/endless/ascent.ts';
-import {isPracticeMode,practiceRunHref,saveScoredBest} from '../src/santa/endless/practiceMode.ts';
+import {isPracticeMode,practiceRunHref,practiceStage,saveScoredBest} from '../src/santa/endless/practiceMode.ts';
 import {stampRelease} from '../scripts/stamp-release.mjs';
 
 const fakeDocument=content=>({querySelector:()=>content?{getAttribute:()=>content}:null});
@@ -46,4 +46,23 @@ test('repeat practice rescues consume exactly one of the 99 starting lives',()=>
     assert.equal(run.player.landed,true);
   }
   assert.equal(new Run(77,viewport).extraLives,3);
+});
+
+test('challenge practice checkpoint links opt in only in owner preview',()=>{
+  const html=readFileSync(new URL('../index.html',import.meta.url),'utf8');
+  const normal=stampRelease(html,opts),preview=stampRelease(html,{...opts,privatePreview:true});
+  assert.doesNotMatch(normal,/<optgroup label="Challenge sky">/);
+  assert.match(preview,/<optgroup label="Challenge sky">/);
+  for(const [id,at] of [['pulsar',7000],['magnetar',8000],['black-hole',8800],['white-hole',9800]]){
+    const href=practiceRunHref(true,77,id);
+    assert.equal(href,`?mode=endless&practice=1&stage=${id}&seed=77`);
+    assert.equal(practiceStage(fakeDocument(null),{search:href}),undefined);
+    assert.equal(practiceStage(fakeDocument('1'),{search:`?mode=endless&stage=${id}`}),undefined);
+    const stage=practiceStage(fakeDocument('1'),{search:href});
+    assert.deepEqual({id:stage.id,at:stage.at,challenge:stage.challenge},{id,at,challenge:true});
+    assert.equal(practiceRunHref(false,77,id),'?mode=endless&seed=77');
+    assert.match(preview,new RegExp(`value="${id}"[^<]+· ${at} m`));
+  }
+  assert.equal(practiceStage(fakeDocument('1'),{search:'?mode=endless&practice=1&stage=andromeda-core'}).challenge,undefined);
+  assert.equal(practiceStage(fakeDocument('1'),{search:'?mode=endless&practice=1&stage=unknown'}),undefined);
 });

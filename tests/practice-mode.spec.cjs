@@ -19,7 +19,7 @@ test('the public home omits the hidden practice link and ignores a crafted pract
   await spyGame(page);
   await page.goto('/');
   await expect(page.getByRole('link',{name:/Developer practice/})).toHaveCount(0);
-  await page.goto('/?mode=endless&practice=1&seed=77');
+  await page.goto('/?mode=endless&practice=1&stage=white-hole&seed=77');
   await expect(page.locator('canvas')).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>{
     const scene=window.practiceGame?.scene.getScene('EndlessScene');
@@ -79,14 +79,14 @@ test('private practice starts at 99, shows gains and spending, and never saves M
   await page.evaluate(()=>{
     const s=window.practiceGame.scene.getScene('EndlessScene');
     s.started=true;
-    s.run.heightCamera=59730;
-    s.run.player={...s.run.player,x:190,y:70002,vy:-210,landed:false,cut:true};
+    s.run.heightCamera=99730;
+    s.run.player={...s.run.player,x:190,y:100002,vy:-210,landed:false,cut:true};
     for(let id=0;id<99;id++)s.run.pickUpGift({id:5000+id,x:100,y:100});
   });
   await page.getByRole('button',{name:'Skip descent'}).click();
   await expect.poll(state).toMatchObject({practice:true,lives:103,badge:'103',height:0,over:false,gift:'99/160  →  +1',gauge:true});
   expect((await state()).seed).not.toBe(seed);
-  expect(await page.evaluate(()=>window.practiceGame.scene.getScene('EndlessScene').run.scoreHeight)).toBe(70000);
+  expect(await page.evaluate(()=>window.practiceGame.scene.getScene('EndlessScene').run.scoreHeight)).toBe(100000);
   await expect.poll(()=>page.evaluate(()=>localStorage.getItem('santajump.endless.record.v1')))
     .toBe(JSON.stringify({height:1420,gifts:6}));
   expect(new URL(page.url()).searchParams.get('practice')).toBe('1');
@@ -104,7 +104,10 @@ test('private stage selection starts at a seeded playable ledge and Restart retu
   await page.goto('/?seed=77');
   const stage=page.getByRole('combobox',{name:'Start at stage'});
   await expect(stage).toBeVisible();
-  await expect(stage.locator('option')).toHaveCount(17);
+  await expect(stage.locator('option')).toHaveCount(21);
+  await expect(stage.locator('optgroup[label="Challenge sky"] option')).toHaveText([
+    'Pulsar · 7000 m','Magnetar · 8000 m','Black Hole · 8800 m','White Hole · 9800 m',
+  ]);
   await stage.selectOption('andromeda-core');
   if(isMobile)await page.screenshot({path:info.outputPath('practice-stage-select.png'),scale:'css'});
   await page.locator('#practice-stage-form').getByRole('button',{name:'Start',exact:true}).click();
@@ -122,4 +125,55 @@ test('private stage selection starts at a seeded playable ledge and Restart retu
   await page.getByRole('button',{name:'Pause',exact:true}).click();
   await page.getByRole('button',{name:'Restart',exact:true}).click();
   await expect.poll(snapshot).toEqual(first);
+});
+
+test('all four stellar developer jumps render and the pulsar route fires a genuine wormhole',async({page,isMobile},info)=>{
+  await spyGame(page);
+  const {stampRelease}=await import('../scripts/stamp-release.mjs');
+  const html=stampRelease(readFileSync('index.html','utf8'),
+    {bundle:readFileSync('build/bundle.js'),styles:readFileSync('static/styles.css'),privatePreview:true});
+  await page.route('**/*', async route=>{
+    if(route.request().isNavigationRequest())await route.fulfill({status:200,contentType:'text/html',body:html});
+    else await route.continue();
+  });
+  const errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  for(const [stage,at] of [['pulsar',7000],['magnetar',8000],['black-hole',8800],['white-hole',9800]]){
+    await page.goto('/?seed=77');
+    await page.getByRole('combobox',{name:'Start at stage'}).selectOption(stage);
+    await page.locator('#practice-stage-form').getByRole('button',{name:'Start',exact:true}).click();
+    const scene=()=>page.evaluate(()=>{
+      const s=window.practiceGame?.scene.getScene('EndlessScene'),r=s?.run;
+      return r&&{stage:s.stageId,m:r.highest/10,lives:r.extraLives,started:s.started,finish:r.homeStarLanded,
+        active:r.stellarActive,safe:r.player.landed,
+        background:s.scenery.challenge.layers.find(layer=>layer?.visible)?.texture.key};
+    });
+    await expect.poll(scene).toMatchObject({stage,active:true,lives:99,started:false,finish:false,safe:true,background:'challenge-sky-v1-'+stage});
+    expect((await scene()).m).toBeGreaterThanOrEqual(at);
+    expect((await scene()).m).toBeLessThan(at+70);
+    if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath(stage+'-practice.png'),scale:'css'});
+    if(stage!=='pulsar')continue;
+    const proof=await page.evaluate(()=>{
+      const s=window.practiceGame.scene.getScene('EndlessScene'),r=s.run;
+      let event,peak=0,n=0;
+      for(let row=0;row<35;row++){
+        const from=r.floor, target=r.anchors.get(from+1);
+        if(!target)break;
+        const rec=target.stellarRecipe;
+        for(let i=0;i<260&&r.floor===from;i++){
+          r.tick(i<(rec?.hold??target.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
+          if(r.rescue||r.over)return {failed:true};
+          if(r.wormholeLaunch)event=r.wormholeLaunch;
+          if(event)peak=Math.max(peak,r.player.y-event.y);
+        }
+        if(target.platform.gate&&r.floor===target.platform.id)n++;
+        if(event){s.paint();return {n,peak,speed:event.speed,landed:r.player.landed};}
+      }
+      return {missing:true};
+    });
+    expect(proof).toMatchObject({landed:true,speed:2415});
+    expect(proof.n).toBeGreaterThan(0);
+    expect(proof.peak).toBeGreaterThan(2050);
+  }
+  expect(errors).toEqual([]);
 });

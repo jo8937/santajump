@@ -21,5 +21,6 @@ test('stage chooser is private and exposes every nondefault zone',()=>{
   const privateHtml=stampRelease(template,{...assets,privatePreview:true});
   assert.doesNotMatch(publicHtml,/practice-stage-form|Developer practice|santajump-private-preview/);
   assert.match(privateHtml,/<option value="andromeda-core">Andromeda Core · 5600 m<\/option>/);
-  assert.equal((privateHtml.match(/<option value="[^"]+">/g)??[]).length,16);
+  assert.match(privateHtml, /<option value="white-hole">White Hole · 9800 m<\/option>/);
+  assert.equal((privateHtml.match(/<option value="[^"]+">/g)??[]).length,20);
 });

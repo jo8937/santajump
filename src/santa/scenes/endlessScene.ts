@@ -1,4 +1,5 @@
-import {descentHeight, giftTrailCount, HOME_STAR_METERS, stageAt} from '../endless/skyBands';
+import {challengeSceneryAt} from '../endless/challengeSky';
+import {descentHeight, giftTrailCount, stageAt} from '../endless/skyBands';
 import {EndlessScenery} from './endlessScenery';
 import {StageStamp} from './stageStamp';
 import {EndlessPauseMenu} from './endlessPauseMenu';
@@ -448,9 +449,9 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private makeRun(seed:number,practice:boolean){
-    const run=new Run(seed,this.heightPx,practice,true);
+    const run=new Run(seed,this.heightPx,practice,true,true);
     if(practice&&this.practiceStart&&!run.startPracticeAt(this.practiceStart.at))
-      return new Run(seed,this.heightPx,practice,true);
+      return new Run(seed,this.heightPx,practice,true,true);
     return run;
   }
 
@@ -497,7 +498,7 @@ export class EndlessScene extends Phaser.Scene {
     }
     if (!this.started) {
       if (!held && !this.pendingJump) {
-        this.scenery.paint(this.sceneryHeight,this.sceneryCamera,_time);
+        this.scenery.paint(this.sceneryHeight,this.sceneryCamera,_time,this.run.stellarActive,this.practiceStart?.challenge?this.practiceStart.at:undefined);
         this.paintBanner();
         return;
       }
@@ -513,6 +514,12 @@ export class EndlessScene extends Phaser.Scene {
       this.showNewSkills(previousSkillPeak);
       if (this.run.boostLaunch || this.run.longJump || this.run.wallJump)
         this.boostPresentation.start(this.time.now);
+      if(this.run.wormholeLaunch){
+        const {x,y}=this.run.wormholeLaunch;
+        this.flashAirJump(x,y,true,'wall');
+        const vol=VOLUME[this.audioMode].rescue;
+        if(vol) this.soundRescue.play({volume:vol*.9});
+      }
       if(this.run.longJump)
         this.flashAirJump(this.run.longJump.x,this.run.longJump.y,true,'hold');
       if(this.run.airJump) {
@@ -578,7 +585,7 @@ export class EndlessScene extends Phaser.Scene {
     this.sceneryHeight=delta===undefined?this.run.highest:this.boostPresentation.follow(this.sceneryHeight,this.run.highest,delta,now,vy);
     this.sceneryCamera=delta===undefined?this.run.heightCamera:this.boostPresentation.follow(this.sceneryCamera,this.run.heightCamera,delta,now,vy);
     this.boostPresentation.paint(now,vy);
-    this.scenery.paint(this.sceneryHeight, this.sceneryCamera, this.time.now);
+    this.scenery.paint(this.sceneryHeight, this.sceneryCamera, this.time.now,this.run.stellarActive,this.practiceStart?.challenge?this.practiceStart.at:undefined);
     this.paintBanner();
     const {player} = this.run;
     const centerOffset=this.santa.displayHeight*.42;
@@ -613,9 +620,24 @@ export class EndlessScene extends Phaser.Scene {
     const visible = this.run.platforms.concat(this.run.specials).filter(p => (!summit||p.y<summit.y)&&this.screenY(p.y)>-20&&this.screenY(p.y)<this.heightPx);
     this.gimmickGraphic.clear();
     this.paintNewMeltBreaks(visible);
+    const pulse=this.run.stellarPulse;
+    if(pulse){
+      const y=this.screenY(pulse.y), g=this.gimmickGraphic;
+      const color=pulse.attuned?0xb7f4ff:pulse.skill==='dive'?0xf4a8ff:0xff9c90;
+      if(y>-12&&y<this.heightPx+12){
+        if(pulse.live){
+          const opacity=(1+pulse.remaining/15)*(pulse.attuned?.21:.48);
+          g.fillStyle(color,opacity*.25).fillRect(0,y-8,this.widthPx,16);
+          g.lineStyle(2,color,opacity).lineBetween(0,y,this.widthPx,y);
+        }else{
+          g.fillStyle(color,.45*(1-pulse.remaining/42));
+          for(let x=4;x<this.widthPx;x+=15)g.fillRect(x,y,6,1.5);
+        }
+      }
+    }
     let usedSpikes=0,usedMarks=0;
     const glyph = {moving:'↔', crumble:'⌁', ice:'◇', boost:'↑', 'moving-ice':'↔ ◇',
-      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'','long-shelf':'','wall-shelf':'','walker-ledge':''};
+      'crumble-boost':'⌁ ↑',blink:'◷','moving-blink':'↔ ◷',spike:'','air-shelf':'','long-shelf':'','wall-shelf':'','walker-ledge':'',wormhole:'◈'};
     visible.forEach((p, i) => {
       const y=this.screenY(p.y);
       const img = this.platforms[i] || (this.platforms[i] = this.add.image(0, 0, 'panel').setOrigin(0, 0));
@@ -624,6 +646,23 @@ export class EndlessScene extends Phaser.Scene {
       if (p.kind === 'ice' || p.kind === 'moving-ice') img.setTint(0xc1edff);
       if (p.kind === 'boost' || p.kind === 'crumble-boost') img.setTint(0xffdf92);
       if(shortcut)img.setTint(0xf3f7fc);
+      if(p.kind==='wormhole'){
+        img.setTint(0x9ed9ff);
+        this.paintWormhole(p.x+p.width/2,y,p.width,now);
+      }
+      if(p.gate){
+        const solid=p.id<=this.run.floor||p===this.run.stellarSkill&&this.run.stellarGateReady;
+        const color={wall:0xffd19d,air:0xa5eeff,dive:0xf3b4ff}[p.gate];
+        img.setTint(color).setAlpha(solid?1:.42);
+        this.gimmickGraphic.lineStyle(solid?2:1,color,solid?.9:.6)
+          .strokeRoundedRect(p.x,y,p.width,17,5);
+      }
+      if(p.tell){
+        const period=p.tell==='wall'?108:186;
+        const wave=this.reduceMotion?.65:.28+.5*(1-Math.cos(this.run.frames/period*Math.PI*2))/2;
+        this.gimmickGraphic.lineStyle(2,{wall:0xffd19d,air:0xa5eeff,dive:0xf3b4ff}[p.tell],wave)
+          .lineBetween(p.x+1,y-1,p.x+p.width-1,y-1);
+      }
       if (p.breakAt !== undefined && Math.floor((p.breakAt-this.run.frames)/5)%2===0) img.setAlpha(this.reduceMotion?.7:.55);
       if (p.kind==='spike') {
         const hazard=spikeBounds(p);
@@ -651,7 +690,8 @@ export class EndlessScene extends Phaser.Scene {
         img.setAlpha(img.alpha*(worn?.53:.82));
         this.paintMeltedEdge(p.id,p.x,y+img.displayHeight,p.width,worn,now);
       }
-      const badge=p.kind?glyph[p.kind]:'';
+      const skill=p.tell??p.gate;
+      const badge=skill?{wall:'↗╏',air:'↑↑',dive:'↶'}[skill]:p.kind?glyph[p.kind]:'';
       if(badge){
         const mark=this.marks[usedMarks]??(this.marks[usedMarks]=this.add.text(0,0,'',{
           fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#081052'
@@ -899,16 +939,30 @@ export class EndlessScene extends Phaser.Scene {
     }
   }
 
+  private paintWormhole(x:number,y:number,width:number,now:number){
+    const g=this.gimmickGraphic;
+    const breath=this.reduceMotion?0:Math.sin(now/210);
+    const scale=Math.min(70,width*.7);
+    for(let i=0;i<4;i++){
+      g.lineStyle(i===1?2:1,i%2===0?0xa3aaff:0xd9fbff,.68-i*.12);
+      g.strokeEllipse(x,y-11-i*3,scale+i*6+breath*4,13+i*4);
+    }
+    g.fillStyle(0xf4f0ff,.76).fillCircle(x,y-17,2.9);
+  }
+
   private paintBanner() {
     if (this.run.rescueFlight || this.time.now < this.rescueNoticeUntil) {
       this.stageStamp.hide();
       return;
     }
+    const stellar=this.run.stellarActive?challengeSceneryAt(this.sceneryHeight/10):undefined;
     const zone=stageAt(this.sceneryHeight/10);
+    const id=stellar?.id??zone.id;
     const now=this.time.now;
-    if(zone.id!==this.stageId) {
-      this.stageId=zone.id;
-      this.stageStamp.show(zone,now);
+    if(id!==this.stageId) {
+      this.stageId=id;
+      if(stellar)this.stageStamp.showStellar(stellar,now);
+      else this.stageStamp.show(zone,now);
     }
     this.stageStamp.paint(now);
   }
@@ -922,7 +976,7 @@ export class EndlessScene extends Phaser.Scene {
     g.fillStyle(0x362349,.98).fillRoundedRect(p.x,y,p.width,14,4);
     g.fillStyle(0xffe0a5,1).fillRoundedRect(p.x,y,p.width,4,2);
     g.lineStyle(1,0xdfb5ff,.8).strokeRoundedRect(p.x,y,p.width,14,4);
-    this.summitMark.setY(y-9).setVisible(true);
+    this.summitMark.setY(y-9).setText('◈  WHITE HOLE').setVisible(true);
   }
 
   private startHomeStar(time: number) {
@@ -980,8 +1034,8 @@ export class EndlessScene extends Phaser.Scene {
     const launch=this.reduceMotion?0:ANDROMEDA_LAUNCH_MS;
     if(elapsed<launch){
       const f=this.andromedaLaunch.frame(elapsed);
-      const flyHeight=HOME_STAR_METERS*10+f.travel;
-      this.scenery.paint(flyHeight,flyHeight,time);
+      const flyHeight=this.run.summitHeight+f.travel;
+      this.scenery.paint(flyHeight,flyHeight,time,true);
       this.santa.setVisible(true).setOrigin(.5,.5).setPosition(f.x,f.y)
         .setScale(.6*f.scale).setAngle(f.rotation).setAlpha(f.alpha);
       return;
@@ -995,14 +1049,14 @@ export class EndlessScene extends Phaser.Scene {
       this.endingSkip.focus();
     }
     const descentAt=this.reduceMotion?1800:2300;
-    if(arrivalElapsed<descentAt){this.scenery.paint(HOME_STAR_METERS*10,HOME_STAR_METERS*10,time);return;}
+    if(arrivalElapsed<descentAt){this.scenery.paint(this.run.summitHeight,this.run.summitHeight,time,true);return;}
     if(this.reduceMotion||arrivalElapsed>=7000){this.finishHomeStar();return;}
     const progress=(arrivalElapsed-descentAt)/(7000-descentAt);
     const overlay=document.getElementById('star-ending')!;
     overlay.classList.add('returning');
     document.getElementById('star-title')!.textContent='Back to the snow';
-    const height=descentHeight(progress);
-    this.scenery.paint(height,height,time);
+    const height=descentHeight(progress,this.run.summitHeight);
+    this.scenery.paint(height,height,time,true);
     // The platforms coming into view below the falling Santa already belong
     // to the new seed. The ground stays in the same place at the handoff.
     const incoming=this.followingSky?.platforms.filter(p=>{
@@ -1151,7 +1205,7 @@ export class EndlessScene extends Phaser.Scene {
     if(document.activeElement===this.endingSkip)this.endingSkip.blur();
     this.followingSky=undefined;
     this.followingSeed=undefined;
-    document.getElementById('star-title')!.textContent = 'My Star';
+    document.getElementById('star-title')!.textContent = 'White Hole';
     this.seed = seed;
     const url = new URL(location.href);
     url.searchParams.set('seed', String(seed));

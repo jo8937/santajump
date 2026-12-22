@@ -4,8 +4,8 @@ import {AIR_JUMP_METERS,AIR_JUMP_SPEED,AirJump} from './airJump.ts';
 import {LastKick,LAST_KICK_METERS,LAST_KICK_SPEED} from './lastKick.ts';
 import {ReverseDive} from './reverseDive.ts';
 import {FallingGift} from './fallingGift.ts';
-import {ANDROMEDA_RIFT_METERS, DEEP_SPACE_METERS, FINAL_ASCENT_METERS, HOME_STAR_METERS, LAST_ORBIT_METERS} from './altitude.ts';
-import {WALL_BOOST_METERS, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
+import {ANDROMEDA_RIFT_METERS, DEEP_SPACE_METERS, FINAL_ASCENT_METERS, HOME_STAR_METERS, LAST_ORBIT_METERS, STELLAR_START_METERS, STELLAR_SUMMIT_METERS, MAGNETAR_METERS, EVENT_HORIZON_METERS, WHITE_HOLE_METERS} from './altitude.ts';
+import {WALL_BOOST_METERS, WALL_BOOST_SPEED, WallBoost, wallBoostVelocity, type WallSide} from './wallBoost.ts';
 import {LongJump,LONG_JUMP_HOLD_FRAMES,LONG_JUMP_METERS,LONG_JUMP_SPEED} from './longJump.ts';
 import {PERCHED_BOX_OFFSET,createPlatformGiftDeck} from './giftBox.ts';
 import {GiftFever,MAX_RUN_GIFTS,MAX_LIFE_GIFT_TARGET,touchesGift} from './giftFever.ts';
@@ -62,10 +62,18 @@ export type Motion = {
   ticks: number; cut: boolean; landed: boolean;
 };
 export type Gimmick = 'moving' | 'crumble' | 'ice' | 'boost' | 'spike' | 'blink' |
-  'moving-ice' | 'crumble-boost' | 'moving-blink' | 'air-shelf' | 'wall-shelf' | 'long-shelf' | 'walker-ledge';
+  'moving-ice' | 'crumble-boost' | 'moving-blink' | 'air-shelf' | 'wall-shelf' | 'long-shelf' | 'walker-ledge' | 'wormhole';
+export type StellarSkill='wall'|'air'|'dive';
+const SKILL_BIT={wall:1,air:2,dive:4} as const;
+export type StellarRecipe={hold:number;tap?:number;release?:number;flightFrames:number};
+const WORMHOLE_ARRIVALS=[7450,8430,9280] as const; // launch pads appear ~230m below these rewards
 export type Platform = {
   id: number; x: number; y: number; width: number;
   kind?: Gimmick; originX?: number; travel?: number; breakAt?: number;
+  launchSpeed?:number;
+  gate?:StellarSkill;
+  tell?:StellarSkill;
+  pulseAt?:number;
   melt?: number; // 0–2 while usable; 3 permanently retired
   meltFragile?: true;
   meltBreakAt?: number;
@@ -74,6 +82,7 @@ export const HOME_STAR_Y=HOME_STAR_METERS*10;
 // The finale has one forgiving runway at the exact target height, rather
 // than an optional random pad that could be overshot or destroyed.
 const HOME_STAR_PAD:Platform=Object.freeze({id:-900000001,x:14,y:HOME_STAR_Y,width:WIDTH-28});
+const STELLAR_SUMMIT_PAD:Platform=Object.freeze({...HOME_STAR_PAD,y:STELLAR_SUMMIT_METERS*10});
 const EARLY_OPTIONS: Partial<Record<number,Gimmick>> = {
   2:'moving',4:'crumble',5:'ice',8:'moving',
   10:'blink',11:'blink',12:'blink',13:'blink',
@@ -92,7 +101,7 @@ export const REST_PLATFORM_WIDTH=182;
 export const moves = (p:Platform) => p.kind==='moving'||p.kind==='moving-ice'||p.kind==='moving-blink';
 export const slips = (p:Platform) => p.kind==='ice'||p.kind==='moving-ice';
 export const crumbles = (p:Platform) => p.kind==='crumble'||p.kind==='crumble-boost';
-export const boosts = (p:Platform) => p.kind==='boost'||p.kind==='crumble-boost';
+export const boosts = (p:Platform) => p.kind==='boost'||p.kind==='crumble-boost'||p.kind==='wormhole';
 export const blinks = (p:Platform) => p.kind==='blink'||p.kind==='moving-blink';
 const EASE = (t:number) => t*t*(3-2*t);
 export function blinkState(p:Platform,frame:number) {
@@ -106,7 +115,7 @@ export function blinkState(p:Platform,frame:number) {
 export type Gift = { id:number; x:number; y:number; value?:1|10; perched?:true };
 export type GiftPickup = Gift & {credited:number};
 export type Hint = { releaseAfter: number; landed: Motion; platform: Platform; flightFrames:number };
-type Anchor = {platform:Platform; pose:Motion; flightFrames?:number;releaseAfter?:number};
+type Anchor = {platform:Platform; pose:Motion; flightFrames?:number;releaseAfter?:number; stellarRecipe?:StellarRecipe};
 type Point = Pick<Motion,'x'|'y'>;
 type Flight = {
   start:Point; crest:Point; target:Anchor; alternate?:Anchor; tick:number;
@@ -142,7 +151,7 @@ export function step(s: Motion, held: boolean, platforms: readonly Platform[], x
   }
   const ticks = s.landed ? 1 : s.ticks + 1;
   const cut = s.landed ? Boolean(boost || !held) : s.cut || !held;
-  let vy = s.landed ? (boost ? BOOST_SPEED : held ? 330 : 0) : s.vy;
+  let vy = s.landed ? (boost ? support.launchSpeed??BOOST_SPEED : held ? 330 : 0) : s.vy;
   if (held && !cut && ticks <= 6) vy = Math.min(890, vy + 100);
   if (cut && !s.cut && !s.landed && vy > 0) vy *= 0.42;
   vy -= 1300 / 60;
@@ -178,10 +187,10 @@ function trace(origin: Motion, hold: number): Motion[] {
   return course;
 }
 
-export function planNext(origin: Motion, id: number, random: () => number, previous: Platform): Hint {
+export function planNext(origin: Motion, id: number, random: () => number, previous: Platform, stellar=false): Hint {
   const difficulty = Math.min(1, origin.y / 14000);
   const baseCenter = previous.x + previous.width / 2;
-  const finalTier=finalAscentTier(origin.y);
+  const finalTier=stellar?3:finalAscentTier(origin.y);
   // Keep a breather between clusters; the last tier tightens normal pads, not the route's existence.
   const finalWidth=[0,10,14,20][finalTier];
   const finalGap=[0,12,17,23][finalTier];
@@ -240,6 +249,84 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
   throw new Error('Generator invariant: no reachable platform');
 }
 
+
+// Certify each special edge using the same one-button skills and collision step
+// as Run. A three-press-wide recipe is required, not a one-frame solution.
+export function planStellarGate(origin:Motion,base:Platform,id:number,skill:StellarSkill,view:number):(Hint & {recipe:StellarRecipe})|undefined {
+  const distance=origin.direction===1?HIGH_X-origin.x:origin.x-LOW_X;
+  if(skill==='wall'&&(distance<15||distance>165))return;
+  const holdOptions=[15,20,10,24,7,27];
+  for(const hold of holdOptions){
+    const paths=new Map<number,{course:Motion[];activated:boolean}>();
+    const first=hold+2,last=skill==='wall'?100:53;
+    for(let tap=first;tap<=last;tap++){
+      let body=origin,mask=0,camera=origin.y-view*.36;
+      const course:Motion[]=[];
+      const wall=new WallBoost(),air=new AirJump(),dive=new ReverseDive();
+      for(let i=0;i<170;i++){
+        const held=i<hold||(i>=tap&&i<(skill==='dive'?tap+86:tap+1));
+        const prev=body,steer=prev.landed?undefined:dive.horizontal(held);
+        body=step(steer?{...prev,direction:steer.direction}:prev,held,[],steer?.speed);
+        const bounced=!steer&&!prev.landed&&prev.direction!==body.direction;
+        const descending=prev.vy<0&&body.vy<0;
+        const w=wall.update({frame:i,peak:origin.y,held,airborne:body.y>=camera-view*.83&&
+          (!descending||screenY(body.y,camera,view)-RADIUS*2<view),descending,
+          contact:bounced?(body.direction===1?'left':'right'):undefined});
+        if(w.launch){mask|=1;body={...body,vy:WALL_BOOST_SPEED,cut:true};}
+        if(air.update({peak:origin.y,held,airborne:body.y>=camera-view*.83,fromGround:prev.landed,
+          wallLaunch:Boolean(w.launch),upwardVelocity:body.vy})){
+          mask|=2;body={...body,vy:AIR_JUMP_SPEED,cut:true};dive.arm(origin.y,body.direction);
+        }
+        const turn=dive.beginDescent(held,screenY(body.y,camera,view)<view,body.vy);
+        if(turn){mask|=4;body={...body,direction:turn};}
+        course.push(body);
+        camera=Math.max(camera,body.y-view*.36);
+        if(body.y<origin.y-5||body.y<camera-view*.83)break;
+      }
+      paths.set(tap,{course,activated:Boolean(mask&SKILL_BIT[skill])&&
+        (skill==='wall'||!(mask&1))});
+    }
+    for(let tap=first+1;tap<last;tap++){
+      const batch=[paths.get(tap-1)!,paths.get(tap)!,paths.get(tap+1)!];
+      if(batch.some(path=>!path.activated))continue;
+      const minPeak=Math.min(...batch.map(p=>Math.max(...p.course.map(m=>m.y))));
+      for(const margin of [63,85,107,126,145,163,181,200]){
+        const y=Math.floor(minPeak-margin);
+        if(y-origin.y<(skill==='wall'?412:328))continue;
+        const hits=batch.map(({course})=>{
+          const tick=course.findIndex((m,i)=>i>0&&m.vy<0&&m.y<=y&&course[i-1].y>=y);
+          return tick<0?undefined:{tick,pose:course[tick]};
+        });
+        if(hits.some(h=>!h))continue;
+        const mid=hits[1]!,width=skill==='dive'?88:76;
+        // A touchdown must tolerate adjacent input frames; avoid immediately
+        // stranding the player at the edge of the next launch pad.
+        const x=Math.max(6,Math.min(WIDTH-width-6,Math.round(mid.pose.x-width/2)));
+        if(hits.some(h=>h!.pose.x<x+9||h!.pose.x>x+width-9))continue;
+        const platform:Platform={id,x,y,width,gate:skill};
+        const pose=stand(mid.pose.x,y,mid.pose.direction);
+        return {platform,landed:pose,flightFrames:mid.tick+1,releaseAfter:hold,
+          recipe:{hold,tap,release:skill==='dive'?tap+86:tap+1,flightFrames:mid.tick+1}};
+      }
+    }
+  }
+  return undefined;
+}
+
+function planWormholeExit(origin:Motion,base:Platform,id:number):Hint {
+  const course:Motion[]=[];
+  let body=origin;
+  for(let i=0;i<285;i++){
+    body=step(body,false,[base]);course.push(body);
+    if(body.vy<=0&&body.y<origin.y+1250)break;
+  }
+  const apex=Math.max(...course.map(m=>m.y));
+  const y=Math.floor(apex-64),width=WIDTH-28;
+  const index=course.findIndex((m,i)=>i>0&&m.vy<0&&m.y<=y&&course[i-1].y>=y);
+  if(index<0)throw new Error('No wormhole exit');
+  const pose=course[index],x=Math.max(10,Math.min(WIDTH-width-10,Math.round(pose.x-width/2)));
+  return {platform:{id,x,y,width},landed:stand(pose.x,y,pose.direction),flightFrames:index+1,releaseAfter:0};
+}
 
 export function spikeBounds(p:Platform) {
   const width=Math.min(24,p.width*.24);
@@ -708,12 +795,34 @@ export class Run {
   public highest = 0;
   private carriedHeight=0;
   private readonly finaleEnabled:boolean;
+  private readonly extended:boolean;
   public homeStarLanded=false;
-  public get summitPlatform():Platform|undefined {
-    return this.finaleEnabled&&Math.max(this.highest,this.player.y)>=HOME_STAR_Y-this.view*1.25 ? HOME_STAR_PAD : undefined;
+  public get summitHeight(){return this.extended?STELLAR_SUMMIT_PAD.y:HOME_STAR_Y;}
+  public get stellarActive(){return this.extended&&this.highest>=STELLAR_START_METERS*10;}
+  public get blackHole(){return this.extended&&this.highest>=EVENT_HORIZON_METERS*10&&this.highest<WHITE_HOLE_METERS*10;}
+  public get stellarSkill(){return this.platforms.find(p=>p.gate&&p.y>this.lastStellarLanding);}
+  public get stellarGateReady(){const p=this.stellarSkill;return !!p&&Boolean(this.stellarMask&SKILL_BIT[p.gate!]);}
+  private pulseAttempt?:number;
+  public get stellarPulse(){
+    const gate=this.stellarSkill;
+    if(!gate||gate.pulseAt===undefined||this.pulseAttempt!==gate.id||this.player.landed||
+      this.flight||this.spikeStun)return;
+    const remaining=gate.pulseAt-this.player.ticks;
+    if(remaining>32||remaining< -13)return;
+    return {y:gate.y+(gate.gate==='dive'?55:-142),remaining,live:remaining<=0,
+      attuned:Boolean(this.stellarMask&SKILL_BIT[gate.gate!]),skill:gate.gate!};
   }
-  private scoredHeight(y:number){return this.finaleEnabled?Math.min(HOME_STAR_Y,y):y;}
+  private stellarMask=0;
+  private lastGateY=STELLAR_START_METERS*10-650;
+  private nextWormhole=0;
+  private lastStellarLanding=0;
+  public wormholeLaunch:{frame:number;x:number;y:number;speed:number}|undefined;
+  public get summitPlatform():Platform|undefined {
+    return this.finaleEnabled&&Math.max(this.highest,this.player.y)>=this.summitHeight-this.view*1.25 ? (this.extended?STELLAR_SUMMIT_PAD:HOME_STAR_PAD) : undefined;
+  }
+  private scoredHeight(y:number){return this.finaleEnabled?Math.min(this.summitHeight,y):y;}
 
+  public get skyLap(){return this.carriedHeight>0?Math.floor(this.carriedHeight/this.summitHeight)+1:1;}
   public get mapSeed(){return this.seed;}
   public get scoreHeight(){return this.carriedHeight+this.highest;}
   public get skillPeak(){return Math.max(this.highest,this.practice||this.carriedHeight>0?HOME_STAR_METERS*10:0);}
@@ -811,10 +920,11 @@ export class Run {
 
   private readonly seed:number;
 
-  constructor(seed:number, viewport = 600, practice=false, finaleEnabled=false) {
+  constructor(seed:number, viewport = 600, practice=false, finaleEnabled=false, extended=false) {
     this.seed=seed;
     this.practice=practice;
     this.finaleEnabled=finaleEnabled;
+    this.extended=extended;
     if(practice)this.stock=PRACTICE_START_LIVES;
     this.random = seedRandom(seed);
     this.giftRandom = seedRandom(seed ^ 0x2c9277b5);
@@ -830,11 +940,11 @@ export class Run {
   /** Fresh practice checkpoints use the same seeded main route as a normal climb. */
   startPracticeAt(meters:number):boolean {
     if(!this.practice||this.frames!==0||this.highest!==0||!Number.isFinite(meters)||meters<=0)return false;
-    const target=Math.min(HOME_STAR_Y-160,Math.floor(meters*10));
+    const target=Math.min(this.summitHeight-160,Math.floor(meters*10));
     const pace=Math.max(160,this.view*.54);
     // Visit the generator's windows without stepping Santa, earning gifts,
     // advancing hazards, or charging the descent melt rules.
-    for(let passes=0;this.tail.y<target+this.view*.52&&passes<500;passes++){
+    for(let passes=0;this.tail.y<target+this.view*.52&&passes<1100;passes++){
       this.heightCamera+=pace;
       this.highest=this.heightCamera;
       this.visibleCamera=this.heightCamera;
@@ -845,24 +955,26 @@ export class Run {
     }
     const eligible=this.platforms.flatMap(p=>{
       const a=this.anchors.get(p.id);
-      return a?.platform===p&&p.y>=target&&p.y<HOME_STAR_Y&&p.melt===undefined?[a]:[];
+      return a?.platform===p&&p.y>=target&&p.y<this.summitHeight&&p.melt===undefined&&!p.launchSpeed?[a]:[];
     });
     const anchor=eligible.sort((a,b)=>a.platform.y-b.platform.y)[0];
     if(!anchor)return false;
     this.player={...anchor.pose};
     this.highest=anchor.platform.y;
     this.floor=anchor.platform.id;
+    this.lastStellarLanding=anchor.platform.y;
     this.heightCamera=Math.max(0,this.player.y-this.view*.32);
     this.resetLookback();
     this.visibleCamera=this.heightCamera;
     this.previouslyVisible.clear();
     this.pruneBelowView();
+    if(this.stellarActive)this.extend();
     return true;
   }
 
   nextSky():Run{
-    if(this.highest<HOME_STAR_Y||(this.finaleEnabled&&!this.homeStarLanded))throw new Error('Cannot continue before landing at My Star');
-    const next=new Run((this.seed+0x9e3779b9)>>>0,this.view,this.practice,this.finaleEnabled);
+    if(this.highest<this.summitHeight||(this.finaleEnabled&&!this.homeStarLanded))throw new Error('Cannot continue before landing at My Star');
+    const next=new Run((this.seed+0x9e3779b9)>>>0,this.view,this.practice,this.finaleEnabled,this.extended);
     next.carriedHeight=Math.floor(this.scoreHeight);
     next.gifts=this.gifts;
     next.stock=this.stock;
@@ -973,7 +1085,13 @@ export class Run {
       this.highest>=WALL_BOOST_METERS*10-1090?1090:0;
     const lateBoostLookAhead=this.highest>=5750&&this.highest<METEOR_ALTITUDE-500?3780:0;
     const lookAhead=Math.max(this.view*1.25,skillLookAhead,longLookAhead,lateBoostLookAhead);
-    while (this.tail.y < this.heightCamera + lookAhead || this.nextId <= LOOKAHEAD || needsBoostLookahead()) {
+    while (this.tail.y < this.heightCamera + lookAhead || this.nextId <= LOOKAHEAD || needsBoostLookahead() ||
+      (this.extended&&this.highest>=STELLAR_START_METERS*10&&this.nextId<=this.floor+1)) {
+      if(this.extended&&this.tail.y>=STELLAR_START_METERS*10){
+        if(this.tail.y>=this.summitHeight)break;
+        this.extendStellar();
+        continue;
+      }
       const next = planNext(this.tail, this.nextId++, this.random, this.previous);
       const allowSpike=this.previous.y>=SPIKE_RUNWAY_METERS*10&&this.previous.y<HOME_STAR_METERS*10&&
         next.platform.id-this.lastRunwayRow>=5;
@@ -1104,9 +1222,53 @@ export class Run {
     });
   }
 
+  private extendStellar(){
+    const base=this.previous,origin=this.tail,id=this.nextId++;
+    const meters=base.y/10;
+    let next:Hint & {recipe?:StellarRecipe};
+    if(base.launchSpeed){
+      next=planWormholeExit(origin,base,id);
+    }else{
+      const target=WORMHOLE_ARRIVALS[this.nextWormhole];
+      const launch=target!==undefined&&meters>=target-247;
+      const gate=base.y-this.lastGateY>=(meters>=9400?770:1080)&&meters<9920;
+      if(gate&&!launch){
+        const index=Math.floor((meters-STELLAR_START_METERS)/108);
+        const skill:StellarSkill=meters<MAGNETAR_METERS?(index%3===2?'air':'wall'):
+          meters<EVENT_HORIZON_METERS?(index%3===2?'air':'dive'):
+          (['wall','air','dive'] as const)[index%3];
+        const recipe=planStellarGate(origin,base,id,skill,this.view);
+        if(recipe&&recipe.platform.y<this.summitHeight-85){
+          next=recipe;
+          base.tell=skill;
+          this.lastGateY=next.platform.y;
+          if(meters<EVENT_HORIZON_METERS)next.platform.pulseAt=Math.max(
+            (recipe.recipe.tap??0)+12,recipe.flightFrames-(skill==='dive'?13:23));
+        }else next=planNext(origin,id,this.random,base,true);
+      }else{
+        next=planNext(origin,id,this.random,base,true);
+        if(launch){
+          next.platform.kind='wormhole';
+          next.platform.launchSpeed=2415+this.nextWormhole*120; // ~2.2 / 2.4 / 2.7x regular apex
+          this.nextWormhole++;
+        }
+      }
+    }
+    this.previous=next.platform;
+    this.tail=next.landed;
+    this.platforms.push(next.platform);
+    this.anchors.set(id,{platform:next.platform,pose:next.landed,flightFrames:next.flightFrames,
+      releaseAfter:next.releaseAfter,stellarRecipe:next.recipe});
+    // Perched gifts stop filling the path with distractions during each skill check.
+    if(!next.platform.gate&&!next.platform.launchSpeed&&this.giftRandom()<.32){
+      this.addGift({id,x:next.platform.x+next.platform.width/2,y:next.platform.y});
+    }
+  }
+
   private parkFloor(){
     this.lookbackPeak=Math.max(this.lookbackPeak,this.heightCamera);
-    return lowestLookbackY(this.lookbackPeak,this.view,1-CAMERA_START,this.lookbackWide,this.springOrigin);
+    return this.blackHole?this.lookbackPeak+(CAMERA_START-1.2)*this.view:
+      lowestLookbackY(this.lookbackPeak,this.view,1-CAMERA_START,this.lookbackWide,this.springOrigin);
   }
 
   private rememberVisiblePlatforms(){
@@ -1176,9 +1338,11 @@ export class Run {
 
   private meltOnExit(p:Platform,advanced:boolean){
     if((p.melt??0)>=MELT_LIMIT)return true;
+    if(this.extended&&this.skyLap>1){this.markMelted(p);return true;}
     if(p.meltBreakAt!==undefined){this.markMelted(p);return true;}
     if(!advanced||!this.previouslyVisible.has(p))return false;
     this.meltVisits.set(p,false);
+    if(this.blackHole){p.melt=2;p.meltFragile=true;return false;}
     return this.meltStage(p)||this.meltInDeepBand(p);
   }
 
@@ -1281,11 +1445,12 @@ export class Run {
       return false;
     }
     const unspent=(p:Platform)=>(p.melt??0)<MELT_LIMIT&&p.meltBreakAt===undefined;
+    const activeGate=this.stellarSkill;
     const hasNext=(p:Platform)=>(p.melt??0)===0&&unspent(p)&&!p.meltFragile&&this.platforms.some(next=>
       next.id===p.id+1&&unspent(next)&&this.anchors.get(next.id)?.platform===next);
     const safe=this.platforms.flatMap(p=>{
       const a=this.anchors.get(p.id);
-      return a?.platform===p&&hasNext(p)?[a]:[];
+      return a?.platform===p&&hasNext(p)&&(!activeGate||p.y<activeGate.y)?[a]:[];
     });
     const viewY=(a:Anchor)=>screenY(a.platform.y,this.heightCamera,this.view);
     const notYetReached=(a:Anchor)=>Number(a.platform.y>this.highest);
@@ -1332,6 +1497,8 @@ export class Run {
     this.deepSpaceJump.reset(held);
     this.recoveryKick.reset(held);
     this.diveCharge.reset();
+    this.stellarMask=0;
+    this.pulseAttempt=undefined;
     this.resetLookback();
     this.pruneBelowView();
     if(this.flight.alternate&&(this.flight.alternate.platform.melt??0)>=MELT_LIMIT)this.flight.alternate=undefined;
@@ -1471,7 +1638,7 @@ export class Run {
 
   private followDescent(){
     const p=this.player;
-    if(p.landed||p.vy>=0||p.y<this.heightCamera-this.view*.83)return;
+    if(p.landed||p.vy>=0||p.y<this.heightCamera-this.view*.83||(this.extended&&this.skyLap>1))return;
     const floor=this.parkFloor();
     const goal=Math.max(0,floor+this.view*(1-CAMERA_START)-2,p.y-this.view*.02);
     if(goal>=this.heightCamera)return;
@@ -1486,18 +1653,22 @@ export class Run {
   // Keep scenery/hazards at 60 Hz; only repeat the player's collision-sized step.
   private moveSanta(held:boolean,wasOnGround:boolean,advanceWorld:boolean){
     const active=this.specials.filter(p=>!blinks(p)||blinkState(p,this.frames).solid);
-    const launching=this.player.landed&&active.find(p=>boosts(p)&&p.y===this.player.y&&overlaps(this.player.x,p));
     const lift=this.player;
     const summit=this.summitPlatform;
-    const world=summit?this.platforms.concat(active).filter(p=>p.y<HOME_STAR_Y).concat(summit):
-      this.platforms.concat(active);
+    const gate=this.stellarSkill;
+    const available=this.platforms.concat(active).filter(p=>!gate||p.y<gate.y||
+      p===gate&&Boolean(this.stellarMask&SKILL_BIT[gate.gate!]));
+    const world=summit&&!gate?available.filter(p=>p.y<this.summitHeight).concat(summit):available;
+    const launching=lift.landed&&world.find(p=>boosts(p)&&p.y===lift.y&&overlaps(lift.x,p));
     const used=lift.landed&&world.find(p=>p.meltBreakAt!==undefined&&p.y===lift.y&&overlaps(lift.x,p));
     const steer=lift.landed?undefined:this.diveCharge.horizontal(held);
     this.player=step(steer?{...lift,direction:steer.direction}:lift,held,world,steer?.speed);
-    if(this.player.landed)this.diveCharge.reset();
-    if(summit&&!lift.landed&&this.player.landed&&this.player.y===summit.y){
+    if(lift.landed&&!this.player.landed)this.pulseAttempt=gate&&
+      this.platforms.some(p=>p.id===gate.id-1&&p.y===lift.y)?gate.id:undefined;
+    if(this.player.landed){this.diveCharge.reset();this.pulseAttempt=undefined;}
+    if(summit&&!gate&&!lift.landed&&this.player.landed&&this.player.y===summit.y){
       this.homeStarLanded=true;
-      this.highest=HOME_STAR_Y;
+      this.highest=this.summitHeight;
       return false;
     }
     if(used&&(!this.player.landed||this.player.y!==used.y||!overlaps(this.player.x,used)))
@@ -1505,10 +1676,12 @@ export class Run {
     if(this.player.landed&&(!lift.landed||this.player.y!==lift.y)){
       const landing=world.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       this.armFragileFooting(landing);
+      if(this.extended&&landing) this.lastStellarLanding=Math.max(this.lastStellarLanding,landing.y);
     }
     if(launching&&this.player.vy>0&&!this.player.landed){
       this.boostLaunch={frame:this.frames,platformId:launching.id,x:lift.x,y:lift.y};
-      this.boostCameraLead=launching.kind==='boost';
+      this.boostCameraLead=launching.kind==='boost'||launching.kind==='wormhole';
+      if(launching.launchSpeed)this.wormholeLaunch={frame:this.frames,x:lift.x,y:lift.y,speed:launching.launchSpeed};
       this.lookbackWide=true;
       this.springOrigin=lift.y;
     }
@@ -1533,6 +1706,7 @@ export class Run {
       this.wallContact={frame:this.frames,x:wall.armed==='left'?LOW_X:HIGH_X,y:this.player.y,side:wall.armed,recovery:wall.recovery};
     }
     if(wall.launch){
+      this.stellarMask|=SKILL_BIT.wall;
       this.player={...this.player,vy:wallBoostVelocity(this.player.vy),cut:true};
       this.wallJump={frame:this.frames,x:this.player.x,y:this.player.y,side:wall.launch,recovery:wall.recovery};
       this.lookbackWide=true;
@@ -1543,6 +1717,7 @@ export class Run {
       fromGround:lift.landed||wasOnGround,upwardVelocity:this.player.vy,
     });
     if(airLaunch){
+      this.stellarMask|=SKILL_BIT.air;
       this.player={...this.player,vy:AIR_JUMP_SPEED,cut:true};
       this.airJump={frame:this.frames,x:this.player.x,y:this.player.y};
       this.diveCharge.arm(Math.max(this.skillPeak,this.player.y),this.player.direction);
@@ -1551,6 +1726,7 @@ export class Run {
     const diveDirection=this.diveCharge.beginDescent(held,!this.player.landed&&
       screenY(this.player.y,this.heightCamera,this.view)<this.view,this.player.vy);
     if(diveDirection){
+      this.stellarMask|=SKILL_BIT.dive;
       this.player={...this.player,direction:diveDirection};
       this.reverseDive={frame:this.frames,x:this.player.x,y:this.player.y};
     }
@@ -1561,7 +1737,16 @@ export class Run {
       this.player={...this.player,vy:LAST_KICK_SPEED,cut:true};
       this.lastKick={frame:this.frames,x:this.player.x,y:this.player.y};
     }
+    const pulse=this.stellarPulse;
+    if(pulse?.live&&!pulse.attuned&&Math.min(lift.y,this.player.y)<=pulse.y+17&&
+      Math.max(lift.y,this.player.y)>=pulse.y-17){
+      this.spikeHit={frame:this.frames,platformId:gate!.id,x:this.player.x,y:this.player.y};
+      this.spikeStun={...this.spikeHit,ticksLeft:SPIKE_STUN_TICKS,totalTicks:SPIKE_STUN_TICKS};
+      this.pulseAttempt=undefined;
+      return false;
+    }
     if(this.player.landed){
+      this.stellarMask=0;
       const landing=active.find(p=>p.y===this.player.y&&overlaps(this.player.x,p));
       if(landing?.kind==='spike'&&hitsSpike(this.player,landing)){
         this.highest=Math.max(this.highest,this.scoredHeight(this.player.y));
@@ -1576,11 +1761,15 @@ export class Run {
     if(this.player.vy<=0||this.player.landed)this.boostCameraLead=false;
     const boostLead=this.boostCameraLead?Math.min(1,this.player.vy/850):0;
     const follow=.36+.18*boostLead;
-    const goalCamera=Math.max(this.heightCamera,this.player.y-this.view*follow);
+    const gateBase=this.stellarSkill&&this.platforms.find(p=>p.id===this.stellarSkill!.id-1);
+    // Keep the last launch ledge barely on screen until its airborne test is
+    // passed. A missed wall/dive cannot scroll the *only* approach out of reach.
+    const ceiling=gateBase?gateBase.y+this.view*.175:Infinity;
+    const goalCamera=Math.max(this.heightCamera,Math.min(ceiling,this.player.y-this.view*follow));
     const nextCamera=this.settleRescueCamera?Math.min(goalCamera,this.heightCamera+this.view*.022):goalCamera;
     if(nextCamera>=goalCamera)this.settleRescueCamera=false;
     const walkerTop=screenY(0,nextCamera,this.view);
-    if(this.hitWalker(walkerTop,walkerTop-this.view,advanceWorld))return false;
+    if(!this.stellarActive&&this.hitWalker(walkerTop,walkerTop-this.view,advanceWorld))return false;
     this.giftItems = this.giftItems.filter(g => {
       if (screenY(g.y, this.heightCamera, this.view) - 12.5 >= this.view) return false;
       if (touchesGift(g,this.player)&&(!g.perched||world.some(p=>p.id===g.id))) {
@@ -1589,7 +1778,7 @@ export class Run {
       }
       return true;
     });
-    this.highest = Math.max(this.highest, this.scoredHeight(this.player.y));
+    this.highest = Math.max(this.highest, this.scoredHeight(Math.min(this.player.y,this.stellarSkill?.y??Infinity)));
     this.heightCamera = nextCamera;
     if(this.player.landed)this.resetLookback();
     else this.followDescent();
@@ -1608,6 +1797,7 @@ export class Run {
     this.lastKick=undefined;
     this.longJump=undefined;
     this.boostLaunch=undefined;
+    this.wormholeLaunch=undefined;
     this.rescueLanding=undefined;
     if (this.over||this.homeStarLanded) return;
     if(this.spikeStun){
