@@ -168,7 +168,7 @@ export class EndlessScene extends Phaser.Scene {
     this.skillHud=document.getElementById('unlocked-skills')!;
     this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff,'Tap jump just as you bounce off a wall, even while falling.'],
       ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair. Once per landing, separate from Wall jump.'],
-      ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold jump for 0.2s while falling to start braking and turn back. Release to drop straight down.'],
+      ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold jump for 0.25s while falling to start braking and turn back. Release to drop straight down.'],
       ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling to kick up. Tap once more while the teal arrow shows to turn in mid-rise.']] as const).map(([key,meters,hue,help])=>({
         icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help
       }));

@@ -140,3 +140,5 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 - 후반 재도전: `tests/stage-retry.test.mjs`에서 5,200m 경계, 후반 8개 스테이지의 초기 발판과 시드 재현, 2회차 제한을 확인한다. `tests/stage-retry.spec.cjs`에서 결과 버튼, PC Space·모바일 탭, 타이틀 0m, 기록 분리를 확인한다.
 
 - 공중 기술 입력: `last-kick.test.mjs` 및 `reverse-dive.test.mjs`에 1×/2× 정점 경계, 짧은 연타와 무입력 속도 일치, 긴 첫 입력 비인식, 벽점프 우선 회귀를 추가했다. Chromium `last-kick.spec.cjs`와 `reverse-dive.spec.cjs`에서 실제 Space·터치 및 반전 화살표 표시를 확인한다.
+
+- 다이브백 홀드 250ms: 1×/2×에서 233ms 하강 후 놓으면 물리가 무입력과 같고, 2단점프는 첫 입력 틱에 발동한다. 15틱 문턱과 이후 제동은 별도로 확인한다.
