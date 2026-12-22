@@ -817,6 +817,13 @@ export class Run {
       this.recoveryKick.canTurn(this.frames,this.player.vy>0);
   }
   private diveCharge=new ReverseDive();
+  public get airInputFeedback(){
+    const p=this.player;
+    if(this.over||this.flight||this.spikeStun||p.landed||p.y<this.heightCamera-this.view*.83)return;
+    const airborneReady=this.airJumpReady&&p.vy<AIR_JUMP_SPEED;
+    const firstTap=p.vy<0&&this.recoveryKick.firstTapPending(this.frames);
+    return {airborneReady,firstTap,diveProgress:p.vy<0&&!firstTap?this.diveCharge.holdProgress:0};
+  }
   public airJump: {frame:number;x:number;y:number}|undefined;
   private deepSpaceJump=new AirJump();
   public get wallHint():{side:WallSide;ready:boolean}|undefined {

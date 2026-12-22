@@ -13,6 +13,7 @@ import {AIR_JUMP_METERS} from '../endless/airJump';
 import {WALL_BOOST_METERS} from '../endless/wallBoost';
 import {LAST_KICK_METERS} from '../endless/lastKick';
 import {LastKickJet} from './lastKickJet';
+import {AirInputCue} from './airInputCue';
 import {REVERSE_DIVE_METERS} from '../endless/reverseDive';
 import {FEVER_BOX_SIZE,GIFT_BOX_SIZE} from '../endless/giftBox';
 import {GIFT_FEVER_FRAMES,GIFT_FEVER_ID_BASE,MAX_RUN_GIFTS} from '../endless/giftFever';
@@ -79,6 +80,7 @@ export class EndlessScene extends Phaser.Scene {
   private skillJumpPresentation: SkillJumpPresentation;
   private wallJumpCue: WallJumpCue;
   private lastKickJet: LastKickJet;
+  private airInputCue: AirInputCue;
   private lifeAward: LifeAwardPresentation;
   private stageId = '';
   private giftTrail: Phaser.GameObjects.Image[] = [];
@@ -136,6 +138,7 @@ export class EndlessScene extends Phaser.Scene {
       stroke:'#301441',strokeThickness:4,
     }).setOrigin(.5,1).setDepth(1.6).setVisible(false).setName('my-star-platform-label');
     this.lastKickJet=new LastKickJet(this,this.reduceMotion);
+    this.airInputCue=new AirInputCue(this,this.widthPx,this.heightPx);
     this.wallJumpCue=new WallJumpCue(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.skillUnlock=new SkillUnlockPresentation(this,this.reduceMotion);
     this.santa = this.add.sprite(200, 0, 'santa', 5).setScale(.6).setOrigin(.5, .92).setDepth(2);
@@ -166,10 +169,10 @@ export class EndlessScene extends Phaser.Scene {
     this.speedButton=document.getElementById('santa-speed') as HTMLButtonElement;
     this.speedButton.hidden=false;
     this.skillHud=document.getElementById('unlocked-skills')!;
-    this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff,'Tap jump just as you bounce off a wall, even while falling.'],
-      ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair. Once per landing, separate from Wall jump.'],
-      ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold jump for 0.25s while falling to start braking and turn back. Release to drop straight down.'],
-      ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling to kick up. Tap once more while the teal arrow shows to turn in mid-rise.']] as const).map(([key,meters,hue,help])=>({
+    this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff,'Tap when the solid gold arrow appears at the wall. Works while falling, too.'],
+      ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair while the purple spark is lit. Recharges on landing.'],
+      ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold jump for 0.2s while falling. The orange bar fills, then you turn back. Release to drop straight down.'],
+      ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling. The teal sparks confirm the first tap. A quick third tap at the arrow turns you mid-rise.']] as const).map(([key,meters,hue,help])=>({
         icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help
       }));
     this.paintSantaSpeed();
@@ -620,6 +623,7 @@ export class EndlessScene extends Phaser.Scene {
     this.skillUnlock.paint(now,player.x,this.screenY(player.y)-centerOffset);
     this.wallJumpCue.paint(now,this.run.wallHint,this.screenY(player.y)-centerOffset);
     this.lastKickJet.paint(now,y=>this.screenY(y));
+    this.airInputCue.paint(player.x,this.screenY(player.y),player.direction,this.run.airInputFeedback);
     this.lastKickJet.paintTurn(player.x,this.screenY(player.y)-centerOffset,player.direction,this.run.lastKickTurnReady);
     const angle=this.skillJumpPresentation.paint(now,player.x,player.y+centerOffset,y=>this.screenY(y));
     this.santa.setOrigin(.5,angle ? .5 : .92).setAngle(angle)
@@ -998,6 +1002,7 @@ export class EndlessScene extends Phaser.Scene {
     this.skillJumpPresentation.reset();
     this.wallJumpCue.hide();
     this.lastKickJet.reset();
+    this.airInputCue.hide();
     this.santa.setOrigin(.5,.92).setAngle(0);
     this.gimmickGraphic.clear();
     this.priorMelting.clear();
@@ -1109,6 +1114,7 @@ export class EndlessScene extends Phaser.Scene {
     this.best = saved.best;
     this.wallJumpCue.hide();
     this.lastKickJet.reset();
+    this.airInputCue.hide();
     this.paintScore();
     this.audioButton.inert = true;
     this.speedButton.inert=true;
@@ -1196,6 +1202,7 @@ export class EndlessScene extends Phaser.Scene {
     this.resetSkillUnlock();
     this.wallJumpCue.hide();
     this.lastKickJet.reset();
+    this.airInputCue.hide();
     const panel = document.getElementById('run-result')!;
     panel.hidden = true;
     panel.classList.remove('retrying');

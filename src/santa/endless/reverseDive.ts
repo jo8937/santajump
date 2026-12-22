@@ -1,7 +1,7 @@
 import {SKILL_UNLOCK_METERS} from './altitude.ts';
 
 export const REVERSE_DIVE_METERS=SKILL_UNLOCK_METERS.dive;
-export const DIVEBACK_HOLD_TICKS=15; // 0.25s of world time, including at 2×
+export const DIVEBACK_HOLD_TICKS=12; // 0.2s of world time, including at 2×
 export const DIVEBACK_BRAKE_TICKS=8;
 export const DIVEBACK_START_SPEED=.18;
 export const DIVEBACK_ACCELERATION=.16;
@@ -27,6 +27,9 @@ export class ReverseDive {
   private brake=0;
   private stepsBack=0;
 
+  get holdProgress(){
+    return this.phase==='arming'?this.heldFor/DIVEBACK_HOLD_TICKS:this.phase==='braking'?1:0;
+  }
   get engaged(){return this.phase==='braking'||this.phase==='returning'||this.phase==='drop';}
   get committed(){return this.phase==='returning'||this.phase==='drop';}
 
