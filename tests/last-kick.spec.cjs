@@ -88,8 +88,8 @@ test('a released Air Turn still accepts real double taps for an unused Sky Step'
   await expect(page.locator('#endless-audio')).toBeVisible();
   const initial=await page.evaluate(()=>{
     const g=window.rocketGame,s=g.scene.getScene('EndlessScene'),r=s.run;
-    r.extend=()=>{};r.highest=27000;r.heightCamera=26800;r.platforms=[];r.specials=[];r.giftItems=[];r.giftFever.finish();
-    r.player={x:205,y:27120,direction:1,vy:-125,ticks:18,cut:true,landed:false};
+    r.extend=()=>{};r.highest=30000;r.heightCamera=29800;r.platforms=[];r.specials=[];r.giftItems=[];r.giftFever.finish();
+    r.player={x:205,y:30120,direction:1,vy:-125,ticks:18,cut:true,landed:false};
     r.tick(true);
     if(!r.airJump)throw Error('fixture did not spend Double Jump');
     r.player={...r.player,vy:-140};r.tick(false);

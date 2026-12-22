@@ -26,7 +26,7 @@ test('holding directly from the ground dives without spending the double jump',(
   assert.fail('no dive from original ground hold');
 });
 test('shortly releasing an ordinary jump still cuts its height, with no third launch above the old long-hold milestone',()=>{
-  const held=setup(9000),cut=setup(9000);
+  const held=setup(10000),cut=setup(10000);
   let peakHeld=0,peakCut=0,negative=false;
   for(let i=0;i<55;i++){
     held.tick(true);cut.tick(i<8);
@@ -34,7 +34,7 @@ test('shortly releasing an ordinary jump still cuts its height, with no third la
     if(negative&&!held.player.landed)assert.ok(held.player.vy<=0);
     negative||=held.player.vy<0;
   }
-  assert.ok(peakHeld>peakCut&&peakHeld-8960<320);
+  assert.ok(peakHeld>peakCut&&peakHeld-9960<320);
 });
 test('a press in free fall still double jumps immediately, then the same hold can dive',()=>{
   const r=setup();r.player={...r.player,y:at+70,landed:false,cut:true,vy:-100};
@@ -122,7 +122,7 @@ for(const speed of [1,2])test(`Double Jump stays immediate; releasing at 183ms i
   assert.ok(!hold.reverseDive);
 });
 
-for(const speed of [1,2])for(const meters of [2100,2700])test(`150ms repeat holds extend the real fall without an accidental turn or Sky Step at ${meters}m/${speed}×`,()=>{
+for(const speed of [1,2])for(const meters of [2000,3000])test(`150ms repeat holds extend the real fall without an accidental turn or Sky Step at ${meters}m/${speed}×`,()=>{
   const fall=hold=>{
     const r=new Run(77,800);
     r.extend=()=>{};r.santaSpeed=speed;r.highest=meters*10;r.heightCamera=r.highest-400;
@@ -166,9 +166,9 @@ test('after Air Turn commits and releases, repeating holds cannot restart the br
 for(const speed of [1,2])test(`first visible brake halves horizontal speed and slows descent; Sky Step still wins at ${speed}×`,()=>{
   const make=()=>{
     const r=new Run(77,800);
-    r.extend=()=>{};r.santaSpeed=speed;r.highest=27000;r.heightCamera=26600;
+    r.extend=()=>{};r.santaSpeed=speed;r.highest=30000;r.heightCamera=29600;
     r.platforms=[];r.specials=[];r.giftItems=[];r.giftFever.finish();
-    r.player={...startingMotion(),x:100,y:27190,landed:false,cut:true,vy:-300};
+    r.player={...startingMotion(),x:100,y:30190,landed:false,cut:true,vy:-300};
     r.deepSpaceJump.update({held:true,peak:r.highest,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-300});
     return r;
   };

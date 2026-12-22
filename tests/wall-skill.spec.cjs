@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('the secret wall skill has only a visual cue and launches on a fresh tap after 400m',async({page,isMobile},info)=>{
+test('the secret wall skill has only a visual cue and launches on a fresh tap after 500m',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -22,8 +22,8 @@ test('the secret wall skill has only a visual cue and launches on a fresh tap af
       s.update(s.time.now,17);
       return r;
     };
-    const tooEarly=arm(3999).wallContact;
-    const r=arm(4000);
+    const tooEarly=arm(4999).wallContact;
+    const r=arm(5000);
     const contact=r.wallContact;
     const cue=s.children.list.filter(o=>o.name==='wall-recovery-spark').length;
     s.pendingJump=true;s.accumulator=0;s.update(s.time.now,17);
@@ -65,8 +65,8 @@ test('Falling wall jump has a gold cue and leaves life stock untouched',async({p
       s.update(s.time.now,17);
       return r;
     };
-    const tooEarly=arm(3999).wallContact;
-    const r=arm(4000);
+    const tooEarly=arm(4999).wallContact;
+    const r=arm(5000);
     const contact=r.wallContact;
     const cue=s.children.list.filter(o=>o.name==='wall-recovery-spark').length;
     s.pendingJump=true;s.accumulator=0;s.update(s.time.now,17);
