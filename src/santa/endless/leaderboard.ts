@@ -14,7 +14,8 @@ export function paintLeaderboard(panel: HTMLElement, rankable=true, read: Leader
   const rank=rankable&&board?.ownRank;
   panel.querySelector('.rank-own')!.textContent='You: '+(rank?'#'+format(rank):'—');
   panel.querySelector('.rank-status')!.textContent=!rankable?'Unranked run. This score is not submitted.':board?'Online standings':'Online rankings not connected yet.';
-  const list=panel.querySelector('ol')!;
+  const list=panel.querySelector('ol');
+  if (!list) return;
   list.replaceChildren(...top.map(player=>{
     const row=panel.ownerDocument.createElement('li');
     row.textContent=player.name+' · '+format(player.meters)+' m';

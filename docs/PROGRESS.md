@@ -275,3 +275,9 @@
 
 ## 세계 랭킹 UI 골격
 - 타이틀·게임오버에 세계 순위 영역과 표시 전용 데이터 인터페이스를 추가했다. 백엔드, 로그인, 기록 제출 및 가짜 랭킹 데이터는 추가하지 않았다.
+
+## 결과 화면 버튼 정리
+- Retry와 Title screen만 남겼다. 5,200m 이후 Retry는 마지막 스테이지, 전에는 같은 시드의 처음부터다. 연습 시작점은 유지한다. 세계 1위·본인 순위는 결과에서 고정 표시한다.
+
+### Late-ascent difficulty pass
+Last Orbit has an 82px breather every fifth ordinary row, the Black Hole has wider skill landings, Wall Jump and Double Jump have more early optional practice shelves, and White Hole ends with two to three physical skill ledges before touchdown. Stellar meteors target only separated side debris. No Cthulhu was added past 7,000m: its existing safety replay does not model every stellar skill trajectory, so reusing it here could invalidate a required route.

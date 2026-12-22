@@ -178,7 +178,7 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
   border:1px solid #ffffff55; border-radius:6px; background:#07102e; color:#f4f7ff; padding:0 9px; font:inherit; }
 .practice-stage-form :is(select,button):focus-visible { outline:2px solid #f7df8d; outline-offset:2px; }
 
-#retry-stage { width:100%; font:inherit; font-weight:700; cursor:pointer; touch-action:manipulation; }
+#retry-run { width:100%; font:inherit; font-weight:700; cursor:pointer; touch-action:manipulation; }
 
 /* An arcade result card, not another score HUD. Keep the original SCG visible
    above the compact, translucent panel even when the late checkpoint is present. */
@@ -197,9 +197,9 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 .result-height span {font-weight:700;font-size:20px;color:#c9d7ec;}
 .result:not([data-clear]) .result-gifts {font-size:13px;font-variant-numeric:tabular-nums;margin-top:4px;color:#dceafa;}
 .result:not([data-clear]) .result-record {font-size:12px;text-align:center;line-height:1.25;color:#e9eff8;font-variant-numeric:tabular-nums;}
-.result-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;}
+.result-actions {display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:6px;}
 .result-actions .action {font-size:clamp(12px,3.5vw,15px);padding:8px 6px;text-align:center;min-height:44px;}
-.result-actions .primary {grid-column:1/-1;}
+.result-actions .primary {font-weight:700;}
 .result-actions .result-title-link {border-color:#a7e7f966;background:#08105288;}
 .result[data-new-best] > div {border-color:#ffd87b;box-shadow:0 0 21px #ffcb6650;}
 .result[data-new-best] .result-height strong {color:#ffeda9;text-shadow:0 2px 12px #ffb62e65;}
@@ -216,16 +216,19 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
   .result:not([data-clear]) > div {gap:5px;padding:9px 12px;}
   .result-height strong {font-size:clamp(34px,11vw,49px);}
 }
-.result-actions:has(#retry-stage:not([hidden])) .result-title-link {grid-column:1/-1;}
+
 
 .rank-panel { min-width:0;color:#d3ebff;border:1px solid #93bbe44d;border-radius:6px;background:#071332b8;font-size:12px; }
-.rank-panel summary { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;cursor:pointer;padding:6px 8px;min-height:33px;list-style:none; }
+.rank-panel summary,.rank-summary { display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;cursor:pointer;padding:6px 8px;min-height:33px;list-style:none; }
 .rank-panel summary::-webkit-details-marker {display:none;}
 .rank-panel summary:focus-visible {outline:2px solid #f7df8d;outline-offset:2px;}
 .rank-title {font-weight:750;}
-.rank-title::before {content:'▸';margin-right:4px;}
-.rank-panel[open] .rank-title::before {content:'▾';}
+.rank-panel summary .rank-title::before {content:'▸';margin-right:4px;}
+.rank-panel[open] summary .rank-title::before {content:'▾';}
 .rank-leader {white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;}
 .rank-own {white-space:nowrap;font-variant-numeric:tabular-nums;}
 .rank-panel .rank-status,.rank-panel ol {margin:0;padding:4px 8px 8px;font-size:12px;overflow-wrap:anywhere;}
 .rank-panel ol {padding-left:28px;max-height:100px;overflow:auto;}
+
+.rank-summary {cursor:default;min-height:24px;}
+#result-ranking .rank-status {padding-top:0;padding-bottom:5px;font-size:10px;line-height:1.1;}

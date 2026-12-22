@@ -61,7 +61,7 @@ test('arcade HUD is laid out across the top and the large game-over art stays be
   expect(over.blur).toBe('blur(2px)');
   expect(over.glass).toMatch(/^rgba\(.+, 0\.[5-8]\d*\)$/);
   await page.locator('.shell').screenshot({path:info.outputPath('large-santa-and-hud.png'),scale:'css'});
-  const retry=page.getByRole('link',{name:'Retry same map'});
+  const retry=page.getByRole('button',{name:'Retry',exact:true});
   await (isMobile?retry.tap():retry.click());
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
   expect((await state()).hats).toEqual([1,1,1]);

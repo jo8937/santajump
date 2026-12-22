@@ -24,8 +24,8 @@ async function finish(page,peak){
 
 test('no shortcut before 5200m; the title still starts at 0m',async({page})=>{
   await finish(page,5199);
-  await expect(page.locator('#retry-stage')).toBeHidden();
-  await expect(page.getByRole('link',{name:'Retry same map'})).toBeFocused();
+  await expect(page.locator('#run-result .action')).toHaveCount(2);
+  await expect(page.getByRole('button',{name:'Retry',exact:true})).toBeFocused();
   await page.getByRole('link',{name:'Title screen'}).click();
   await page.getByRole('link',{name:'Game Start'}).click();
   await expect.poll(()=>page.evaluate(()=>window.gameUnderTest?.scene.getScene('EndlessScene')?.run?.highest)).toBe(0);
@@ -35,6 +35,7 @@ test('a visible late result retries its stage and cannot create a ranked score',
   await finish(page,5250);
   const retry=page.getByRole('button',{name:'Retry Andromeda · 5,200 m'});
   await expect(retry).toBeFocused();
+  await expect(page.locator('#run-result .action')).toHaveCount(2);
   if(isMobile){
     await page.locator('.shell').screenshot({path:info.outputPath('andromeda-stage-retry.png'),scale:'css'});
     await retry.tap();
@@ -52,7 +53,7 @@ test('a visible late result retries its stage and cannot create a ranked score',
   await expect(page.locator('#run-record')).toHaveText('Stage retry · Score not saved');
   await expect(page.getByRole('button',{name:'Retry Black Hole · 8,800 m'})).toBeVisible();
   await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('santajump.endless.record.v1')).height)).toBe(52500);
-  await page.getByRole('link',{name:'Retry same map'}).click();
-  await expect(page.locator('#run-result')).toBeHidden();
-  await expect.poll(state).toMatchObject({seed:77,highest:0,checkpoint:false,lives:3});
+  await page.getByRole('link',{name:'Title screen'}).click();
+  await page.getByRole('link',{name:'Game Start'}).click();
+  await expect.poll(async()=>{const {highest,checkpoint,lives}=await state().catch(()=>({}));return {highest,checkpoint,lives};}).toEqual({highest:0,checkpoint:false,lives:3});
 });

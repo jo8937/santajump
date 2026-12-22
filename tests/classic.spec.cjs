@@ -127,7 +127,7 @@ test('Endless opens from the menu, jumps, ends and retries the same seed', async
   await page.locator('.shell').screenshot({path:info.outputPath('santa-death.png'),scale:'css'});
   const beforeRetry = await assets();
   await page.evaluate(() => window.classicTestGame.sound.context.suspend());
-  if (isMobile) await page.getByRole('link',{name:'Retry same map'}).tap();
+  if (isMobile) await page.getByRole('button',{name:'Retry',exact:true}).tap();
   else await page.keyboard.press('Space');
   await expect.poll(async () => (await assets()).y).toBeLessThan(beforeRetry.y - 25);
   await page.locator('.shell').screenshot({path:info.outputPath('santa-retry.png'),scale:'css'});
@@ -451,15 +451,15 @@ test('reduced motion retry skips the launch and preserves quiet or muted audio',
     await expect(page.getByRole('heading',{name:'Run over'})).toBeVisible();
   }
   await showResult();
-  const fresh=page.getByRole('link',{name:'New map'});
+  const fresh=page.getByRole('button',{name:'Retry',exact:true});
   await (isMobile ? fresh.tap() : fresh.press('Enter'));
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
-  expect(new URL(page.url()).searchParams.get('seed')).not.toBe('8');
+  expect(new URL(page.url()).searchParams.get('seed')).toBe('8');
   const quiet=page.getByRole('button',{name:'Sound: Quiet'});
   await expect(quiet).toBeVisible();
   await quiet.click();
   await showResult();
-  const retry=page.getByRole('link',{name:'Retry same map'});
+  const retry=page.getByRole('button',{name:'Retry',exact:true});
   await (isMobile ? retry.tap() : retry.press('Enter'));
   await expect(page.getByRole('heading',{name:'Run over'})).toBeHidden();
   await expect(page.getByRole('button',{name:'Sound: Muted'})).toBeVisible();

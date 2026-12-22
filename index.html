@@ -81,15 +81,12 @@
             <p class="result-gifts" id="run-gifts"></p>
           </div>
           <p class="result-record" id="run-record" aria-live="polite"></p>
-          <details class="rank-panel" id="result-ranking">
-          <summary><span class="rank-title">World ranking</span><span class="rank-leader">#1 —</span><span class="rank-own">You: —</span></summary>
-          <p class="rank-status">Online rankings not connected yet.</p>
-          <ol hidden></ol>
-        </details>
+          <div class="rank-panel" id="result-ranking" aria-label="World ranking">
+            <div class="rank-summary"><span class="rank-title">World ranking</span><span class="rank-leader">#1 —</span><span class="rank-own">You: —</span></div>
+            <p class="rank-status">Online rankings not connected yet.</p>
+          </div>
           <div class="result-actions">
-            <button class="action primary" id="retry-stage" type="button" hidden>Retry stage</button>
-            <a class="action primary" id="retry-run" href="?mode=endless">Retry same map</a>
-            <a class="action" id="new-run" href="?mode=endless">New map</a>
+            <button class="action primary" id="retry-run" type="button">Retry</button>
             <a class="action result-title-link" href="?">Title screen</a>
           </div>
         </div>
