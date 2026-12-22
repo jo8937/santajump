@@ -14,7 +14,6 @@ import {WALL_BOOST_METERS} from '../endless/wallBoost';
 import {LAST_KICK_METERS} from '../endless/lastKick';
 import {LastKickJet} from './lastKickJet';
 import {REVERSE_DIVE_METERS} from '../endless/reverseDive';
-import {LONG_JUMP_METERS} from '../endless/longJump';
 import {FEVER_BOX_SIZE,GIFT_BOX_SIZE} from '../endless/giftBox';
 import {GIFT_FEVER_FRAMES,GIFT_FEVER_ID_BASE,MAX_RUN_GIFTS} from '../endless/giftFever';
 import {LifeAwardPresentation} from './lifeAwardPresentation';
@@ -167,10 +166,9 @@ export class EndlessScene extends Phaser.Scene {
     this.speedButton.hidden=false;
     this.skillHud=document.getElementById('unlocked-skills')!;
     this.skills=([['wall',WALL_BOOST_METERS,0x8ee8ff,'Tap jump just as you bounce off a wall, even while falling.'],
-      ['hold',LONG_JUMP_METERS,0xffd581,'Hold jump from a platform to rise higher.'],
       ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair. Once per landing, separate from Wall jump.'],
-      ['dive',REVERSE_DIVE_METERS,0xffbc73,'After Double Jump, release and hold again (0.2s) to brake and turn as you fall. Release to drop straight down.'],
-      ['kick',LAST_KICK_METERS,0xb2fff0,'After using Double jump, tap twice quickly while falling.']] as const).map(([key,meters,hue,help])=>({
+      ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold jump while falling to brake and turn. Release to drop straight down.'],
+      ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling. A quick third tap reverses without extra lift.']] as const).map(([key,meters,hue,help])=>({
         icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help
       }));
     this.paintSantaSpeed();
@@ -523,7 +521,7 @@ export class EndlessScene extends Phaser.Scene {
       const previousLives = this.run.extraLives;
       this.run.tick(held || this.pendingJump);
       this.showNewSkills(previousSkillPeak);
-      if (this.run.boostLaunch || this.run.longJump || this.run.wallJump)
+      if (this.run.boostLaunch || this.run.wallJump)
         this.boostPresentation.start(this.time.now);
       if(this.run.boostLaunch?.dive){
         const {x,y}=this.run.boostLaunch;
@@ -537,8 +535,6 @@ export class EndlessScene extends Phaser.Scene {
         const vol=VOLUME[this.audioMode].rescue;
         if(vol) this.soundRescue.play({volume:vol*.9});
       }
-      if(this.run.longJump)
-        this.flashAirJump(this.run.longJump.x,this.run.longJump.y,true,'hold');
       if(this.run.airJump) {
         const {x,y}=this.run.airJump;
         this.skillJumpPresentation.start(this.time.now,this.run.player.direction,'air',x,y+this.santa.displayHeight*.42);
@@ -555,6 +551,10 @@ export class EndlessScene extends Phaser.Scene {
         this.flashAirJump(x,y,true,'hold');
         const volume=VOLUME[this.audioMode].jump;
         if(volume)this.soundJump.play({volume:volume*.7,rate:.82});
+      }
+      if(this.run.lastKickTurn){
+        const {x,y}=this.run.lastKickTurn;
+        this.lastKickJet.start(this.time.now,x,y);
       }
       if(this.run.lastKick){
         const {x,y}=this.run.lastKick;

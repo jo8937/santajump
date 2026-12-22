@@ -4,24 +4,40 @@ export const LAST_KICK_METERS=SKILL_UNLOCK_METERS.kick;
 export const LAST_KICK_SPEED=625;
 export const LAST_KICK_TAP_WINDOW=20; // world ticks, also at 2× avatar speed
 
-/** A separate recovery charge: two fresh falling presses after the air charge. */
+const QUICK_THIRD_HOLD=8;
+
+/** Two falling taps kick immediately. A short third tap may turn that
+ *  existing kick, but cannot spend another charge or increase its height. */
 export class LastKick {
   private held=false;
   private first?:number;
   private used=false;
+  private turnUntil?:number;
+  private thirdAt?:number;
+  public reversed=false;
 
-  reset(held=false){this.held=held;this.first=undefined;this.used=false;}
+  reset(held=false){this.held=held;this.first=undefined;this.used=false;this.reversed=false;this.clearTurn();}
 
-  update(frame:number,held:boolean,grounded:boolean,eligible:boolean):boolean {
+  private clearTurn(){this.turnUntil=this.thirdAt=undefined;}
+
+  update(frame:number,held:boolean,grounded:boolean,eligible:boolean,collisionOrDive=false):boolean {
+    this.reversed=false;
     if(grounded){this.reset(held);return false;}
-    const fresh=held&&!this.held;
+    const fresh=held&&!this.held,released=!held&&this.held;
     this.held=held;
+    if(collisionOrDive){this.first=undefined;this.clearTurn();return false;}
+    if(this.turnUntil!==undefined){
+      if(frame>this.turnUntil||(this.thirdAt!==undefined&&frame-this.thirdAt>QUICK_THIRD_HOLD))this.clearTurn();
+      else if(fresh&&this.thirdAt===undefined)this.thirdAt=frame;
+      else if(released&&this.thirdAt!==undefined){this.reversed=true;this.clearTurn();}
+    }
     if(!eligible||this.used){this.first=undefined;return false;}
     if(this.first!==undefined&&frame-this.first>LAST_KICK_TAP_WINDOW)this.first=undefined;
     if(!fresh)return false;
     if(this.first===undefined){this.first=frame;return false;}
     this.first=undefined;
     this.used=true;
+    this.turnUntil=frame+LAST_KICK_TAP_WINDOW;
     return true;
   }
 }

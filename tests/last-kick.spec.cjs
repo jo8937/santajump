@@ -1,6 +1,6 @@
 const {test,expect}=require('@playwright/test');
 
-test('falling double tap launches a brief two-sided jet instead of spending a life',async({page,isMobile},info)=>{
+test('two real taps boost immediately and a short third tap reverses without more lift',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -19,10 +19,17 @@ test('falling double tap launches a brief two-sided jet instead of spending a li
     r.tick(false); // release the air jump before apex; not a Diveback
     const tick=r.tick.bind(r);
     r.tick=h=>{
-      if(window.kickProof){r.lastKick=undefined;return;}
+      if(window.turnProof||(window.kickUp&&!h&&!window.thirdDown)){r.lastKick=undefined;return;}
+      if(window.kickProof&&h)window.thirdDown=true;
+      const prev=r.player.vy;
       tick(h);
+      if(window.kickProof&&!h)window.kickUp=true;
       if(h&&!window.firstKickPress)window.firstKickPress=r.frames;
       if(window.firstKickPress&&!h)window.kickReleased=true;
+      if(r.lastKickTurn){
+        window.turnProof={direction:r.player.direction,lessLift:r.player.vy<prev,lives:r.extraLives};
+        window.kickGame.scene.pause('EndlessScene');
+      }
       if(r.lastKick){
         window.kickProof={direction:r.player.direction,vy:r.player.vy,lives:r.extraLives};
         window.kickGame.scene.pause('EndlessScene');
@@ -44,4 +51,8 @@ test('falling double tap launches a brief two-sided jet instead of spending a li
   expect(jet.x).toBeLessThan(205);
   await expect(page.getByRole('img',{name:'Last Kick'})).toBeVisible();
   if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('last-kick-rocket-jet.png'),scale:'css'});
+  await page.evaluate(()=>window.kickGame.scene.resume('EndlessScene'));
+  await expect.poll(()=>page.evaluate(()=>window.kickUp)).toBe(true);
+  await tap();
+  await expect.poll(()=>page.evaluate(()=>window.turnProof)).toEqual({direction:1,lessLift:true,lives:3});
 });

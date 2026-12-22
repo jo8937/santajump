@@ -16,7 +16,7 @@ function climb(r){
     const rec=n.stellarRecipe;
     for(let i=0;i<290&&r.floor===from&&!r.homeStarLanded;i++){
       const t=rec?.tap,before=r.heightCamera;
-      r.tick(i<(rec?.hold??n.releaseAfter??10)||(t!==undefined&&(i===t||i>=(rec.repress??t)&&i<rec.release)));
+      r.tick(i<(rec?.hold??n.releaseAfter??10)||(t!==undefined&&i>=t&&i<rec.release));
       assert.ok(!r.reverseDive&&!r.boostLaunch?.dive,'the required route never uses diveback');
       if(n.platform.skillHint&&r.floor===n.platform.id)maxLandingPan=Math.max(maxLandingPan,r.heightCamera-before);
       if(n.platform.steadyStellar&&n.platform.skillHint){
@@ -82,7 +82,7 @@ function approachPulsarGate(seed,view){
     if(n.platform.steadyStellar&&n.platform.skillHint)return {r,n};
     const rec=n.stellarRecipe;
     for(let i=0;i<250&&r.floor===from;i++){
-      r.tick(i<(rec?.hold??n.releaseAfter)||(rec?.tap!==undefined&&(i===rec.tap||i>=(rec.repress??rec.tap)&&i<rec.release)));
+      r.tick(i<(rec?.hold??n.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
       assert.ok(!r.rescue&&!r.over);
     }
     assert.ok(r.floor>from);
@@ -109,7 +109,7 @@ for(const [seed,view,move] of [[77,360,'air'],[2019,460,'wall']]){
     let chase=0,edge=0,seen=false,parked=false;
     for(let i=0;i<200&&r.floor===from;i++){
       const before=r.heightCamera;
-      r.tick(i<rec.hold||i===rec.tap||i>=(rec.repress??rec.tap)&&i<rec.release);
+      r.tick(i<rec.hold||i>=rec.tap&&i<rec.release);
       seen||=Boolean(move==='wall'?r.wallJump:r.airJump);
       parked||=r.parkedAnchors.some(a=>a.platform===base||a.platform===n.platform);
       if(!r.player.landed){
@@ -136,7 +136,7 @@ for(const [seed,view] of [[77,360],[1,480],[42,640],[2019,460],[12,360],[1983,80
       assert.ok(n);
       const rec=n.diveRecipe??n.stellarRecipe;
       for(let i=0;i<260&&r.floor===from;i++){
-        r.tick(i<(rec?.hold??n.releaseAfter)||(rec?.tap!==undefined&&(i===rec.tap||i>=(rec.repress??rec.tap)&&i<rec.release)));
+        r.tick(i<(rec?.hold??n.releaseAfter)||(rec?.tap!==undefined&&i>=rec.tap&&i<rec.release));
         if(r.reverseDive)dived=true;
         assert.ok(r.extraLives>=hats&&!r.rescue&&!r.over);
       }

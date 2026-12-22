@@ -17,12 +17,12 @@ test('skill badges appear beside audio only as skills unlock, without covering t
   await page.evaluate(()=>window.skillHudGame.scene.pause('EndlessScene'));
   const states=[
     [399,[]],[400,['Wall jump']],[899,['Wall jump']],
-    [900,['Wall jump','Long hold jump']],
-    [1499,['Wall jump','Long hold jump']],[1500,['Wall jump','Long hold jump','Double jump']],
-    [2099,['Wall jump','Long hold jump','Double jump']],[2100,['Wall jump','Long hold jump','Double jump','Reverse dive']],
-    [2699,['Wall jump','Long hold jump','Double jump','Reverse dive']],
-    [2700,['Wall jump','Long hold jump','Double jump','Reverse dive','Last Kick']],
-    [5500,['Wall jump','Long hold jump','Double jump','Reverse dive','Last Kick']]
+    [900,['Wall jump','Double jump']],
+    [1500,['Wall jump','Double jump']],
+    [2099,['Wall jump','Double jump']],[2100,['Wall jump','Double jump','Reverse dive']],
+    [2699,['Wall jump','Double jump','Reverse dive']],
+    [2700,['Wall jump','Double jump','Reverse dive','Last Kick']],
+    [5500,['Wall jump','Double jump','Reverse dive','Last Kick']]
   ];
   for(const [m,labels] of states){
     await page.evaluate(m=>{

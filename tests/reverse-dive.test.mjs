@@ -2,125 +2,74 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run,startingMotion} from '../src/santa/endless/ascent.ts';
 import {DIVEBACK_START_SPEED,DIVEBACK_MAX_SPEED,DIVEBACK_HOLD_TICKS,REVERSE_DIVE_METERS,ReverseDive} from '../src/santa/endless/reverseDive.ts';
-
 const at=REVERSE_DIVE_METERS*10;
-function fixture(peak=at,direction=1,x=direction===1?145:255){
+function setup(peak=at){
   const r=new Run(77,640);
-  r.extend=()=>{};
-  r.highest=peak;r.heightCamera=peak-210;
-  r.player={...startingMotion(),x,y:peak-44,direction,vy:-125,ticks:10,landed:false,cut:true};
-  const platform={id:1,x:12,width:376,y:peak-250};
-  r.platforms=[platform];
-  r.anchors.set(platform.id,{platform,pose:{...startingMotion(),y:platform.y}});
-  r.specials=[];
-  return r;
+  r.extend=()=>{};r.highest=peak;r.heightCamera=peak-220;r.specials=[];
+  const base={id:1,x:12,width:376,y:peak-40};
+  r.platforms=[base];r.anchors.set(1,{platform:base,pose:{...startingMotion(),y:base.y}});
+  r.player={...startingMotion(),x:115,y:base.y};return r;
 }
-
-function afterAir(r,fall=false){
-  r.tick(true);
-  assert.ok(r.airJump);
-  const anchor=r.airJump.x;
-  r.tick(false);
-  if(fall){
-    while(r.player.vy>-130)r.tick(false);
-  }
-  return anchor;
-}
-
-for(const heading of [-1,1]){
-  test(`re-hold brakes both axes, returns beyond the origin and drops in place on release (${heading})`,()=>{
-    const r=fixture(at,heading),normal=fixture(at,heading);
-    const anchor=afterAir(r,true);afterAir(normal,true);
-    const before=Math.abs(r.player.vy);
-    const advance=[];
-    for(let i=0;i<DIVEBACK_HOLD_TICKS;i++){
-      const x=r.player.x;
-      r.tick(true);normal.tick(false);
-      advance.push(Math.abs(r.player.x-x));
-      if(i<DIVEBACK_HOLD_TICKS-1)assert.ok(!r.reverseDive);
-    }
-    assert.ok(r.reverseDive);
-    assert.equal(r.player.direction,-heading);
-    assert.ok(advance[0]>advance.at(-1)*20);
-    assert.ok(Math.abs(r.player.vy)<before*.45);
-    assert.ok(r.player.y>normal.player.y);
-    const speeds=[];
-    for(let i=0;i<80&&!r.player.landed&&!r.diveInterrupted;i++){
-      const x=r.player.x;
-      r.tick(true);
-      if(r.diveInterrupted)break;
-      speeds.push(-heading*(r.player.x-x));
-      if(heading*(r.player.x-anchor)<-13)break;
-    }
-    assert.ok(Math.abs(speeds[0]-DIVEBACK_START_SPEED)<.001);
-    assert.ok(speeds.at(-1)>speeds[0]*4&&speeds.every(v=>v<=DIVEBACK_MAX_SPEED+.001));
-    assert.ok(heading*(r.player.x-anchor)<-13,'holding travels past the old x');
-    const releaseX=r.player.x;
-    for(let i=0;i<110&&!r.player.landed;i++){
-      const y=r.player.y;
-      r.tick(i%2===1);
-      assert.equal(r.player.x,releaseX);
-      assert.ok(r.player.y<y||r.player.landed&&r.player.y===y,JSON.stringify({y,after:r.player.y,over:r.over,rescue:r.rescue,cam:r.heightCamera}));
-      assert.ok(!r.reverseDive);
-    }
-    assert.ok(r.player.landed);
-    r.tick(false);
-    assert.notEqual(r.player.x,releaseX);
-  });
-}
-
-test('second press alone never turns; a cancelled short hold and a locked skill never turn',()=>{
-  for(const mode of ['held','cancelled','locked']){
-    const r=fixture(mode==='locked'?at-1000:at);
+test('holding directly from the ground dives without spending the double jump',()=>{
+  const r=setup();let air=false;
+  for(let i=0;i<105;i++){
+    const prior=r.player;
+    r.tick(true);air||=!!r.airJump;
+    if(!r.reverseDive)continue;
+    assert.ok(!air&&r.airJumpReady&&prior.vy<0&&r.player.vy<0);
+    assert.equal(r.player.direction,-1);
+    const x=r.player.x;
     r.tick(true);
-    assert.ok(r.airJump);
-    if(mode!=='held'){
-      r.tick(false);
-      for(let i=0;i<7;i++)r.tick(true);
-      if(mode==='cancelled')r.tick(false);
-    }
-    for(let i=0;i<82&&!r.player.landed;i++){
-      r.tick(mode!=='cancelled');
-      assert.ok(!r.reverseDive);
-    }
+    assert.ok(Math.abs(x-r.player.x-DIVEBACK_START_SPEED)<.001);
+    return;
   }
+  assert.fail('no dive from original ground hold');
 });
-
-test('an early re-hold brakes horizontally, but waits until falling to turn',()=>{
-  const r=fixture(),control=fixture();
-  afterAir(r);afterAir(control);
-  for(let i=0;i<60;i++){
-    r.tick(true);control.tick(false);
-    if(r.reverseDive){assert.ok(r.player.vy<0);return;}
-    if(r.player.vy>0){assert.equal(r.player.y,control.player.y);assert.equal(r.player.vy,control.player.vy);}
+test('shortly releasing an ordinary jump still cuts its height, with no third launch above the old long-hold milestone',()=>{
+  const held=setup(9000),cut=setup(9000);
+  let peakHeld=0,peakCut=0,negative=false;
+  for(let i=0;i<55;i++){
+    held.tick(true);cut.tick(i<8);
+    peakHeld=Math.max(peakHeld,held.player.y);peakCut=Math.max(peakCut,cut.player.y);
+    if(negative&&!held.player.landed)assert.ok(held.player.vy<=0);
+    negative||=held.player.vy<0;
   }
-  assert.fail('never began the dive');
+  assert.ok(peakHeld>peakCut&&peakHeld-8960<320);
 });
-
-for(const speed of [1,2])test(`the threshold remains 12 world ticks at ${speed}×`,()=>{
-  const dive=new ReverseDive();
-  dive.arm(at);
-  dive.sample(false,1);
-  for(let i=1;i<=12*speed;i++){
-    dive.sample(true,1,1/speed);
-    const begins=dive.beginDescent(true,-10,1);
-    assert.equal(begins,i===12*speed?-1:undefined);
-  }
+test('a press in free fall still double jumps immediately, then the same hold can dive',()=>{
+  const r=setup();r.player={...r.player,y:at+70,landed:false,cut:true,vy:-100};
+  r.tick(true);assert.ok(r.airJump);
+  for(let i=0;i<120&&!r.player.landed;i++){r.tick(true);if(r.reverseDive)return;}
+  assert.fail('no dive after continued Double Jump hold');
 });
-
-test('the first wall reflection cancels return, and the next movement follows the wall',()=>{
-  const r=fixture();
-  afterAir(r,true);
+test('holding in a spent free fall brakes both axes; continuing passes the origin, then release drops in place',()=>{
+  const r=setup();
+  r.player={...r.player,x:150,y:at+190,landed:false,cut:true,vy:-130};
+  r.deepSpaceJump.reset(true);r.deepSpaceJump.update({held:false,peak:at,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-130});
+  r.deepSpaceJump.update({held:true,peak:at,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-130});
+  const x0=r.player.x,vy0=r.player.vy;
   for(let i=0;i<12;i++)r.tick(true);
-  assert.ok(r.reverseDive);
-  r.player={...r.player,x:24.1,y:at+160};
-  r.tick(true);
-  assert.ok(r.diveInterrupted);
-  assert.equal(r.player.direction,1);
-  assert.equal(r.diveReturnedThisFlight,false);
-  assert.ok(r.wallContact);
+  assert.ok(r.reverseDive&&Math.abs(r.player.vy)<Math.abs(vy0)*.55);
+  for(let i=0;i<60&&r.player.x>x0-12;i++){const x=r.player.x;r.tick(true);assert.ok(x-r.player.x<=DIVEBACK_MAX_SPEED+.01);}
+  assert.ok(r.player.x<x0-12&&!r.player.landed);
   const x=r.player.x;
+  r.tick(false);assert.equal(r.player.x,x);assert.ok(r.player.vy<0);
+});
+for(const speed of [1,2])test(`the brake threshold remains 12 world ticks at ${speed}×`,()=>{
+  const d=new ReverseDive();
+  for(let i=1;i<=12*speed;i++){d.sample(true,1,at,-10,1/speed);assert.equal(d.beginDescent(true,-10,1),i===12*speed?-1:undefined);}
+});
+test('a fresh input at a reflected wall triggers Wall Jump before Double Jump or Dive',()=>{
+  const r=setup();
+  r.player={...r.player,x:375,y:at+35,vy:-90,landed:false,cut:true};
   r.tick(true);
-  assert.ok(r.player.x>x);
-  assert.ok(!r.reverseDive);
+  assert.ok(r.wallJump&&r.airJumpReady&&!r.airJump&&!r.reverseDive);
+});
+test('wall contact interrupts an active dive and holding across that contact does not restart it',()=>{
+  const r=setup();
+  for(let i=0;i<100;i++){r.tick(true);if(r.reverseDive)break;}
+  assert.ok(r.reverseDive);
+  r.player={...r.player,x:24.1,y:at+190};
+  r.tick(true);assert.ok(r.diveInterrupted&&r.player.direction===1&&!r.diveReturnedThisFlight);
+  for(let i=0;i<16;i++){r.tick(true);assert.ok(!r.reverseDive);}
 });

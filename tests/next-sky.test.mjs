@@ -43,13 +43,7 @@ test('carried skills are usable at ground level without confusing local altitude
   assert.equal(air.airJumpReady,true);
   air.tick(true);
   assert.ok(air.airJump);
-  const hold=first.nextSky();
-  let launched=false;
-  for(let tick=0;tick<31;tick++){
-    hold.tick(true);
-    if(hold.longJump)launched=true;
-  }
-  assert.ok(launched);
+
 });
 
 test('gift cap and finite practice lives survive, but the fresh map has no active rescue or gifts at the cap',()=>{
