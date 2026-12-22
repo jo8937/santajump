@@ -170,3 +170,8 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 - Sky Step 수직 상승 QA: 1×/2×에서 410px 이상 상승, 상승 중 계속 탭해도 추가 높이·가로 이동·다른 스킬 발동 없음, 정점 이후 선택 방향 이동과 1회 하강 수정, 별도 새 홀드 Air Turn. 브라우저 입력과 산타 방향·지속 제트·화살표 렌더 확인.
 
 - 국제화 QA: 빈 저장소는 한국어, 옵션을 통해 일본어/영어 선택 및 저장/재진입, 취소/잘못된 저장값의 한국어 복귀, 3개 언어의 타이틀·스킬·스테이지·HUD·결과·DEV 팝업 및 좁은 모바일 레이아웃 검증. 기존 영문 자동 QA는 명시적으로 영어 저장값을 사용한다.
+
+## iPhone WebKit 추가 스모크
+- `npx playwright install webkit` (호스트에 필요한 시스템 의존성은 별도 설치) → `npm run build` → `npx playwright test --config=playwright.webkit.config.cjs`.
+- iPhone 13 프로필의 Playwright WebKit에서 한국어 기본, 일본어/영어 설정·재진입, DEV 스테이지 선택, 일시정지·재개, 스킬 및 결과 표시와 실제 터치 탭(첫 점프 및 안전 발판 착지 뒤 다음 점프)을 확인한다. 터치 검증은 안전한 넓은 발판을 고정한 엔진 통합 스모크이며 실기 타이밍/고정맵 완주는 아니다.
+- 2026-12-22: Linux headless WPE WebKit 27.2 / Playwright 1.66.1에서 위 2개 스모크 통과. 호스트 GTK4·Graphene 의존성 검사와 달리 headless WPE의 실제 실행 의존성은 충족했다. 물리 iPhone Safari의 OS·입력 하드웨어와 동일하지 않다.
