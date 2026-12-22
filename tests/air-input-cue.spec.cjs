@@ -19,11 +19,11 @@ test('Santa shows a local charge, acknowledges the first kick tap, and fills the
   const state=()=>page.evaluate(()=>{
     const s=window.cueGame.scene.getScene('EndlessScene'),{charge,firstTap,hold}=s.airInputCue;
     return {charge:charge.visible,firstTap:firstTap.visible,hold:hold.visible,progress:s.run.airInputFeedback?.diveProgress,
-      atSanta:Math.abs(charge.x-s.run.player.x)<30};
+      atSanta:charge.x===s.santa.x&&charge.y===s.santa.y&&charge.frame.name===s.santa.frame.name&&charge.angle===s.santa.angle};
   });
   expect(await state()).toEqual({charge:true,firstTap:false,hold:false,progress:0,atSanta:true});
   const shot=(name)=>isMobile?page.locator('.shell').screenshot({path:info.outputPath(name),scale:'css'}):undefined;
-  await shot('double-jump-charge-near-santa.png');
+  await shot('double-jump-pompom.png');
   const step=(pattern)=>page.evaluate(pattern=>{
     const s=window.cueGame.scene.getScene('EndlessScene');for(const held of pattern)s.run.tick(held);s.paint();
   },pattern);
@@ -55,4 +55,36 @@ test('Santa shows a local charge, acknowledges the first kick tap, and fills the
   expect(await state()).toMatchObject({charge:false,firstTap:false,hold:false});
   await step([true]);
   expect(await state()).toMatchObject({charge:true,firstTap:false,hold:false});
+});
+
+test('the charge colors only the original hat pompom, and tracks every animation frame and roll',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+    Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+    const Game=p.Game;p.Game=class extends Game{constructor(...a){super(...a);window.cueGame=this;}};
+  }}));
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const result=await page.evaluate(()=>{
+    const game=window.cueGame,s=game.scene.getScene('EndlessScene');game.scene.pause('EndlessScene');
+    const texture=s.textures.get('santa-pompom-charge'),pixels=texture.context.getImageData(0,0,720,97).data;
+    const counts=Array(9).fill(0);let outside=0;
+    for(let y=0;y<97;y++)for(let x=0;x<720;x++){
+      if(!pixels[(y*720+x)*4+3])continue;
+      const f=Math.floor(x/80),u=x%80;counts[f]++;
+      if(f===4||y<12||y>32||(f<4?u<61:u>18))outside++;
+    }
+    const frameSync=[];
+    s.santa.anims.stop();
+    for(const f of [0,1,2,3,5,6,7,8]){
+      s.santa.setFrame(f).setPosition(180,230).setScale(.6).setOrigin(.5,.5).setAngle(f*22);
+      s.airInputCue.paint(s.santa,250,{airborneReady:true,firstTap:false,diveProgress:0});
+      const c=s.airInputCue.charge;
+      frameSync.push(c.visible&&c.frame.name===s.santa.frame.name&&c.angle===s.santa.angle&&c.x===s.santa.x&&c.y===s.santa.y&&c.originY===s.santa.originY);
+    }
+    return {counts,outside,frameSync};
+  });
+  expect(result.outside).toBe(0);
+  expect(result.counts[4]).toBe(0);
+  for(const f of [0,1,2,3,5,6,7,8])expect(result.counts[f]).toBeGreaterThan(60);
+  expect(result.frameSync.every(Boolean)).toBe(true);
 });
