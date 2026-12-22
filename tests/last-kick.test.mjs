@@ -47,7 +47,7 @@ for(const speed of [1,2])test(`Last Kick recovers after the double-jump charge, 
   r.tick(false);r.tick(true);assert.equal(r.lastKick,undefined);
 });
 
-test('no Last Kick below the unlock, before spending air charge, while rising or during Diveback',()=>{
+test('no Last Kick below the unlock, before spending air charge, while rising or during a held Diveback',()=>{
   for(const variant of ['below','fresh','rising','dive']){
     const r=descent({peak:variant==='below'?at-1000:at,spent:variant!=='fresh',dive:variant==='dive'});
     if(variant==='rising')r.player={...r.player,vy:430};
@@ -166,4 +166,52 @@ test('the first kick tap is acknowledged only until the combo fires, expires, or
     }
     assert.notEqual(r.airInputFeedback?.firstTap,true,mode);
   }
+});
+
+for(const speed of [1,2])test(`unused Sky Step survives a completed Air Turn at ${speed}×`,()=>{
+  const r=descent({speed,dive:true});
+  assert.ok(r.diveCharge.returning&&r.diveCharge.committed);
+  for(let i=0;i<5;i++){
+    r.tick(true);assert.ok(!r.lastKick,'held Air Turn never launches Sky Step');
+  }
+  const x=r.player.x;
+  r.tick(false);
+  assert.ok(r.diveCharge.committed&&!r.diveCharge.returning);
+  assert.equal(r.player.x,x,'release still enters the original vertical drop');
+  r.tick(true);
+  assert.ok(!r.lastKick&&!r.airJump&&!r.wallJump);
+  assert.equal(r.airInputFeedback.firstTap,true);
+  r.tick(false);
+  r.tick(true);
+  assert.ok(r.lastKick&&r.skyStepRising&&!r.diveCharge.committed);
+  assert.equal(r.player.x,x);
+  assert.ok(r.player.vy>1060&&r.player.vy<=LAST_KICK_SPEED);
+  assert.ok(!r.airJump&&!r.wallJump&&!r.rescue);
+  assert.equal(r.extraLives,2);
+  r.tick(false);
+  // Wait through the new vertical arc, then prove direction selection and
+  // another Air Turn cannot refund the already-spent rocket charge.
+  for(let i=0;r.skyStepRising&&i<100;i++)r.tick(false);
+  r.tick(true);assert.ok(r.lastKickTurn&&!r.lastKick);
+  r.tick(false);
+  for(let i=0;i<DIVEBACK_HOLD_TICKS;i++)r.tick(true);
+  assert.ok(r.diveCharge.committed);
+  r.tick(false);
+  for(const h of [true,false,true,false,true,false,true]){
+    r.tick(h);assert.ok(!r.lastKick&&!r.airJump&&!r.wallJump&&!r.rescue);
+  }
+  assert.equal(r.extraLives,2);
+});
+
+test('after Air Turn, an unused Double Jump still wins the fresh falling press',()=>{
+  const r=descent({spent:false});
+  // A hold begun earlier in the jump (rather than a fresh midair press).
+  r.deepSpaceJump.reset(true);
+  r.recoveryKick.reset(true);
+  for(let i=0;i<DIVEBACK_HOLD_TICKS;i++)r.tick(true);
+  assert.ok(r.diveCharge.returning&&r.airJumpReady&&!r.lastKick);
+  r.tick(false);
+  r.tick(true);
+  assert.ok(r.airJump&&r.player.vy>0&&!r.lastKick);
+  assert.ok(!r.diveCharge.committed);
 });

@@ -39,7 +39,7 @@ export const translations:Record<string,TextPair>={
   'Tap when the solid gold arrow appears at the wall. Works while falling, too.':['벽의 금색 화살표에 맞춰 탭. 하강 중에도 가능.','壁の金色の矢印に合わせてタップ。落下中も可。'],
   'Tap again in midair while Santa’s hat pompom is purple. Recharges on landing.':['모자 방울이 보라색일 때 공중에서 다시 탭. 착지하면 충전.','帽子のポンポンが紫の間に空中で再タップ。着地で回復。'],
   'Hold while falling to brake as the orange gauge appears. Repeat brief holds to float; hold 0.2s to turn, then release to drop.':['하강 중 홀드로 감속. 짧게 반복하면 저속 낙하. 0.2초 홀드로 반전, 떼면 수직 낙하.','落下中の長押しで減速。短く繰り返すとゆっくり落下。0.2秒で反転、離すと真下に落下。'],
-  'After Double Jump, tap twice while falling to rise straight up. Tap during ascent to choose heading; one tap on descent can reverse.':['2단 점프 후 하강 중 2연타로 수직 상승. 상승 중 탭으로 방향 선택, 하강 중 1회 추가 반전.','二段ジャンプ後、落下中に2連打で垂直上昇。上昇中はタップで向きを選択、落下中に1度反転可。'],
+  'After Double Jump, tap twice while falling (even after Air Turn) to rise straight up. Tap during ascent to choose heading; one tap on descent can reverse.':['2단 점프 후 하강 중 2연타로 수직 상승(공중 반전 후에도 가능). 상승 중 탭으로 방향 선택, 하강 중 1회 반전.','二段ジャンプ後、落下中に2連打で垂直上昇（空中反転後も可）。上昇中は向きを選択、落下中に1度反転可。'],
   'SKILL UNLOCKED!':['스킬 획득!','スキル習得！'],
   'Sound: {state}':['사운드: {state}','サウンド：{state}'],
   'On':['켜짐','オン'],

@@ -30,6 +30,9 @@ export class ReverseDive {
     return this.phase==='arming'?Math.min(1,this.heldFor/DIVEBACK_HOLD_TICKS):0;
   }
   get engaged(){return this.committed;}
+  // Only the actively held return owns input. Once released, the vertical
+  // drop still governs motion but an unused Sky Step may recover from it.
+  get returning(){return this.phase==='returning';}
   get bracing(){return this.phase==='arming'&&this.heldFor>DIVEBACK_TAP_TICKS;}
   get committed(){return this.phase==='returning'||this.phase==='drop';}
 

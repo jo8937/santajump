@@ -1781,10 +1781,13 @@ export class Run {
       this.player={...this.player,direction:diveDirection};
       this.reverseDive={frame:this.frames,x:this.player.x,y:this.player.y};
     }
+    // Air Turn release leaves Santa in a vertical drop, not grounded.
+    // Sky Step stock is independent: the next genuine double tap may lift
+    // him out of that drop without rearming the spent Double Jump.
     const canKick=Math.max(this.skillPeak,this.player.y)>=LAST_KICK_METERS*10&&
-      this.deepSpaceJump.chargeSpent&&!this.diveCharge.committed&&
+      this.deepSpaceJump.chargeSpent&&!this.diveCharge.returning&&
       this.player.vy<0&&screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view;
-    if(this.recoveryKick.update(this.frames,held,this.player.landed||wasOnGround,canKick,bounced||Boolean(wall.launch)||this.diveCharge.engaged,this.player.vy>0)){
+    if(this.recoveryKick.update(this.frames,held,this.player.landed||wasOnGround,canKick,bounced||Boolean(wall.launch)||this.diveCharge.returning,this.player.vy>0)){
       this.diveCharge.cancelUntilRelease();
       this.diveReturnedThisFlight=false;
       this.player={...this.player,vy:LAST_KICK_SPEED,cut:true};

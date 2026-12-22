@@ -76,3 +76,52 @@ test('two real taps launch a vertical rocket; repeated taps change facing withou
     if(isMobile&&i===0)await page.locator('.shell').screenshot({path:info.outputPath('sky-step-choose-right.png'),scale:'css'});
   }
 });
+
+test('a released Air Turn still accepts real double taps for an unused Sky Step',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...a){super(...a);window.rocketGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.locator('#endless-audio')).toBeVisible();
+  const initial=await page.evaluate(()=>{
+    const g=window.rocketGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    r.extend=()=>{};r.highest=27000;r.heightCamera=26800;r.platforms=[];r.specials=[];r.giftItems=[];r.giftFever.finish();
+    r.player={x:205,y:27120,direction:1,vy:-125,ticks:18,cut:true,landed:false};
+    r.tick(true);
+    if(!r.airJump)throw Error('fixture did not spend Double Jump');
+    r.player={...r.player,vy:-140};r.tick(false);
+    for(let i=0;i<12;i++)r.tick(true);
+    if(!r.reverseDive)throw Error('fixture did not Air Turn');
+    r.tick(false);
+    const x=r.player.x, tick=r.tick.bind(r);
+    s.started=true;
+    r.tick=h=>{
+      if(window.rocketProof||(window.firstReleased&&!h))return;
+      tick(h);
+      if(r.airInputFeedback?.firstTap)window.firstTap=true;
+      if(window.firstTap&&!h)window.firstReleased=true;
+      if(r.lastKick){
+        window.rocketProof={x:r.player.x,vy:r.player.vy,vertical:r.skyStepRising,
+          committed:r.diveCharge.committed,lives:r.extraLives,other:Boolean(r.wallJump||r.airJump)};
+        g.scene.pause('EndlessScene');
+      }
+    };
+    s.paint();
+    return {x,committed:r.diveCharge.committed,returning:r.diveCharge.returning};
+  });
+  expect(initial).toMatchObject({committed:true,returning:false});
+  const canvas=page.locator('canvas');
+  const tap=()=>isMobile?canvas.tap({position:{x:145,y:310}}):page.keyboard.press('Space');
+  await tap();
+  await expect.poll(()=>page.evaluate(()=>Boolean(window.firstReleased)),{intervals:[8,15,22]}).toBe(true);
+  await expect.poll(()=>page.evaluate(()=>window.rocketGame.scene.getScene('EndlessScene').airInputCue.firstTap.visible)).toBe(true);
+  expect(await page.evaluate(()=>window.rocketProof)).toBeUndefined();
+  await tap();
+  await expect.poll(()=>page.evaluate(()=>window.rocketProof)).toEqual({
+    x:initial.x,vy:1100,vertical:true,committed:false,lives:2,other:false
+  });
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('rocket-after-air-turn.png'),scale:'css'});
+});
