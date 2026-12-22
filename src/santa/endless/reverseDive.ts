@@ -49,12 +49,12 @@ export class ReverseDive {
       this.heldFor=Math.min(DIVEBACK_HOLD_TICKS,this.heldFor+scale);
       if(this.heldFor<=DIVEBACK_TAP_TICKS)return; // Truly short taps still have no drag.
       const t=(this.heldFor-DIVEBACK_TAP_TICKS)/(DIVEBACK_HOLD_TICKS-DIVEBACK_TAP_TICKS);
-      // A quicker but still gradual ramp makes intentional 150–183ms
-      // repeat holds a useful air brake. True taps and the 200ms turn
-      // threshold are unchanged.
-      const eased=t**2.5;
+      // Engage a perceptible brake immediately after the tap grace period,
+      // then progressively strengthen it until the 200ms turn.
+      // No impact on quick taps or the Sky Step recognition window.
+      const eased=.50+.50*t*t;
       return {direction,speed:RUN_SPEED*(1-eased)+.06*eased,
-        fallGravity:1-.74*eased,fallDrag:.65*eased};
+        fallGravity:1-.74*(.25+.75*t*t),fallDrag:.18+.47*t*t*t};
     }
     if(this.phase==='returning'&&!held)this.phase='drop';
     if(this.phase==='drop')return {direction:this.heading,speed:0,fallGravity:1,fallDrag:0};

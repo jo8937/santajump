@@ -148,7 +148,7 @@ for(const speed of [1,2])for(const meters of [2100,2700])test(`150ms repeat hold
     return ticks;
   };
   const plain=fall(0),braked=fall(9); // 150ms hold, 33ms release
-  assert.ok(braked>=plain*1.5,`repeat hold: ${braked} ticks, baseline: ${plain}`);
+  assert.ok(braked>=plain*2.5,`repeat hold: ${braked} ticks, baseline: ${plain}`);
 });
 test('after Air Turn commits and releases, repeating holds cannot restart the brake before reset',()=>{
   const d=new ReverseDive();
@@ -161,4 +161,31 @@ test('after Air Turn commits and releases, repeating holds cannot restart the br
     assert.equal(d.holdProgress,0);
     assert.equal(d.beginDescent(true,-100,-1),undefined);
   }
+});
+
+for(const speed of [1,2])test(`first visible brake halves horizontal speed and slows descent; Sky Step still wins at ${speed}×`,()=>{
+  const make=()=>{
+    const r=new Run(77,800);
+    r.extend=()=>{};r.santaSpeed=speed;r.highest=27000;r.heightCamera=26600;
+    r.platforms=[];r.specials=[];r.giftItems=[];r.giftFever.finish();
+    r.player={...startingMotion(),x:100,y:27190,landed:false,cut:true,vy:-300};
+    r.deepSpaceJump.update({held:true,peak:r.highest,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-300});
+    return r;
+  };
+  const held=make(),plain=make();
+  // Release the previously spent Double Jump, then make a fresh falling press.
+  for(const r of [held,plain])r.tick(false);
+  for(let i=0;i<3;i++){held.tick(true);plain.tick(false);assert.deepEqual(held.player,plain.player);assert.equal(held.airInputFeedback.diveProgress,0);}
+  const x=held.player.x;
+  held.tick(true);plain.tick(false);
+  assert.ok(held.airInputFeedback.diveProgress>0);
+  assert.equal(held.airInputFeedback.firstTap,false);
+  assert.ok(held.player.x-x<2.5*speed*.55);
+  assert.ok(Math.abs(held.player.vy)<Math.abs(plain.player.vy)*.84);
+  held.tick(true);held.tick(true); // 100ms hold, still a valid Sky Step tap
+  held.tick(false);
+  assert.equal(held.airInputFeedback.diveProgress,0);
+  assert.equal(held.airInputFeedback.firstTap,true);
+  held.tick(true);
+  assert.ok(held.lastKick&&held.player.vy>0&&!held.reverseDive);
 });

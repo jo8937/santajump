@@ -294,3 +294,5 @@ Last Orbit has an 82px breather every fifth ordinary row, the Black Hole has wid
 - 스킬 표시 명칭 최종 확정: Wall Jump / Double Jump / Air Turn / Sky Step. 팝업과 HUD, Pause 메뉴 명칭 동기화. 기존 스킬 물리/입력/효과 시간과 내부 ID는 변경하지 않는다.
 
 - Air Turn 제동 곡선을 4제곱에서 2.5제곱으로 보정했다. 150ms 홀드/33ms 릴리즈를 반복하는 실물리 400px 낙하(1×)는 0.88초에서 1.25초로 증가. 50ms 이내 일반 탭·200ms 방향 전환은 그대로이며, 2×와 Sky Step 해금 전후 모두 반복 제동 무오발·유한 낙하를 자동 검사한다.
+
+- Air Turn 체감 개선: 최초 제동 틱에 가로 속도 약 절반 및 낙하 속도 즉시 감소, 이후 200ms까지 추가 감속. 주황 게이지는 실제 제동과 동기화하고 Sky Step 후보는 짧은 릴리즈 후 복귀한다. 기존 점프 우선순위와 200ms 반전 유지.
