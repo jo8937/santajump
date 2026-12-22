@@ -1,3 +1,4 @@
+import {tr,uiFont} from '../endless/i18n';
 import {paintLeaderboard} from '../endless/leaderboard';
 import {challengeSceneryAt} from '../endless/challengeSky';
 import {descentHeight, giftTrailCount, stageAt} from '../endless/skyBands';
@@ -109,7 +110,7 @@ export class EndlessScene extends Phaser.Scene {
     this.widthPx = this.sys.canvas.width;
     this.heightPx = this.sys.canvas.height;
     this.sys.canvas.tabIndex=-1;
-    this.sys.canvas.setAttribute('aria-label','SantaJump play area');
+    this.sys.canvas.setAttribute('aria-label',tr('SantaJump play area'));
     const query = new URLSearchParams(location.search);
     const raw = query.get('seed');
     this.seed = raw !== null && /^\d{1,10}$/.test(raw) && Number(raw) <= 0xffffffff
@@ -128,15 +129,15 @@ export class EndlessScene extends Phaser.Scene {
     this.parcelMarker=this.add.graphics().setDepth(1.4);
     this.feverGlow=this.add.graphics().setDepth(1.1);
     this.feverBanner=this.add.text(this.widthPx/2,145,'',{
-      fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#24183e',
+      fontFamily:uiFont(),fontSize:'14px',fontStyle:'bold',color:'#24183e',
       backgroundColor:'#ffe2a2',padding:{x:11,y:5}
     }).setOrigin(.5,0).setDepth(6).setVisible(false);
     this.boostPresentation=new BoostPresentation(this,this.widthPx,this.heightPx,this.reduceMotion);
     this.skillJumpPresentation=new SkillJumpPresentation(this,this.reduceMotion);
     this.andromedaLaunch=new AndromedaLaunch(this,this.widthPx,this.heightPx);
     this.summitGlow=this.add.graphics().setDepth(1.3).setName('my-star-platform');
-    this.summitMark=this.add.text(this.widthPx/2,0,'★  MY STAR',{
-      fontFamily:'system-ui,sans-serif',fontSize:'14px',fontStyle:'bold',color:'#fff2b8',
+    this.summitMark=this.add.text(this.widthPx/2,0,tr('★  MY STAR'),{
+      fontFamily:uiFont(),fontSize:'14px',fontStyle:'bold',color:'#fff2b8',
       stroke:'#301441',strokeThickness:4,
     }).setOrigin(.5,1).setDepth(1.6).setVisible(false).setName('my-star-platform-label');
     this.lastKickJet=new LastKickJet(this,this.reduceMotion);
@@ -163,7 +164,7 @@ export class EndlessScene extends Phaser.Scene {
     this.addLifeGauge(portraitX);
     this.rescueTarget = this.add.graphics().setDepth(1.8);
     this.rescueHint = this.add.text(this.widthPx/2, 147, '', {
-      fontFamily:'system-ui, sans-serif', fontSize:'14px', fontStyle:'bold',
+      fontFamily:uiFont(), fontSize:'14px', fontStyle:'bold',
       color:'#fff1bc', backgroundColor:'#171b3d', padding:{x:10,y:5},
     }).setOrigin(.5,0).setDepth(6).setVisible(false);
     this.resultSanta = this.add.image(this.widthPx / 2, 0, 'scg', 2).setDepth(7).setVisible(false);
@@ -176,7 +177,7 @@ export class EndlessScene extends Phaser.Scene {
       ['air',AIR_JUMP_METERS,0xe4ccff,'Tap again in midair while Santa’s hat pompom is purple. Recharges on landing.'],
       ['dive',REVERSE_DIVE_METERS,0xffbc73,'Hold while falling to brake as the orange gauge appears. Repeat brief holds to float; hold 0.2s to turn, then release to drop.'],
       ['kick',LAST_KICK_METERS,0xb2fff0,'After Double Jump, tap twice while falling to rise straight up. Tap during ascent to choose heading; one tap on descent can reverse.']] as const).map(([key,meters,hue,help])=>({
-        icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help
+        icon:this.skillHud.querySelector<HTMLElement>(`[data-skill="${key}"]`)!,altitude:meters*10,hue,help:tr(help)
       }));
     this.paintSantaSpeed();
     this.pauseMenu = new EndlessPauseMenu({
@@ -259,11 +260,11 @@ export class EndlessScene extends Phaser.Scene {
       this.lifeAward.destroy();
     });
     this.label = this.add.text(this.widthPx/2, 7, '', {
-      fontFamily: 'system-ui, sans-serif', fontSize: '23px', fontStyle: 'bold', color: '#fefefe',
+      fontFamily: uiFont(), fontSize: '23px', fontStyle: 'bold', color: '#fefefe',
       padding: {x: 10, y: 2}, backgroundColor: '#081052'
     }).setOrigin(.5,0).setDepth(8);
     this.stats = this.add.text(this.widthPx/2, 39, '', {
-      fontFamily: 'system-ui, sans-serif', fontSize: '12px', color: '#e5f3ff',
+      fontFamily: uiFont(), fontSize: '12px', color: '#e5f3ff',
       padding: {x: 6, y: 4}, backgroundColor: '#081052'
     }).setOrigin(.5,0).setDepth(8);
     this.stageStamp = new StageStamp(this,this.widthPx,this.reduceMotion);
@@ -280,12 +281,12 @@ export class EndlessScene extends Phaser.Scene {
     this.lifeHats = [-21, 0, 21].map(dx =>
       this.add.image(x+dx, 89, 'hat', 0).setDisplaySize(20,20).setDepth(9));
     this.lifeCount = this.add.text(x-2,89,'', {
-      fontFamily:'system-ui, sans-serif', fontSize:'15px', fontStyle:'bold',color:'#fefefe',
+      fontFamily:uiFont(), fontSize:'15px', fontStyle:'bold',color:'#fefefe',
       stroke:'#081052', strokeThickness:3
     }).setOrigin(0,.5).setDepth(9);
     this.progressGift = this.add.image(this.giftGaugeX+13,116,'gift-box-ribbon').setDisplaySize(17,17).setDepth(9);
     this.nextLifeText = this.add.text(this.giftGaugeX+59,116,'', {
-      fontFamily:'system-ui, sans-serif', fontSize:'15px', fontStyle:'bold',color:'#fff3cd'
+      fontFamily:uiFont(), fontSize:'15px', fontStyle:'bold',color:'#fff3cd'
     }).setOrigin(.5,.5).setDepth(9);
   }
 
@@ -334,11 +335,11 @@ export class EndlessScene extends Phaser.Scene {
     const confirm=this.time.now < this.rescueNoticeUntil;
     this.rescueHint.setVisible(Boolean(flight || confirm));
     if (!flight) {
-      if (confirm) this.rescueHint.setText('Safe landing');
+      if (confirm) this.rescueHint.setText(tr('Safe landing'));
       return;
     }
     const choices=flight.phase==='descent' && flight.alternateId!==undefined;
-    this.rescueHint.setText(choices ? 'Tap to switch the landing' : '★  Star Rescue');
+    this.rescueHint.setText(tr(choices ? 'Tap to switch the landing' : '★  Star Rescue'));
     const draw=(id:number,color:number,primary:boolean)=>{
       const platform=this.run.platforms.find(p=>p.id===id);
       if (!platform) return;
@@ -421,13 +422,13 @@ export class EndlessScene extends Phaser.Scene {
   }
 
   private updateSoundButton() {
-    const state = {on: 'On', quiet: 'Quiet', muted: 'Muted'}[this.audioMode];
-    this.audioButton.textContent = 'Sound: ' + state;
+    const state = tr({on: 'On', quiet: 'Quiet', muted: 'Muted'}[this.audioMode]);
+    this.audioButton.textContent = tr('Sound: {state}',{state});
     this.audioButton.dataset.audioMode = this.audioMode;
-    const label = {on:'On',quiet:'Quiet',muted:'Off'}[this.audioMode];
+    const label = tr({on:'On',quiet:'Quiet',muted:'Off'}[this.audioMode]);
     this.audioButton.dataset.audioLabel = label;
-    this.audioButton.setAttribute('aria-label', 'Sound: ' + state);
-    this.audioButton.title = 'Switch between normal, quiet (no music), and muted';
+    this.audioButton.setAttribute('aria-label', tr('Sound: {state}',{state}));
+    this.audioButton.title = tr('Switch between normal, quiet (no music), and muted');
   }
 
   private unlockAudio() {
@@ -465,7 +466,7 @@ export class EndlessScene extends Phaser.Scene {
     const bonus=gift.value===10;
     if(bonus){
       const text=this.add.text(gift.x,this.screenY(gift.y)-12,'+'+gift.credited,{
-        color:'#ccffd9',fontFamily:'system-ui,sans-serif',fontSize:'18px',fontStyle:'bold',stroke:'#103332',strokeThickness:3,
+        color:'#ccffd9',fontFamily:uiFont(),fontSize:'18px',fontStyle:'bold',stroke:'#103332',strokeThickness:3,
       }).setDepth(5).setOrigin(.5,1).setName('gift-box-bonus');
       this.tweens.add({targets:text,y:text.y-(this.reduceMotion?0:25),alpha:0,duration:650,
         ease:'Sine.easeOut',onComplete:()=>text.destroy()});
@@ -687,7 +688,7 @@ export class EndlessScene extends Phaser.Scene {
       const badge=p.diveBonus?(p.id===this.run.chargedDivePad?'↑':'↶'):p.kind?glyph[p.kind]:'';
       if(badge){
         const mark=this.marks[usedMarks]??(this.marks[usedMarks]=this.add.text(0,0,'',{
-          fontFamily:'system-ui, sans-serif',fontSize:'14px',fontStyle:'bold',color:'#081052'
+          fontFamily:uiFont(),fontSize:'14px',fontStyle:'bold',color:'#081052'
         }).setOrigin(.5,0).setDepth(1));
         usedMarks++;
         mark.setPosition(p.x+p.width/2,y-2).setText(badge).setVisible(true);
@@ -755,8 +756,9 @@ export class EndlessScene extends Phaser.Scene {
     }
     if(this.skillHud.hidden===show)this.skillHud.hidden=!show;
     this.label.setText(Math.floor(this.run.scoreHeight / 10) + ' m');
-    this.stats.setText(this.run.isPractice ? 'Practice  ·  Gifts ' + this.run.gifts
-      : 'Gifts ' + this.run.gifts + '  ·  Best ' + Math.floor(this.best.height / 10) + ' m');
+    this.stats.setText(this.run.isPractice ? tr('Practice  ·  Gifts {gifts}',{gifts:this.run.gifts})
+      : tr('Gifts {gifts}  ·  Best {best} m',{gifts:this.run.gifts,best:Math.floor(this.best.height / 10)}));
+    this.stats.setScale(Math.min(1,150/Math.max(1,this.stats.width)),1);
   }
 
   private get recordKind(): RunRecordKind {
@@ -769,7 +771,7 @@ export class EndlessScene extends Phaser.Scene {
     this.feverBanner.setVisible(show&&!this.run.rescueFlight&&this.time.now>=this.rescueNoticeUntil);
     if(!show)return;
     const frames=Math.max(0,GIFT_FEVER_FRAMES-(this.run.frames-(fever.startedAt??this.run.frames)));
-    this.feverBanner.setText('★  GIFT FEVER  ·  '+Math.ceil(frames/60)+'s');
+    this.feverBanner.setText(tr('★  GIFT FEVER  ·  {seconds}s',{seconds:Math.ceil(frames/60)}));
     if(this.reduceMotion)return;
     for(let side=0;side<2;side++)for(let i=0;i<5;i++){
       const y=32+(i*59+this.run.frames*3)%260;
@@ -976,7 +978,7 @@ export class EndlessScene extends Phaser.Scene {
     g.fillStyle(0x362349,.98).fillRoundedRect(p.x,y,p.width,14,4);
     g.fillStyle(0xffe0a5,1).fillRoundedRect(p.x,y,p.width,4,2);
     g.lineStyle(1,0xdfb5ff,.8).strokeRoundedRect(p.x,y,p.width,14,4);
-    this.summitMark.setY(y-9).setText('◈  WHITE HOLE').setVisible(true);
+    this.summitMark.setY(y-9).setText(tr('◈  WHITE HOLE')).setVisible(true);
   }
 
   private startHomeStar(time: number) {
@@ -1055,7 +1057,7 @@ export class EndlessScene extends Phaser.Scene {
     const progress=(arrivalElapsed-descentAt)/(7000-descentAt);
     const overlay=document.getElementById('star-ending')!;
     overlay.classList.add('returning');
-    document.getElementById('star-title')!.textContent='Back to the snow';
+    document.getElementById('star-title')!.textContent=tr('Back to the snow');
     const height=descentHeight(progress,this.run.summitHeight);
     this.scenery.paint(height,height,time,true);
     // The platforms coming into view below the falling Santa already belong
@@ -1100,7 +1102,7 @@ export class EndlessScene extends Phaser.Scene {
     const previousBest=readSoloBest(()=>window.localStorage);
     const score = {height: Math.floor(this.run.scoreHeight), gifts: this.run.gifts};
     const saved = saveRunBest(() => window.localStorage,score,this.best,this.recordKind);
-    document.getElementById('run-title')!.textContent = 'Run over';
+    document.getElementById('run-title')!.textContent = tr('Run over');
     this.best = saved.best;
     this.wallJumpCue.hide();
     this.lastKickJet.reset();
@@ -1115,20 +1117,20 @@ export class EndlessScene extends Phaser.Scene {
     document.getElementById('run-meters')!.textContent=format(meters);
     report.toggleAttribute('data-long',meters>=100000);
     const zone=challengeSceneryAt(localMeters)?.name??stageAt(localMeters).title;
-    document.getElementById('run-stage')!.textContent=(this.run.skyLap>1?'Lap '+this.run.skyLap+' · ':'')+zone;
-    document.getElementById('run-gifts')!.textContent='Gifts collected · '+format(score.gifts);
+    document.getElementById('run-stage')!.textContent=(this.run.skyLap>1?tr('Lap {lap} · ',{lap:this.run.skyLap}):'')+tr(zone);
+    document.getElementById('run-gifts')!.textContent=tr('Gifts collected · {gifts}',{gifts:format(score.gifts)});
     const newBest=saved.improved&&saved.persisted;
     panel.toggleAttribute('data-new-best',newBest);
     document.getElementById('run-best-badge')!.hidden=!newBest;
     const difference=meters-Math.floor(previousBest.height/10);
     const gain=newBest&&previousBest.height>0&&difference>0?' · +'+format(difference)+' m':'';
-    document.getElementById('run-record')!.textContent = this.run.isPractice ? 'Practice · Score not saved' :
-      'Best: '+format(Math.floor(this.best.height / 10))+' m · Gifts '+format(this.best.gifts)
-      +gain+(saved.improved&&!saved.persisted?' (not saved)':'');
+    document.getElementById('run-record')!.textContent = this.run.isPractice ? tr('Practice · Score not saved') :
+      tr('Best: {meters} m · Gifts {gifts}',{meters:format(Math.floor(this.best.height / 10)),gifts:format(this.best.gifts)})
+      +gain+(saved.improved&&!saved.persisted?tr(' (not saved)'):'');
     if(newBest&&VOLUME[this.audioMode].unlock)this.soundUnlock.play({volume:VOLUME[this.audioMode].unlock});
     const stage=this.run.isPractice?undefined:reachedRetryStage(this.run.highest);
     const retryButton=document.getElementById('retry-run')!;
-    retryButton.textContent=stage?'Retry '+stage.title+' · '+stage.at.toLocaleString('en-US')+' m':'Retry';
+    retryButton.textContent=stage?tr('Retry {stage} · {meters} m',{stage:tr(stage.title),meters:stage.at.toLocaleString('en-US')}):tr('Retry');
     paintLeaderboard(document.getElementById('result-ranking')!,this.recordKind);
     panel.hidden = false;
     this.rescueHint.setVisible(false);
@@ -1225,7 +1227,7 @@ export class EndlessScene extends Phaser.Scene {
     if(document.activeElement===this.endingSkip)this.endingSkip.blur();
     this.followingSky=undefined;
     this.followingSeed=undefined;
-    document.getElementById('star-title')!.textContent = 'White Hole';
+    document.getElementById('star-title')!.textContent = tr('White Hole');
     this.seed = seed;
     const url = new URL(location.href);
     url.searchParams.set('seed', String(seed));

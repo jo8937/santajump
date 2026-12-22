@@ -67,9 +67,12 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 
 
 .game-start { min-height: 54px; margin-top: 8px; font-size: 18px; }
+.menu-intro { white-space:pre-line; word-break:keep-all; }
 .mode-caption { color: #dceefa; text-align: center; font-size: .875rem; }
 .classic-option { min-height: 44px; display: flex; align-items: center; justify-content: center;
   align-self: center; padding: 0 10px; color: #fefefe; font-size: .875rem; text-underline-offset: 3px; }
+.secondary-menu { display:flex; justify-content:center; align-items:center; gap:10px; }
+.secondary-menu button { border:0; background:transparent; font:inherit; font-size:.875rem; text-decoration:underline; cursor:pointer; }
 .classic-option:focus-visible { outline: 3px solid #fbde88; outline-offset: 2px; }
 
 .star-ending { position:absolute; inset:0 0 auto; min-height:min(100svh,800px); z-index:4;
@@ -238,3 +241,6 @@ h1 { font-size: clamp(32px, 9vw, 52px); line-height: 1; }
 
 .rank-summary {cursor:default;min-height:24px;}
 #result-ranking .rank-status {padding-top:0;padding-bottom:5px;font-size:10px;line-height:1.1;}
+
+:root:lang(ko) { font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR",sans-serif; }
+:root:lang(ja) { font-family:system-ui,"Hiragino Sans","Meiryo","Noto Sans CJK JP",sans-serif; }

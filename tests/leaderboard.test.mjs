@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {setLanguage} from '../src/santa/endless/i18n.ts';
 import {paintLeaderboard} from '../src/santa/endless/leaderboard.ts';
 
 test('ranking renders unavailable, injected standings, and unranked safely',()=>{
+  setLanguage('en');
   const fields={};
   const panel={querySelector:k=>fields[k]??={replaceChildren(...rows){this.rows=rows}},
     ownerDocument:{createElement:()=>({})},removeAttribute(){}};

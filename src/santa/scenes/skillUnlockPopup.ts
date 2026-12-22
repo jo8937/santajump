@@ -1,3 +1,4 @@
+import {tr,uiFont} from '../endless/i18n';
 // A short, non-interactive arcade callout. All coordinates are HUD-space;
 // world motion, score, input and camera are deliberately untouched.
 const POP_MS=1230;
@@ -30,13 +31,13 @@ export class SkillUnlockPopup {
     this.centerX=width/2;
     this.baseY=Math.min(208,Math.max(178,height*.26));
     this.accents=scene.add.graphics();
-    this.eyebrow=scene.add.text(0,-22,'SKILL UNLOCKED!',{
-      fontFamily:'system-ui, sans-serif',fontSize:'12px',fontStyle:'bold italic',
+    this.eyebrow=scene.add.text(0,-22,tr('SKILL UNLOCKED!'),{
+      fontFamily:uiFont(),fontSize:'12px',fontStyle:'bold italic',
       color:'#fff2a6',stroke:'#111a35',strokeThickness:3,
     }).setOrigin(.5);
     this.eyebrow.setLetterSpacing(1.25);
     this.title=scene.add.text(0,4,'',{
-      fontFamily:'system-ui, sans-serif',fontSize:'28px',fontStyle:'bold italic',
+      fontFamily:uiFont(),fontSize:'28px',fontStyle:'bold italic',
       color:'#ffffff',stroke:'#111a35',strokeThickness:4,
       shadow:{offsetX:2,offsetY:3,color:'#111a35',stroke:true,fill:true},
     }).setOrigin(.5);

@@ -1,5 +1,7 @@
 import {paintLeaderboard} from './endless/leaderboard';
 import {installPracticeMenu} from './scenes/practiceMenu';
+import {installOptionsMenu} from './scenes/optionsMenu';
+import {applyLanguage} from './endless/i18n';
 /// <reference path="../phaser.d.ts"/>
 
 import { MainScene } from "./scenes/mainScene";
@@ -41,6 +43,9 @@ export class Game extends Phaser.Game {
   }
 }
 
+// The deferred bundle runs after the document is parsed; localize before loading a scene.
+applyLanguage(document);
+
 // when the page is loaded, create our game instance
 window.onload = () => {
   const query=new URLSearchParams(location.search);
@@ -48,6 +53,7 @@ window.onload = () => {
   if (mode !== 'classic' && mode !== 'endless') {
     paintLeaderboard(document.getElementById('title-ranking')!);
     installPracticeMenu(query);
+    installOptionsMenu();
     return;
   }
   document.getElementById('mode-menu')!.hidden = true;
