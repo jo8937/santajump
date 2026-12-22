@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run,startingMotion} from '../src/santa/endless/ascent.ts';
-import {DIVEBACK_START_SPEED,DIVEBACK_MAX_SPEED,DIVEBACK_HOLD_TICKS,REVERSE_DIVE_METERS,ReverseDive} from '../src/santa/endless/reverseDive.ts';
+import {DIVEBACK_START_SPEED,DIVEBACK_MAX_SPEED,DIVEBACK_HOLD_TICKS,DIVEBACK_BRAKE_TICKS,REVERSE_DIVE_METERS,ReverseDive} from '../src/santa/endless/reverseDive.ts';
 const at=REVERSE_DIVE_METERS*10;
 function setup(peak=at){
   const r=new Run(77,640);
@@ -48,8 +48,8 @@ test('holding in a spent free fall brakes both axes; continuing passes the origi
   r.deepSpaceJump.reset(true);r.deepSpaceJump.update({held:false,peak:at,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-130});
   r.deepSpaceJump.update({held:true,peak:at,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-130});
   const x0=r.player.x,vy0=r.player.vy;
-  for(let i=0;i<12;i++)r.tick(true);
-  assert.ok(r.reverseDive&&Math.abs(r.player.vy)<Math.abs(vy0)*.55);
+  for(let i=0;i<DIVEBACK_HOLD_TICKS+DIVEBACK_BRAKE_TICKS;i++)r.tick(true);
+  assert.ok(r.reverseDive&&Math.abs(r.player.vy)<Math.abs(vy0)*.75);
   for(let i=0;i<60&&r.player.x>x0-12;i++){const x=r.player.x;r.tick(true);assert.ok(x-r.player.x<=DIVEBACK_MAX_SPEED+.01);}
   assert.ok(r.player.x<x0-12&&!r.player.landed);
   const x=r.player.x;
@@ -57,7 +57,13 @@ test('holding in a spent free fall brakes both axes; continuing passes the origi
 });
 for(const speed of [1,2])test(`the brake threshold remains 12 world ticks at ${speed}×`,()=>{
   const d=new ReverseDive();
-  for(let i=1;i<=12*speed;i++){d.sample(true,1,at,-10,1/speed);assert.equal(d.beginDescent(true,-10,1),i===12*speed?-1:undefined);}
+  const brakeStarts=DIVEBACK_HOLD_TICKS*speed;
+  const reverseAt=(DIVEBACK_HOLD_TICKS+DIVEBACK_BRAKE_TICKS)*speed;
+  for(let i=1;i<=reverseAt;i++){
+    const steer=d.sample(true,1,at,-10,1/speed);
+    assert.equal(Boolean(steer),i>brakeStarts);
+    assert.equal(d.beginDescent(true,-10,1),i===reverseAt?-1:undefined);
+  }
 });
 test('a fresh input at a reflected wall triggers Wall Jump before Double Jump or Dive',()=>{
   const r=setup();
@@ -72,4 +78,18 @@ test('wall contact interrupts an active dive and holding across that contact doe
   r.player={...r.player,x:24.1,y:at+190};
   r.tick(true);assert.ok(r.diveInterrupted&&r.player.direction===1&&!r.diveReturnedThisFlight);
   for(let i=0;i<16;i++){r.tick(true);assert.ok(!r.reverseDive);}
+});
+
+for(const speed of [1,2])test(`repeated short falling taps do not change gravity or sideways momentum at ${speed}×`,()=>{
+  const tapping=setup(),neutral=setup();
+  for(const r of [tapping,neutral]){
+    r.santaSpeed=speed;
+    r.player={...r.player,x:170,y:at+260,landed:false,cut:true,vy:-105};
+    r.deepSpaceJump.update({held:true,peak:at,airborne:true,fromGround:false,wallLaunch:false,upwardVelocity:-105});
+  }
+  for(let i=0;i<18;i++){
+    tapping.tick(i%3!==1);neutral.tick(false);
+    assert.deepEqual(tapping.player,neutral.player,`input frame ${i+1}`);
+    assert.ok(!tapping.reverseDive&&!tapping.diveCharge.engaged);
+  }
 });

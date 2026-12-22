@@ -138,3 +138,5 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 - 홀드 다이브백은 기본 점프, 공중 즉시 2단점프 및 일반 하강과 충돌하지 않는지 검사한다. 라스트 킥 2타 즉시 발사, 3타 빠른 해제, 4타 무효, 긴 3타 무효, 벽/발판에서 취소를 고정 스텝과 Chromium 입력에서 확인한다.
 
 - 후반 재도전: `tests/stage-retry.test.mjs`에서 5,200m 경계, 후반 8개 스테이지의 초기 발판과 시드 재현, 2회차 제한을 확인한다. `tests/stage-retry.spec.cjs`에서 결과 버튼, PC Space·모바일 탭, 타이틀 0m, 기록 분리를 확인한다.
+
+- 공중 기술 입력: `last-kick.test.mjs` 및 `reverse-dive.test.mjs`에 1×/2× 정점 경계, 짧은 연타와 무입력 속도 일치, 긴 첫 입력 비인식, 벽점프 우선 회귀를 추가했다. Chromium `last-kick.spec.cjs`와 `reverse-dive.spec.cjs`에서 실제 Space·터치 및 반전 화살표 표시를 확인한다.

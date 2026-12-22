@@ -6,11 +6,13 @@ const WHITE=0xf6ffff;
 /** Two brief downward air jets tied to the launch position, not the camera. */
 export class LastKickJet {
   readonly graphics:Phaser.GameObjects.Graphics;
+  readonly turnCue:Phaser.GameObjects.Graphics;
   private burst?:Burst;
   private reduced:boolean;
 
   constructor(scene:Phaser.Scene,reduced:boolean){
     this.graphics=scene.add.graphics().setDepth(2.3).setName('last-kick-jet');
+    this.turnCue=scene.add.graphics().setDepth(3.1).setName('last-kick-turn-cue');
     this.reduced=reduced;
   }
 
@@ -34,5 +36,17 @@ export class LastKickJet {
     }
   }
 
-  reset(){this.burst=undefined;this.graphics.clear();}
+  paintTurn(x:number,y:number,direction:1|-1,ready:boolean){
+    const g=this.turnCue.clear();
+    if(!ready)return;
+    // Float at Santa's trailing shoulder. Point backward and slightly up,
+    // unlike the separate warm wall-contact arrows at the world edges.
+    const tail=-direction,ax=x+tail*32,ay=y-15,tipX=ax+tail*11,tipY=ay-8;
+    g.fillStyle(0x08142e,.8).fillCircle(ax+tail*4,ay-3,13);
+    g.lineStyle(2,CYAN,.98).lineBetween(ax-tail*4,ay+4,tipX,tipY)
+      .lineBetween(tipX,tipY,tipX-tail*9,tipY+1)
+      .lineBetween(tipX,tipY,tipX-tail*1,tipY+8);
+  }
+
+  reset(){this.burst=undefined;this.graphics.clear();this.turnCue.clear();}
 }

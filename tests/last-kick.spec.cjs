@@ -45,14 +45,19 @@ test('two real taps boost immediately and a short third tap reverses without mor
   await expect.poll(()=>page.evaluate(()=>window.kickProof)).toEqual({direction:-1,vy:625,lives:3});
   const jet=await page.evaluate(()=>{
     const s=window.kickGame.scene.getScene('EndlessScene');
-    return {commands:s.lastKickJet.graphics.commandBuffer.length,x:s.lastKickJet.burst.x};
+    return {commands:s.lastKickJet.graphics.commandBuffer.length,x:s.lastKickJet.burst.x,cue:s.lastKickJet.turnCue.commandBuffer.length};
   });
   expect(jet.commands).toBeGreaterThan(40);
+  expect(jet.cue).toBeGreaterThan(20);
   expect(jet.x).toBeLessThan(205);
   await expect(page.getByRole('img',{name:'Last Kick'})).toBeVisible();
-  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('last-kick-rocket-jet.png'),scale:'css'});
+  if(isMobile)await page.locator('.shell').screenshot({path:info.outputPath('last-kick-turn-arrow.png'),scale:'css'});
   await page.evaluate(()=>window.kickGame.scene.resume('EndlessScene'));
   await expect.poll(()=>page.evaluate(()=>window.kickUp)).toBe(true);
   await tap();
   await expect.poll(()=>page.evaluate(()=>window.turnProof)).toEqual({direction:1,lessLift:true,lives:3});
+  expect(await page.evaluate(()=>{
+    const s=window.kickGame.scene.getScene('EndlessScene');
+    return s.lastKickJet.turnCue.commandBuffer.length;
+  })).toBe(0);
 });

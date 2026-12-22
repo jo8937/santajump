@@ -812,6 +812,10 @@ export class Run {
   public lastKick: {frame:number;x:number;y:number}|undefined;
   public lastKickTurn:{frame:number;x:number;y:number}|undefined;
   private recoveryKick=new LastKick();
+  public get lastKickTurnReady(){
+    return !this.over&&!this.flight&&!this.spikeStun&&!this.player.landed&&
+      this.recoveryKick.canTurn(this.frames,this.player.vy>0);
+  }
   private diveCharge=new ReverseDive();
   public airJump: {frame:number;x:number;y:number}|undefined;
   private deepSpaceJump=new AirJump();
@@ -1735,7 +1739,7 @@ export class Run {
     const canKick=Math.max(this.skillPeak,this.player.y)>=LAST_KICK_METERS*10&&
       this.deepSpaceJump.chargeSpent&&!this.diveCharge.committed&&
       this.player.vy<0&&screenY(this.player.y,this.heightCamera,this.view)-RADIUS*2<this.view;
-    if(this.recoveryKick.update(this.frames,held,this.player.landed||wasOnGround,canKick,bounced||Boolean(wall.launch)||this.diveCharge.committed)){
+    if(this.recoveryKick.update(this.frames,held,this.player.landed||wasOnGround,canKick,bounced||Boolean(wall.launch)||this.diveCharge.engaged,this.player.vy>0)){
       this.diveCharge.reset();
       this.diveReturnedThisFlight=false;
       this.player={...this.player,vy:LAST_KICK_SPEED,cut:true};
