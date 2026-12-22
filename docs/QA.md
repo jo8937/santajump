@@ -120,7 +120,7 @@ Pause 키보드 QA: Pause에 포커스하고 Space로 열기, Continue에서 Spa
 
 ### Owner preview challenge checkpoints
 - The public and private Developer practice popup has a separate Challenge sky group: Pulsar (7000 m), Magnetar (8000 m), Black Hole (8800 m), and White Hole (9800 m). These are unranked practice starts, not scored-run skips.
-- Both release builds show the same corner DEV button; stage-only queries never skip the normal run. Explicit practice opt-in starts with 99 lives, all skills, and never changes either record. Cancel and normal Game Start remain separate.
+- Both release builds use the same corner hit area; public is visually blank even on hover/focus, private alone displays DEV; stage-only queries never skip the normal run. Explicit practice opt-in starts with 99 lives, all skills, and never changes either record. Cancel and normal Game Start remain separate.
 - Keep existing standard practice starts, seed propagation, restart behavior, and the practice record-write guard intact. The selector does not offer a finish-only shortcut.
 
 ### 10,000m / 2회차

@@ -14,11 +14,12 @@ test('the release HTML uses independent cache keys for JS and CSS',()=>{
   assert.notEqual(a,b);
 });
 
-test('title practice popup is carried identically into both stamped releases',()=>{
-  const template='<head></head><script src="build/bundle.js"></script><link href="static/styles.css"><dialog id="practice-dialog"></dialog>';
+test('public entry is blank and private entry alone has a DEV label',()=>{
+  const template='<head></head><script src="build/bundle.js"></script><link href="static/styles.css"><button aria-controls="practice-dialog" hidden tabindex="-1"></button><dialog id="practice-dialog"></dialog>';
   const assets={bundle:Buffer.from('js'),styles:Buffer.from('css')};
   const publicHtml=stampRelease(template,assets);
   const privateHtml=stampRelease(template,{...assets,privatePreview:true});
   assert.match(publicHtml,/<dialog id="practice-dialog">/);
-  assert.equal(publicHtml,privateHtml);
+  assert.match(publicHtml,/hidden tabindex="-1"><\/button>/);
+  assert.match(privateHtml,/hidden data-visible-dev>DEV<\/button>/);
 });
