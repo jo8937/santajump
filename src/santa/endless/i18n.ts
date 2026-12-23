@@ -109,12 +109,21 @@ export const translations:Record<string,TextPair>={
 };
 
 const defaultStore=()=>window.localStorage;
-export function readLanguage(source:()=>StorageLike=defaultStore):Language{
+type BrowserLanguages=Pick<Navigator,'languages'|'language'>;
+export function detectLanguage(browser:BrowserLanguages|undefined=typeof window==='undefined'?undefined:window.navigator):Language{
+  const preferences=[...(browser?.languages??[]),browser?.language??''];
+  for(const preference of preferences){
+    const base=preference.toLowerCase().split(/[-_]/)[0];
+    if(base==='ko'||base==='en'||base==='ja')return base;
+  }
+  return 'en';
+}
+export function readLanguage(source:()=>StorageLike=defaultStore,browser?:BrowserLanguages):Language{
   try{
     const stored=source().getItem(LANGUAGE_KEY);
     if(stored==='en'||stored==='ja'||stored==='ko')return stored;
   }catch{}
-  return 'ko';
+  return detectLanguage(browser);
 }
 let language:Language=readLanguage();
 export const currentLanguage=()=>language;
