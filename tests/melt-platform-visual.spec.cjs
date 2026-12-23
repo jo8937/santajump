@@ -39,7 +39,7 @@ test('offscreen-aged platforms look thinner in opacity and drip below the intact
   expect(broke).toEqual({drops:5,plate:false});
 });
 
-test('a platform seen again after the deep window gives one launch and melts away',async({page})=>{
+for(const deep of [true,false])test(`a ${deep?'deep':'shallow'} returned platform permits ${deep?1:2} jumps before melting`,async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
@@ -48,7 +48,7 @@ test('a platform seen again after the deep window gives one launch and melts awa
   });
   await page.goto('/?mode=endless&seed=77');
   await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
-  const trace=await page.evaluate(()=>{
+  const trace=await page.evaluate(deep=>{
     const g=window.meltTestGame,s=g.scene.getScene('EndlessScene'),r=s.run;
     g.scene.pause('EndlessScene');s.started=true;r.extend=()=>{};
     const p={id:-811,x:150,y:800,width:105,kind:'walker-ledge'};
@@ -63,18 +63,28 @@ test('a platform seen again after the deep window gives one launch and melts awa
     r.lookbackWide=true;
     frame(1.1);
     const shallow={melt:p.melt,hidden:!r.specials.includes(p)};
-    frame(1.57);
+    if(deep)frame(1.57);
     frame(.88);
     const returned={melt:p.melt,fragile:p.meltFragile,visible:s.platforms.some(i=>i.visible&&i.x===p.x)};
-    r.player={...r.player,x:186,y:p.y+2,vy:-200,landed:false,cut:true};
-    s.accumulator=0;s.update(s.time.now,17);
-    const landed={landed:r.player.landed,expires:p.meltBreakAt!==undefined};
+    function land(){
+      r.player={...r.player,x:186,y:p.y+2,vy:-200,landed:false,cut:true};
+      s.accumulator=0;s.update(s.time.now,17);
+    }
+    land();
+    const first={landed:r.player.landed,expires:p.meltBreakAt!==undefined,uses:p.meltUses};
+    if(!deep){
+      s.pendingJump=true;s.accumulator=0;s.update(s.time.now,17);
+      if(!r.specials.includes(p))throw Error('first shallow landing removed the board');
+      land();
+    }
+    const landed={landed:r.player.landed,expires:p.meltBreakAt!==undefined,uses:p.meltUses};
     s.pendingJump=true;s.accumulator=0;s.update(s.time.now,17);
-    return {shallow,returned,landed,left:{missing:!r.specials.includes(p),v:r.player.vy},drops:s.children.list.filter(o=>o.name==='melt-drop').length};
-  });
+    return {shallow,returned,first,landed,left:{missing:!r.specials.includes(p),v:r.player.vy},drops:s.children.list.filter(o=>o.name==='melt-drop').length};
+  },deep);
   expect(trace.shallow).toEqual({melt:1,hidden:true});
-  expect(trace.returned).toEqual({melt:2,fragile:true,visible:true});
-  expect(trace.landed).toEqual({landed:true,expires:true});
+  expect(trace.returned).toEqual({melt:deep?2:1,fragile:deep?true:undefined,visible:true});
+  expect(trace.first).toEqual({landed:true,expires:deep,uses:1});
+  expect(trace.landed).toEqual({landed:true,expires:true,uses:deep?1:2});
   expect(trace.left.missing).toBe(true);
   expect(trace.left.v).toBeGreaterThan(0);
   expect(trace.drops).toBeGreaterThan(0);

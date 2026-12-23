@@ -683,7 +683,7 @@ export class EndlessScene extends Phaser.Scene {
         }
       }
       if(p.melt){
-        const worn=p.melt>=2;
+        const worn=p.melt>=2||!!p.meltUses;
         if(!p.kind||shortcut)img.setTint(worn?0xadddf2:0xd4edfa);
         img.setAlpha(img.alpha*(worn?.53:.82));
         this.paintMeltedEdge(p.id,p.x,y+img.displayHeight,p.width,worn,now);

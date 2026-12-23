@@ -196,3 +196,36 @@ test('the final melt removes a surviving linked gift and any meteor marker',()=>
   assert.equal(r.meteor,undefined);
   assert.ok(!active()&&!parked());
 });
+
+for(const [kind,speed,leave] of [[undefined,1,true],['ice',2,false]]){
+  test(`shallow ${kind??'required'} board permits exactly two return landings at ${speed}×`,()=>{
+    const {r,p,pan,active,parked}=fixture(kind);
+    pan(450);pan(730);pan(450);
+    r.santaSpeed=speed;
+    const land=()=>{
+      r.player={...startingMotion(),x:110,y:p.y+1,vy:-180,cut:true,landed:false};
+      r.tick(false);
+      assert.equal(r.player.landed,true);
+    };
+    land();
+    assert.equal(p.meltUses,1);
+    assert.equal(p.meltBreakAt,undefined);
+    r.tick(false);r.tick(false);
+    assert.equal(p.meltUses,1,'walking does not consume another use');
+    r.tick(true);
+    assert.ok(active()&&!r.player.landed);
+    land();
+    assert.equal(p.meltUses,2);
+    assert.equal(p.meltBreakAt,r.frames+FRAGILE_FOOTING_FRAMES);
+    if(leave){r.tick(true);assert.ok(r.player.vy>0);}else{
+      for(let f=0;f<FRAGILE_FOOTING_FRAMES;f++)r.tick(false);
+    }
+    assert.equal(p.melt,3);
+    assert.ok(!active()&&!parked());
+    r.player={...startingMotion(),x:110,y:p.y+1,vy:-180,cut:true,landed:false};
+    r.tick(false);
+    assert.equal(r.player.landed,false);
+    pan(730);pan(450);
+    assert.ok(!active()&&!parked());
+  });
+}
