@@ -1,7 +1,7 @@
 const {test,expect}=require('@playwright/test');
-test.use({storageState:{cookies:[],origins:[]}});
+test.use({storageState:{cookies:[],origins:[]},locale:"ko-KR"});
 
-test('default Korean, Japanese and English option switching, localized stages, skills, and result',async({page,isMobile},info)=>{
+test('Korean browser, Japanese and English option switching, localized stages, skills, and result',async({page,isMobile},info)=>{
   if(isMobile)await page.setViewportSize({width:320,height:550});
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
@@ -64,3 +64,33 @@ test('default Korean, Japanese and English option switching, localized stages, s
   await expect(page.getByRole('button',{name:'재도전'})).toBeVisible();
   if(isMobile)await page.screenshot({path:info.outputPath('ko-result.png'),scale:'css'});
 });
+
+
+for(const [locale,lang,label,options] of [
+  ['ko-KR','ko','게임 시작','옵션'],
+  ['ja-JP','ja','ゲームスタート','オプション'],
+  ['en-GB','en','Game Start','Options'],
+  ['fr-FR','en','Game Start','Options']
+]){
+  test.describe(`fresh browser locale ${locale}`,()=>{
+    test.use({locale});
+    test('automatically selects UI language, does not save a manual preference',async({page})=>{
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('lang',lang);
+      await expect(page.getByRole('link',{name:label,exact:true})).toBeVisible();
+      expect(await page.evaluate(()=>localStorage.getItem('santajump.language.v1'))).toBeNull();
+      await page.getByRole('button',{name:options,exact:true}).click();
+      await expect(page.locator('#options-dialog select')).toHaveValue(lang);
+      await page.locator('#options-cancel').click();
+      await page.reload();
+      await expect(page.getByRole('link',{name:label,exact:true})).toBeVisible();
+    });
+    test('a stored manual preference wins over the browser language',async({page})=>{
+      const saved=lang==='ja'?'ko':'ja';
+      await page.addInitScript(value=>localStorage.setItem('santajump.language.v1',value),saved);
+      await page.goto('/');
+      await expect(page.locator('html')).toHaveAttribute('lang',saved);
+      await expect(page.getByRole('link',{name:saved==='ko'?'게임 시작':'ゲームスタート',exact:true})).toBeVisible();
+    });
+  });
+}

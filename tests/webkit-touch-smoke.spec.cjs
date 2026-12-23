@@ -1,4 +1,5 @@
 const {test,expect}=require('@playwright/test');
+test.use({locale:'ko-KR'});
 test('real touchscreen taps start a fresh run and jump again after a safe landing',async({page,isMobile,browserName})=>{
   test.skip(!isMobile||browserName!=='webkit','iPhone WebKit touch only');
   await page.addInitScript(()=>{
