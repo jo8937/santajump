@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run,planNext,screenY,seedRandom,startingMotion,startingPlatform,SPIKE_STUN_TICKS} from '../src/santa/endless/ascent.ts';
-import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES,WALKER_CORE_METERS,CORE_WALKER_COOLDOWN_FRAMES,OUTER_WALKER_MAX_AGE,OUTER_WALKER_MAX_FALL_SPEED} from '../src/santa/endless/outerWalker.ts';
+import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES,WALKER_CORE_METERS,CORE_WALKER_COOLDOWN_FRAMES,OUTER_WALKER_MAX_AGE,OUTER_WALKER_MAX_FALL_SPEED,WALKER_MATERIALIZE_FRAMES} from '../src/santa/endless/outerWalker.ts';
 
 const peak=OUTER_WALKER_METERS*10;
 const ledge={id:-111,x:69,y:peak+91,width:76,kind:'ice'};
@@ -24,7 +24,7 @@ test('walker telegraphs from above, drops onto a side shelf, then recurs after c
     assert.equal(walker.state.phase,'arrival');
     assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),false);
   }
-  assert.equal(OUTER_WALKER_ARRIVAL_FRAMES,48);
+  assert.equal(OUTER_WALKER_ARRIVAL_FRAMES,72);
   walker.tick(state(peak));
   assert.equal(walker.state.phase,'drop');
   let entered=false;
@@ -200,7 +200,7 @@ test('real late-game climbs see repeated telegraphed drops without risking requi
 
 test('contact behaves like a spike: hit pose freezes, stock revives right there, zero stock ends the run',()=>{
   for(const stock of [2,1,0]){
-    const run=replay(77,640,39500,r=>r.outerWalker.state?.phase==='walking'?false:undefined);
+    const run=replay(77,640,39500,r=>r.outerWalker.state?.phase==='walking'&&r.outerWalker.state.materializing===undefined?false:undefined);
     const marker=run.outerWalker.state;
     assert.ok(marker?.phase==='walking');
     run.stock=stock;
@@ -257,4 +257,32 @@ test('a reserved shelf above the viewport scrolls in during the warning without 
   }
   assert.equal(good.state.phase,'walking');
   assert.equal(good.state.y,higher.y);
+});
+
+
+test('materialization lasts 24 visible world ticks, stays harmless while overlapping, and never re-arms immunity',()=>{
+  const walker=new OuterWalker(seedRandom(77));
+  const high=WALKER_CORE_METERS*10;
+  const arena={highest:high,top:high+410,bottom:high-230,ledges:[],path:[{x:200,y:high}]};
+  walker.tick(arena);
+  for(let f=0;f<OUTER_WALKER_ARRIVAL_FRAMES;f++)walker.tick(arena);
+  assert.equal(walker.state.materializing,0);
+  for(let i=0;i<6;i++){
+    walker.tick(arena);assert.equal(walker.state.materializing,0,'offscreen does not consume grace');
+  }
+  // A rocket jump moves the viewport rapidly upward and can overlap the body immediately.
+  const top=walker.state.y+150,bottom=top-640;
+  const context={...arena,top,bottom};
+  const overlap=()=>({...context,player:{x:walker.state.x,y:walker.state.y-10}});
+  for(let f=1;f<=WALKER_MATERIALIZE_FRAMES+8;f++){
+    walker.tick(overlap());
+    assert.equal(walker.state.materializing,Math.min(f,WALKER_MATERIALIZE_FRAMES));
+    assert.equal(walker.contacts(walker.state,top,bottom),false);
+  }
+  walker.tick({...context,player:{x:200,y:high}});
+  assert.equal(walker.state.materializing,undefined);
+  assert.equal(walker.contacts(walker.state,top,bottom),true);
+  walker.tick(overlap());
+  assert.equal(walker.state.materializing,undefined,'an already solid enemy cannot become immune again');
+  assert.equal(walker.contacts(walker.state,top,bottom),true);
 });

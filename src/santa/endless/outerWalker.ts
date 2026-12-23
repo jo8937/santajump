@@ -2,7 +2,9 @@ import {HOME_STAR_METERS,ZONE_SPAN_METERS} from './altitude.ts';
 
 export const OUTER_WALKER_METERS=9*ZONE_SPAN_METERS;
 export const OUTER_WALKER_END_METERS=HOME_STAR_METERS;
-export const OUTER_WALKER_ARRIVAL_FRAMES=48;
+export const OUTER_WALKER_ARRIVAL_FRAMES=72;
+export const WALKER_MATERIALIZE_FRAMES=24;
+const MATERIALIZE_VISIBLE_MARGIN=54; // full original sprite must enter the viewport
 export const OUTER_WALKER_COOLDOWN_FRAMES=180;
 export const CORE_WALKER_COOLDOWN_FRAMES=78;
 export const WALKER_CORE_METERS=14*ZONE_SPAN_METERS;
@@ -25,10 +27,10 @@ type Phase='arrival'|'drop'|'walking'|'falling';
 type Side=-1|1;
 type Point={x:number;y:number};
 export type OuterWalkerState={phase:Phase;x:number;y:number;direction:Side;
-  platformId:number;phaseFrame:number;frame:number;};
+  platformId:number;phaseFrame:number;frame:number;materializing?:number;};
 type Ledge={id:number;x:number;y:number;width:number;kind?:string;travel?:number;breakAt?:number;};
 type WalkerInput={frame?:number;highest:number;top:number;bottom:number;ledges:readonly Ledge[];
-  unavailableId?:number;path:readonly Point[];};
+  unavailableId?:number;path:readonly Point[];player?:Point;};
 
 const available=(p:Ledge,blocked?:number)=>p.id<0&&p.id!==blocked&&p.width>=62&&
   !p.travel&&p.breakAt===undefined&&p.kind!=='spike'&&p.kind!=='blink'&&
@@ -67,7 +69,7 @@ export function walkerLedgeInView(screenY:number,view:number,highest:number){
   const bottom=finalCore(highest)?(view<=520?.49:.56):(view<=520?.37:.49);
   // Reserve a shelf slightly above the viewport as well: it scrolls in
   // during the longer warning, so a slow drop can reach it before it exits.
-  return screenY>=-view*.25&&screenY<=view*bottom;
+  return screenY>=-view*.45&&screenY<=view*bottom;
 }
 
 function clearFreeDrop(x:number,top:number,bottom:number,path:readonly Point[]){
@@ -110,12 +112,23 @@ export class OuterWalker {
     this.encounters++;
     this.fallSpeed=DROP_START_SPEED;
     this.lowestY=i.bottom-42;
-    this.state={phase:'arrival',x,y:i.top+OFFSCREEN_MARGIN,direction,platformId,phaseFrame:0,frame:0};
+    this.state={phase:'arrival',x,y:i.top+OFFSCREEN_MARGIN,direction,platformId,phaseFrame:0,frame:0,materializing:0};
   }
 
   contacts(player:Point,top:number,bottom:number){
     const s=this.state;
-    return !!s&&s.phase!=='arrival'&&s.y<top&&s.y+WALKER_HEIGHT>=bottom&&bodyOverlap(s,player);
+    return !!s&&s.phase!=='arrival'&&s.materializing===undefined&&s.y<top&&s.y+WALKER_HEIGHT>=bottom&&bodyOverlap(s,player);
+  }
+
+  private advanceAppearance(s:OuterWalkerState,i:WalkerInput){
+    // Only world ticks with a visible body count; rapid camera motion or 2×
+    // Santa physics cannot consume the protection outside the viewport.
+    if(s.materializing!==undefined&&s.y<=i.top-MATERIALIZE_VISIBLE_MARGIN&&s.y+WALKER_HEIGHT>=i.bottom){
+      s.materializing=Math.min(WALKER_MATERIALIZE_FRAMES,s.materializing+1);
+      if(s.materializing===WALKER_MATERIALIZE_FRAMES&&(!i.player||!bodyOverlap(s,i.player,6)))
+        delete s.materializing;
+    }
+    this.state=s;
   }
 
   tick(i:WalkerInput){
@@ -158,7 +171,7 @@ export class OuterWalker {
     }
     if(s.phase==='falling'){
       this.fallSpeed=fallSpeedNext(this.fallSpeed);
-      this.state={...s,x:s.x+s.direction*WALK_SPEED*.85,y:s.y-this.fallSpeed/60,frame:age,phaseFrame:s.phaseFrame+1};
+      this.advanceAppearance({...s,x:s.x+s.direction*WALK_SPEED*.85,y:s.y-this.fallSpeed/60,frame:age,phaseFrame:s.phaseFrame+1},i);
       return;
     }
 
@@ -189,8 +202,8 @@ export class OuterWalker {
       this.fallSpeed=fallSpeedNext(this.fallSpeed);
       const goal=p?.y??-Infinity;
       const y=Math.max(goal,s.y-this.fallSpeed/60);
-      this.state={...s,y,phase:y===goal?'walking':'drop',frame:age,
-        phaseFrame:y===goal?0:s.phaseFrame+1};
+      this.advanceAppearance({...s,y,phase:y===goal?'walking':'drop',frame:age,
+        phaseFrame:y===goal?0:s.phaseFrame+1},i);
       return;
     }
 
@@ -198,7 +211,7 @@ export class OuterWalker {
     const x=s.x+s.direction*WALK_SPEED;
     const stepsOff=leaves(p,x,s.direction);
     if(stepsOff)this.fallSpeed=EDGE_DROP_START_SPEED;
-    this.state={...s,x,y:p.y,phase:stepsOff?'falling':'walking',frame:age,
-      phaseFrame:stepsOff?0:s.phaseFrame+1};
+    this.advanceAppearance({...s,x,y:p.y,phase:stepsOff?'falling':'walking',frame:age,
+      phaseFrame:stepsOff?0:s.phaseFrame+1},i);
   }
 }
