@@ -24,19 +24,24 @@ test('late walker telegraphs, physically drops in, and contact triggers Classic-
     walker.tick(input);s.paint();
     const cueIsNotBody=!s.outerWalkerBody.visible&&walker.state.phase==='arrival';
     const beginsAbove=s.screenY(walker.state.y)<0;
-    for(let i=0;i<130&&walker.state?.phase==='arrival';i++)walker.tick(input);
-    for(let i=0;i<130&&s.screenY(walker.state.y)<90;i++)walker.tick(input);
+    let warning=0;
+    for(;warning<130&&walker.state?.phase==='arrival';warning++)walker.tick(input);
+    let maxStep=0;
+    for(let i=0;i<130&&s.screenY(walker.state.y)<90;i++){
+      const prev=walker.state.y;walker.tick(input);maxStep=Math.max(maxStep,prev-walker.state.y);
+    }
     s.paint();
-    return {cueIsNotBody,beginsAbove,key:s.outerWalkerBody.texture.key,drop:walker.state.phase==='drop',
+    return {cueIsNotBody,beginsAbove,warning,maxStep,key:s.outerWalkerBody.texture.key,drop:walker.state.phase==='drop',
       frame:Number(s.outerWalkerBody.frame.name),visible:s.outerWalkerBody.visible};
   });
-  expect(animation).toEqual({cueIsNotBody:true,beginsAbove:true,key:'outer-walker',drop:true,frame:3,visible:true});
+  expect(animation).toMatchObject({cueIsNotBody:true,beginsAbove:true,warning:48,key:'outer-walker',drop:true,frame:3,visible:true});
+  expect(animation.maxStep).toBeLessThanOrEqual(2.001);
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('outer-walker-uranus.png'),scale:'css'});
   const walk=await page.evaluate(()=>{
     const s=window.walkerGame.scene.getScene('EndlessScene'),r=s.run,walker=r.outerWalker;
     const top=r.heightCamera+s.heightPx*.8;
     const input={highest:r.highest,top,bottom:top-s.heightPx,ledges:r.specials,path:[{x:90,y:36040}]};
-    for(let i=0;i<130&&walker.state?.phase==='drop';i++)walker.tick(input);
+    for(let i=0;i<660&&walker.state?.phase==='drop';i++)walker.tick(input);
     const frames=[],x=walker.state?.x;
     for(let i=0;i<21&&walker.state?.phase==='walking';i++){
       s.paint();frames.push(Number(s.outerWalkerBody.frame.name));walker.tick(input);
@@ -89,7 +94,7 @@ test('Core warning and falling sprite remain visible even without a side shelf',
     walker.tick(input);
     s.paint();
     const visibleOnCue=s.outerWalkerBody.visible;
-    for(let i=0;i<27;i++)walker.tick(input);
+    for(let i=0;i<48;i++)walker.tick(input);
     const startedAbove=s.screenY(walker.state.y)<0;
     for(let i=0;i<80&&s.screenY(walker.state.y)<50;i++)walker.tick(input);
     s.paint();

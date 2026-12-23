@@ -2,17 +2,20 @@ import {HOME_STAR_METERS,ZONE_SPAN_METERS} from './altitude.ts';
 
 export const OUTER_WALKER_METERS=9*ZONE_SPAN_METERS;
 export const OUTER_WALKER_END_METERS=HOME_STAR_METERS;
-export const OUTER_WALKER_ARRIVAL_FRAMES=27;
+export const OUTER_WALKER_ARRIVAL_FRAMES=48;
 export const OUTER_WALKER_COOLDOWN_FRAMES=180;
 export const CORE_WALKER_COOLDOWN_FRAMES=78;
 export const WALKER_CORE_METERS=14*ZONE_SPAN_METERS;
 const CORE_ABORT_COOLDOWN_FRAMES=42;
 const FREE_DROP_ID=-4_099_999;
-const MAX_AGE=245;
+export const OUTER_WALKER_MAX_AGE=660; // bounded even when a stationary camera watches a full slow fall
 const OFFSCREEN_MARGIN=42;
-const DROP_START_SPEED=235;
+const DROP_START_SPEED=100;
+const EDGE_DROP_START_SPEED=60;
+export const OUTER_WALKER_MAX_FALL_SPEED=120;
 const WALK_SPEED=1.28;
-const GRAVITY=18.5;
+const FALL_ACCELERATION=.75; // per world tick; independent of Santa’s speed
+const fallSpeedNext=(speed:number)=>Math.min(OUTER_WALKER_MAX_FALL_SPEED,speed+FALL_ACCELERATION);
 const EDGE=3;
 const WALKER_HEIGHT=36;
 const SANTA_HEIGHT=43;
@@ -45,10 +48,10 @@ function clearTrajectory(p:Ledge,d:Side,top:number,bottom:number,path:readonly P
     q.y+SANTA_HEIGHT+5>p.y))return false;
   // Prove against all required poses in the visible height range, not
   // their arrival times. Replay the same walk and falling equations below.
-  let x=startX(p,d),y=p.y,vy=45,falling=false;
-  for(let f=0;f<MAX_AGE-OUTER_WALKER_ARRIVAL_FRAMES&&y>=bottom-42&&x>=-30&&x<=430;f++){
+  let x=startX(p,d),y=p.y,vy=EDGE_DROP_START_SPEED,falling=false;
+  for(let f=0;f<OUTER_WALKER_MAX_AGE-OUTER_WALKER_ARRIVAL_FRAMES&&y>=bottom-42&&x>=-30&&x<=430;f++){
     if(path.some(q=>bodyOverlap({x,y},q,5)))return false;
-    if(falling){x+=d*WALK_SPEED*.85;vy+=GRAVITY;y-=vy/60;}
+    if(falling){x+=d*WALK_SPEED*.85;vy=fallSpeedNext(vy);y-=vy/60;}
     else{x+=d*WALK_SPEED;falling=leaves(p,x,d);}
   }
   return true;
@@ -62,7 +65,9 @@ export function walkerSearchEvery(highest:number){
 
 export function walkerLedgeInView(screenY:number,view:number,highest:number){
   const bottom=finalCore(highest)?(view<=520?.49:.56):(view<=520?.37:.49);
-  return screenY>=view*.10&&screenY<=view*bottom;
+  // Reserve a shelf slightly above the viewport as well: it scrolls in
+  // during the longer warning, so a slow drop can reach it before it exits.
+  return screenY>=-view*.25&&screenY<=view*bottom;
 }
 
 function clearFreeDrop(x:number,top:number,bottom:number,path:readonly Point[]){
@@ -147,12 +152,12 @@ export class OuterWalker {
     }
 
     const age=s.frame+1;
-    if(age>=MAX_AGE||s.y<Math.max(i.bottom-42,this.lowestY)||s.x<-30||s.x>430){
+    if(age>=OUTER_WALKER_MAX_AGE||s.y<Math.max(i.bottom-42,this.lowestY)||s.x<-30||s.x>430){
       this.clear(i.highest,s.phase==='arrival'||(s.phase==='drop'&&s.y>=i.top));
       return;
     }
     if(s.phase==='falling'){
-      this.fallSpeed+=GRAVITY;
+      this.fallSpeed=fallSpeedNext(this.fallSpeed);
       this.state={...s,x:s.x+s.direction*WALK_SPEED*.85,y:s.y-this.fallSpeed/60,frame:age,phaseFrame:s.phaseFrame+1};
       return;
     }
@@ -170,7 +175,7 @@ export class OuterWalker {
       // The camera may rise during the warning. Re-certify at the actual
       // release position, and withdraw if that updated drop is unsafe.
       const certified=()=>free?clearFreeDrop(s.x,i.top,i.bottom,i.path):
-        available(p!,i.unavailableId)&&clearTrajectory(p!,s.direction,i.top,i.bottom,i.path);
+        p!.y<=i.top+OFFSCREEN_MARGIN&&available(p!,i.unavailableId)&&clearTrajectory(p!,s.direction,i.top,i.bottom,i.path);
       if(arrives&&(!i.path.length||!certified())){
         this.clear(i.highest,true);
         return;
@@ -181,7 +186,7 @@ export class OuterWalker {
     }
 
     if(s.phase==='drop'){
-      this.fallSpeed+=GRAVITY;
+      this.fallSpeed=fallSpeedNext(this.fallSpeed);
       const goal=p?.y??-Infinity;
       const y=Math.max(goal,s.y-this.fallSpeed/60);
       this.state={...s,y,phase:y===goal?'walking':'drop',frame:age,
@@ -192,7 +197,7 @@ export class OuterWalker {
     if(!p)return;
     const x=s.x+s.direction*WALK_SPEED;
     const stepsOff=leaves(p,x,s.direction);
-    if(stepsOff)this.fallSpeed=45;
+    if(stepsOff)this.fallSpeed=EDGE_DROP_START_SPEED;
     this.state={...s,x,y:p.y,phase:stepsOff?'falling':'walking',frame:age,
       phaseFrame:stepsOff?0:s.phaseFrame+1};
   }

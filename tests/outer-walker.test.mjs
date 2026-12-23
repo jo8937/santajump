@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run,planNext,screenY,seedRandom,startingMotion,startingPlatform,SPIKE_STUN_TICKS} from '../src/santa/endless/ascent.ts';
-import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES,WALKER_CORE_METERS,CORE_WALKER_COOLDOWN_FRAMES} from '../src/santa/endless/outerWalker.ts';
+import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES,WALKER_CORE_METERS,CORE_WALKER_COOLDOWN_FRAMES,OUTER_WALKER_MAX_AGE,OUTER_WALKER_MAX_FALL_SPEED} from '../src/santa/endless/outerWalker.ts';
 
 const peak=OUTER_WALKER_METERS*10;
 const ledge={id:-111,x:69,y:peak+91,width:76,kind:'ice'};
@@ -19,13 +19,20 @@ test('walker telegraphs from above, drops onto a side shelf, then recurs after c
   assert.ok(walker.state.x>ledge.x&&walker.state.x<ledge.x+ledge.width);
   assert.ok(walker.state.y>direction.top);
   assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),false);
-  for(let f=0;f<OUTER_WALKER_ARRIVAL_FRAMES;f++) walker.tick(state(peak));
+  for(let f=1;f<OUTER_WALKER_ARRIVAL_FRAMES;f++){
+    walker.tick(state(peak));
+    assert.equal(walker.state.phase,'arrival');
+    assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),false);
+  }
+  assert.equal(OUTER_WALKER_ARRIVAL_FRAMES,48);
+  walker.tick(state(peak));
   assert.equal(walker.state.phase,'drop');
   let entered=false;
-  for(let f=0;f<80&&walker.state?.phase==='drop';f++){
+  for(let f=0;f<OUTER_WALKER_MAX_AGE&&walker.state?.phase==='drop';f++){
     const prior=walker.state.y;
     walker.tick(state(peak));
     assert.ok(walker.state.y<prior);
+    assert.ok(prior-walker.state.y<=OUTER_WALKER_MAX_FALL_SPEED/60+1e-8);
     entered ||= walker.state.y<direction.top&&walker.contacts(walker.state,direction.top,direction.bottom);
   }
   assert.ok(entered,'solid drop entered from beyond the top edge');
@@ -44,7 +51,10 @@ test('walker telegraphs from above, drops onto a side shelf, then recurs after c
   walker.tick(state(peak));
   assert.ok(walker.state.y<departure);
   assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),true);
-  for(let f=0;f<250&&walker.state;f++)walker.tick(state(peak));
+  for(let f=0;f<OUTER_WALKER_MAX_AGE&&walker.state;f++){
+    const before=walker.state.y;walker.tick(state(peak));
+    if(walker.state)assert.ok(before-walker.state.y<=OUTER_WALKER_MAX_FALL_SPEED/60+1e-8);
+  }
   assert.equal(walker.state,undefined);
   assert.equal(walker.encounters,1);
   for(let f=1;f<OUTER_WALKER_COOLDOWN_FRAMES;f++){
@@ -108,8 +118,10 @@ test('Core allows one certified free fall, preserves its warning, then uses the 
   walker.tick(arena);
   assert.equal(walker.state.phase,'drop');
   let onScreen=false;
-  for(let f=0;f<170&&walker.state;f++){
+  for(let f=0;f<OUTER_WALKER_MAX_AGE&&walker.state;f++){
+    const before=walker.state.y;
     walker.tick(arena);
+    if(walker.state)assert.ok(before-walker.state.y<=OUTER_WALKER_MAX_FALL_SPEED/60+1e-8);
     onScreen ||= !!walker.state&&walker.contacts(walker.state,arena.top,arena.bottom);
     assert.equal(walker.encounters,first);
   }
@@ -222,4 +234,27 @@ test('contact behaves like a spike: hit pose freezes, stock revives right there,
     assert.deepEqual(run.outerWalker.state,frozen);
     assert.equal(run.player.y,safe.y);
   }
+});
+
+
+test('a reserved shelf above the viewport scrolls in during the warning without teleporting the drop',()=>{
+  const higher={...ledge,y:direction.top+100};
+  const start={...state(peak),ledges:[higher]};
+  const good=new OuterWalker(seedRandom(15)),bad=new OuterWalker(seedRandom(15));
+  good.tick(start);bad.tick(start);
+  assert.equal(good.state.phase,'arrival');
+  assert.equal(bad.state.phase,'arrival');
+  const risen={...start,top:start.top+180,bottom:start.bottom+180};
+  for(let n=0;n<OUTER_WALKER_ARRIVAL_FRAMES;n++){
+    good.tick(risen);bad.tick(start);
+  }
+  assert.equal(bad.state,undefined,'still above the release height: cancel instead of teleporting');
+  assert.equal(good.state.phase,'drop');
+  assert.equal(good.state.y,risen.top+42);
+  for(let n=0;n<120&&good.state?.phase==='drop';n++){
+    const y=good.state.y;good.tick(risen);
+    assert.ok(good.state.y<=y&&y-good.state.y<=2.001);
+  }
+  assert.equal(good.state.phase,'walking');
+  assert.equal(good.state.y,higher.y);
 });
