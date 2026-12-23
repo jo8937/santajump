@@ -9,6 +9,7 @@ import {WALL_BOOST_METERS, WALL_BOOST_SPEED, WallBoost, wallBoostVelocity, type 
 import {PERCHED_BOX_OFFSET,createPlatformGiftDeck} from './giftBox.ts';
 import {GiftFever,MAX_RUN_GIFTS,touchesGift} from './giftFever.ts';
 import {OuterWalker,walkerLedgeInView,walkerSearchEvery} from './outerWalker.ts';
+import {routeSlot} from './routePatterns.ts';
 
 export const STEP_MS = 1000 / 60;
 export const WIDTH = 400;
@@ -91,7 +92,8 @@ const EARLY_OPTIONS: Partial<Record<number,Gimmick>> = {
   10:'blink',11:'blink',12:'blink',13:'blink',
   14:'boost',15:'boost',16:'boost',17:'boost',18:'boost',
 };
-export function routeMotif(id:number) {
+export function routeMotif(id:number,seed=0) {
+  id=routeSlot(id,seed);
   return id<3?'tutorial':id<6?'short-short-long':id<10?'wall-rebound':
     id<14?'blink-timing':id<19?'boost-bypass':'open';
 }
@@ -171,12 +173,13 @@ export function step(s: Motion, held: boolean, platforms: readonly Platform[], s
   return {x, y, direction, vy, ticks, cut, landed: false};
 }
 
-export function seedRandom(seed: number): () => number {
+type SeededRandom=(()=>number)&{seed?:number};
+export function seedRandom(seed: number): SeededRandom {
   let state = seed >>> 0;
-  return () => {
+  return Object.assign(() => {
     state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
     return state / 4294967296;
-  };
+  },{seed:seed>>>0});
 }
 
 export const startingPlatform: Platform = {id: 0, x: 88, y: 0, width: 224};
@@ -192,7 +195,7 @@ function trace(origin: Motion, hold: number): Motion[] {
   return course;
 }
 
-export function planNext(origin: Motion, id: number, random: () => number, previous: Platform, stellar=false): Hint {
+export function planNext(origin: Motion, id: number, random: SeededRandom, previous: Platform, stellar=false): Hint {
   const difficulty = Math.min(1, origin.y / 14000);
   const baseCenter = previous.x + previous.width / 2;
   const finalTier=stellar?3:finalAscentTier(origin.y);
@@ -204,9 +207,10 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
   const wideRest=origin.y>=SPIKE_RUNWAY_METERS*10&&id%23===0;
   let fallback: Hint | undefined;
   let widestStagger = -1;
-  const motif=routeMotif(id);
-  const short=motif==='short-short-long'&&id!==5;
-  const long=motif==='short-short-long'&&id===5;
+  const slot=routeSlot(id,random.seed??0);
+  const motif=routeMotif(id,random.seed??0);
+  const short=motif==='short-short-long'&&slot!==5;
+  const long=motif==='short-short-long'&&slot===5;
   const wall=motif==='wall-rebound';
   const blink=motif==='blink-timing';
   const early=motif!=='open'&&motif!=='tutorial';
@@ -224,10 +228,10 @@ export function planNext(origin: Motion, id: number, random: () => number, previ
     if (!crossing) continue;
     const sizeRoll=random();
     const sizes=PLATFORM_WIDTHS;
-    const normalWidth=id<=2?132:wideRest?REST_PLATFORM_WIDTH:tryNo===8?114:short?sizes[id===3?1:0]:long?sizes[3]:
-      wall?sizes[crossing.direction!==origin.direction?3:1+id%2]:
-      blink?sizes[[2,1,2,3][id-10]]:
-      early?sizes[[2,1,0,3,2][id-14]]:
+    const normalWidth=id<=2?132:wideRest?REST_PLATFORM_WIDTH:tryNo===8?114:short?sizes[slot===3?1:0]:long?sizes[3]:
+      wall?sizes[crossing.direction!==origin.direction?3:1+slot%2]:
+      blink?sizes[[2,1,2,3][slot-10]]:
+      early?sizes[[2,1,0,3,2][slot-14]]:
       sizes[Math.min(3,Math.max(0,Math.floor(sizeRoll*(4-.9*difficulty)-altitudePressure*1.22))+Number(difficulty<.4&&sizeRoll<.15))];
     // The final room is tighter, but every shorter pad still goes through
     // the same collision solver and retains the occasional recovery rest.
@@ -497,20 +501,21 @@ function spikeRunway(origin:Motion,base:Platform,main:Platform,specials:readonly
 }
 
 function optionalPlatform(from: Motion, base: Platform, main: Platform, index: number,
-    allowSpike:boolean, specials:readonly Platform[]): Platform | undefined {
-  const scripted=EARLY_OPTIONS[main.id];
+    allowSpike:boolean, specials:readonly Platform[], seed=0): Platform | undefined {
+  const slot=routeSlot(main.id,seed);
+  const scripted=EARLY_OPTIONS[slot];
   const tier=finalAscentTier(main.y);
   // Add side routes on previously empty rows, without changing the
   // tutorial and authored jump motifs. Do not turn every tier into a fork.
   const addedRow=!scripted&&main.id%2!==0&&main.id>=19&&(tier>=2||main.id%6!==1);
-  if (!scripted && (main.id<10 || (main.id%2!==0&&!addedRow))) return;
+  if (!scripted && (slot<10 || (slot%2!==0&&!addedRow))) return;
   const zone=main.y>=8000?3:main.y>=5500?2:main.y>=3000?1:0;
   const poolSize=Math.min(6+zone,MIXED_OPTIONS.length);
   // Odd-row additions use their own rotation; the even-row selection
   // and its accounting stay independent of these additional candidates.
   const sidePool=zone===0?[0,1,2,3,4]:zone===1?[0,1,2,3,4,6]:
     zone===2?[0,1,2,3,4,6,7]:[0,1,2,3,4,6,7,8];
-  const angle=Math.floor(main.id/2);
+  const angle=Math.floor(slot/2);
   const raw=scripted??MIXED_OPTIONS[addedRow?
     sidePool[(angle+Math.floor(angle/7))%sidePool.length]:(angle+Math.floor(index/7))%poolSize];
   if(raw==='spike'&&allowSpike&&!tier&&main.id%4===0){
@@ -909,7 +914,7 @@ export class Run {
   private pendingAirRows:Platform[]=[];
   public recentAirShortcut:SkillShelfRecipe|undefined;
   private nextId = 1;
-  private random: () => number;
+  private random: SeededRandom;
   private giftRandom: () => number;
   public readonly fallingGift: FallingGift;
   public readonly giftFever:GiftFever;
@@ -1086,9 +1091,9 @@ export class Run {
         Number.isFinite(this.lastRunwayRow)?next.platform.id%3!==0:next.platform.id%3===1));
       const runway=runwayTurn?spikeRunway(this.tail,this.previous,next.platform,this.specials):undefined;
       const alternative=runway??optionalPlatform(this.tail,this.previous,next.platform,this.optionCount,
-        allowSpike&&!runwayTurn,this.specials);
+        allowSpike&&!runwayTurn,this.specials,this.seed);
       if(alternative?.kind==='spike')this.lastRunwayRow=next.platform.id;
-      if(routeMotif(next.platform.id)==='boost-bypass'){
+      if(routeMotif(next.platform.id,this.seed)==='boost-bypass'){
         if(!this.earlyShortcut){
           for(const option of [alternative,lowerBoost(this.tail,next.platform,0),lowerBoost(this.tail,next.platform,1),lowerBoost(this.tail,next.platform,2)]){
             if(option?.kind==='boost')this.pendingBoosts.push({option,from:this.tail,base:this.previous});
@@ -1099,7 +1104,7 @@ export class Run {
         const fromOriginalSchedule=next.platform.id<19||next.platform.id%2===0||alternative.kind==='spike';
         if(fromOriginalSchedule)this.optionCount++;
         if ((fromOriginalSchedule && alternative.y >= METEOR_ALTITUDE && alternative.kind!=='spike') ||
-            (routeMotif(next.platform.id)==='blink-timing'&&alternative.kind==='blink')) {
+            (routeMotif(next.platform.id,this.seed)==='blink-timing'&&alternative.kind==='blink')) {
           const {id,x,y,width} = alternative;
           // Separate bonus collectible; original gifts and route RNG are unchanged.
           this.addGift({id,x:x+width/2,y});
