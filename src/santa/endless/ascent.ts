@@ -79,6 +79,7 @@ export type Platform = {
   diveBonus?:true;
   melt?: number; // 0–2 while usable; 3 permanently retired
   meltFragile?: true;
+  meltUses?: number; // actual return landings, not camera crossings
   stellarDebris?:true;
   meltBreakAt?: number;
 };
@@ -1364,7 +1365,14 @@ export class Run {
   }
 
   private armFragileFooting(p:Platform|undefined){
-    if(p?.meltFragile&&p.meltBreakAt===undefined)p.meltBreakAt=this.frames+FRAGILE_FOOTING_FRAMES;
+    if(!p?.melt||p.melt>=MELT_LIMIT||p.meltBreakAt!==undefined)return;
+    p.meltUses=(p.meltUses??0)+1;
+    // A shallow return allows two actual landings in total; deep or Black
+    // Hole footing has only one remaining landing, regardless of its age.
+    if(p.meltFragile||p.meltUses>=2){
+      p.melt=2;
+      p.meltBreakAt=this.frames+FRAGILE_FOOTING_FRAMES;
+    }
   }
 
   private expireFragileFooting(){
