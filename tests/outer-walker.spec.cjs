@@ -34,7 +34,7 @@ test('late walker telegraphs, physically drops in, and contact triggers Classic-
     return {cueIsNotBody,beginsAbove,warning,maxStep,key:s.outerWalkerBody.texture.key,drop:walker.state.phase==='drop',
       frame:Number(s.outerWalkerBody.frame.name),visible:s.outerWalkerBody.visible};
   });
-  expect(animation).toMatchObject({cueIsNotBody:true,beginsAbove:true,warning:48,key:'outer-walker',drop:true,frame:3,visible:true});
+  expect(animation).toMatchObject({cueIsNotBody:true,beginsAbove:true,warning:72,key:'outer-walker',drop:true,frame:3,visible:true});
   expect(animation.maxStep).toBeLessThanOrEqual(2.001);
   if(isMobile) await page.locator('canvas').screenshot({path:info.outputPath('outer-walker-uranus.png'),scale:'css'});
   const walk=await page.evaluate(()=>{
@@ -94,7 +94,7 @@ test('Core warning and falling sprite remain visible even without a side shelf',
     walker.tick(input);
     s.paint();
     const visibleOnCue=s.outerWalkerBody.visible;
-    for(let i=0;i<48;i++)walker.tick(input);
+    for(let i=0;i<72;i++)walker.tick(input);
     const startedAbove=s.screenY(walker.state.y)<0;
     for(let i=0;i<80&&s.screenY(walker.state.y)<50;i++)walker.tick(input);
     s.paint();
@@ -102,4 +102,56 @@ test('Core warning and falling sprite remain visible even without a side shelf',
       frame:Number(s.outerWalkerBody.frame.name),visible:s.outerWalkerBody.visible};
   });
   expect(observed).toEqual({visibleOnCue:false,startedAbove:true,phase:'drop',texture:'outer-walker',frame:3,visible:true});
+});
+
+test('rift warning, translucent harmless entrance and overlap-safe arming are connected to the game',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,writable:true,configurable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.walkerGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const cue=await page.evaluate(()=>{
+    const g=window.walkerGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');
+    r.highest=36080;r.heightCamera=35800;
+    r.player={...r.player,x:106,y:36058};
+    r.specials=[{id:-6002,x:230,y:36100,width:100,kind:'walker-ledge'}];
+    const top=r.heightCamera+s.heightPx*.8;
+    const input={highest:r.highest,top,bottom:top-s.heightPx,ledges:r.specials,path:[{x:90,y:36040}]};
+    r.outerWalker.tick(input);
+    for(let i=0;i<55;i++)r.outerWalker.tick(input);
+    s.paint();
+    return {phase:r.outerWalker.state.phase,visible:s.outerWalkerBody.visible,graphics:s.outerWalkerGlow.commandBuffer.length};
+  });
+  expect(cue.phase).toBe('arrival');expect(cue.visible).toBe(false);expect(cue.graphics).toBeGreaterThan(80);
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-rift.png'),scale:'css'});
+  const entrance=await page.evaluate(()=>{
+    const s=window.walkerGame.scene.getScene('EndlessScene'),r=s.run;
+    const top=r.heightCamera+s.heightPx*.8;
+    const input={highest:r.highest,top,bottom:top-s.heightPx,ledges:r.specials,path:[{x:90,y:36040}]};
+    const w=r.outerWalker;
+    for(let i=0;i<150&&w.state.materializing<15;i++)w.tick(input);
+    s.paint();
+    return {phase:w.state.phase,alpha:s.outerWalkerBody.alpha,visible:s.outerWalkerBody.visible,nonlethal:!w.contacts(w.state,top,top-s.heightPx)};
+  });
+  expect(entrance).toMatchObject({phase:'drop',visible:true,nonlethal:true});expect(entrance.alpha).toBeLessThan(.7);
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-materializing.png'),scale:'css'});
+  const hit=await page.evaluate(()=>{
+    const s=window.walkerGame.scene.getScene('EndlessScene');
+    const r=s.run=new s.run.constructor(s.seed,s.heightPx);
+    r.santaSpeed=2;r.extend=()=>{};s.started=true;
+    r.outerWalker.state={phase:'falling',x:200,y:130,direction:1,platformId:-6300,phaseFrame:4,frame:90,materializing:23};
+    const tick=()=>{s.accumulator=0;s.update(s.time.now,17);};
+    r.player={...r.player,x:199,y:95,vy:1100,landed:false,cut:true};tick();
+    const protectedRise={hit:!!r.walkerHit,materializing:r.outerWalker.state.materializing,vy:r.player.vy};
+    r.player={...r.player,x:80,y:95,vy:0,landed:false,cut:true};tick();
+    const armed=r.outerWalker.state.materializing===undefined;
+    r.player={...r.player,x:r.outerWalker.state.x,y:r.outerWalker.state.y,vy:0,landed:false,cut:true};tick();
+    return {protectedRise,armed,ordinaryHit:!!r.walkerHit};
+  });
+  expect(hit.protectedRise).toMatchObject({hit:false,materializing:24});expect(hit.protectedRise.vy).toBeGreaterThan(0);
+  expect(hit.armed).toBe(true);expect(hit.ordinaryHit).toBe(true);
 });

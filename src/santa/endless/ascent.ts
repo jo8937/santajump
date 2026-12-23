@@ -1665,7 +1665,7 @@ export class Run {
     const proposals=looking?this.walkerLedges(top,bottom,highest):[];
     const path=advanceWorld&&(looking||this.outerWalker.needsEntryProof())?this.walkerPath(top+85,bottom):[];
     if(advanceWorld)this.outerWalker.tick({frame:this.frames,highest,top,bottom,ledges:proposals.length?[...this.specials,...proposals]:this.specials,
-      path,unavailableId:this.meteor?.platformId});
+      path,unavailableId:this.meteor?.platformId,player:this.player});
     const encounter=this.outerWalker.state;
     if(!encounter)return false;
     if(looking){

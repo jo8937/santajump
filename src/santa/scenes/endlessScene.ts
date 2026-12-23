@@ -26,6 +26,8 @@ import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '..
 import {readSoloBest,saveRunBest,type RunRecordKind,type Score} from '../endless/records';
 import {isPracticeMode, practiceStage, reachedRetryStage} from '../endless/practiceMode';
 import {selectRunSeed} from '../endless/routePatterns';
+import {OUTER_WALKER_ARRIVAL_FRAMES,WALKER_MATERIALIZE_FRAMES} from '../endless/outerWalker';
+import {paintWalkerRift} from './walkerRift';
 
 export class EndlessScene extends Phaser.Scene {
   public run: Run;
@@ -879,14 +881,12 @@ export class EndlessScene extends Phaser.Scene {
     body.setVisible(false);
     if(!state||this.run.over||this.endingAt!==undefined) return;
     const {x,direction,phase,phaseFrame}=state,y=this.screenY(state.y);
-    if(phase==='arrival'){
+    if(phase==='arrival'||(phase==='drop'&&y<0)){
       // Fixed screen-edge warning. The collider/body remain above the view
       // until the telegraph gives an actual drop into the visible playfield.
-      const cueY=x>this.widthPx-106?143:66;
-      const radius=this.reduceMotion?13:11+Math.min(7,phaseFrame/3);
-      glow.lineStyle(1.5,0xd398ff,.86).strokeEllipse(x,cueY,radius*2,11);
-      glow.lineBetween(x-5,cueY+5,x,cueY+10).lineBetween(x,cueY+10,x+5,cueY+5);
-      glow.fillStyle(0x88f5ed,.82).fillCircle(x,cueY-3,2.5);
+      const cueY=150; // below score, portrait, gift bar and transient stage banner
+      const progress=phase==='arrival'?Math.min(1,(phaseFrame+1)/OUTER_WALKER_ARRIVAL_FRAMES):1;
+      paintWalkerRift(glow,x,cueY,progress,state.frame,this.reduceMotion);
       return;
     }
     if(y< -16||y>=this.heightPx+12) return;
@@ -894,6 +894,14 @@ export class EndlessScene extends Phaser.Scene {
     const falling=phase==='falling'||phase==='drop';
     body.setPosition(x,y).setFlipX(direction<0).setFrame(falling?3:walkingFrame).setVisible(true)
       .setAngle(this.reduceMotion||!falling?0:direction*Math.min(13,phaseFrame*.45));
+    const materializing=state.materializing!==undefined;
+    const progress=materializing?Math.min(1,state.materializing!/WALKER_MATERIALIZE_FRAMES):1;
+    body.setAlpha(materializing?.16+.58*progress:1);
+    if(materializing){
+      if(y<150)paintWalkerRift(glow,x,150,.72-progress*.4,state.frame,this.reduceMotion);
+      paintWalkerRift(glow,x,y-21,1-progress*.64,state.frame,this.reduceMotion);
+      return;
+    }
     // Tiny violet rim light differentiates the solid body from the dark sky.
     glow.fillStyle(0xab76e5,.13).fillEllipse(x,y-21,49,45);
     if(!falling)glow.lineStyle(1,0xb86bec,.55).strokeEllipse(x,y,34,6);
