@@ -14,7 +14,7 @@ function finishJump(run,anchor,{tapOffset=0,positionOffset=0,holdOffset=0}={}){
 }
 
 test('certified routes climb from 0 to 10,000m without spending a hat',()=>{
-  for(const [seed,view] of [[1,360],[2,460],[3,640],[42,800],[77,460],[2026,640]]){
+  for(const [seed,view] of [[1,360],[2,460],[3,640],[42,800],[77,460],[2026,640],[0x4000004d,460],[0x8000004d,640],[0xc000004d,800]]){
     const run=new Run(seed,view,false,true,true);
     const lives=run.extraLives;
     let rest=0,finals=0;

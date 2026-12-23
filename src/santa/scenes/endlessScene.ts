@@ -25,6 +25,7 @@ import {LifeAwardPresentation} from './lifeAwardPresentation';
 import {AudioMode, nextAudioMode, readAudioMode, saveAudioMode, VOLUME} from '../endless/audio';
 import {readSoloBest,saveRunBest,type RunRecordKind,type Score} from '../endless/records';
 import {isPracticeMode, practiceStage, reachedRetryStage} from '../endless/practiceMode';
+import {selectRunSeed} from '../endless/routePatterns';
 
 export class EndlessScene extends Phaser.Scene {
   public run: Run;
@@ -114,9 +115,7 @@ export class EndlessScene extends Phaser.Scene {
     this.sys.canvas.tabIndex=-1;
     this.sys.canvas.setAttribute('aria-label',tr('SantaJump play area'));
     const query = new URLSearchParams(location.search);
-    const raw = query.get('seed');
-    this.seed = raw !== null && /^\d{1,10}$/.test(raw) && Number(raw) <= 0xffffffff
-      ? Number(raw) : (Math.random() * 0x100000000) >>> 0;
+    this.seed=selectRunSeed(query.get('seed'),()=>window.sessionStorage,isPracticeMode(location));
     this.practiceStart=practiceStage(location);
     this.run=this.makeRun(this.seed,isPracticeMode(location));
     this.best = readSoloBest(() => window.localStorage);
