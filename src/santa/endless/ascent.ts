@@ -1625,7 +1625,7 @@ export class Run {
     this.giftPickups.push({...g,credited});
   }
 
-  private walkerPath(top:number,bottom:number){
+  private walkerPath(top:number,bottom:number,fromFloor=0){
     const active=[...this.parkedAnchors,...this.platforms.map(p=>this.anchors.get(p.id)).filter((p):p is Anchor=>Boolean(p))];
     if(this.lastRetiredAnchor&&!active.includes(this.lastRetiredAnchor))active.push(this.lastRetiredAnchor);
     active.sort((a,b)=>a.platform.id-b.platform.id);
@@ -1633,7 +1633,7 @@ export class Run {
     const path:Point[]=[];
     for(let i=1;i<active.length;i++){
       const from=active[i-1],to=active[i];
-      if(to.platform.id!==from.platform.id+1||from.pose.y>top+55||to.pose.y<bottom-115||to.releaseAfter===undefined)continue;
+      if(from.platform.id<fromFloor||to.platform.id!==from.platform.id+1||from.pose.y>top+55||to.pose.y<bottom-115||to.releaseAfter===undefined)continue;
       let pose=from.pose;
       path.push(pose);
       for(let f=0;f<(to.flightFrames??100);f++){
@@ -1663,7 +1663,10 @@ export class Run {
     const looking=advanceWorld&&this.outerWalker.canSearch(highest,this.frames);
     if(!this.outerWalker.state&&(!looking||this.frames%walkerSearchEvery(highest)!==0))return false;
     const proposals=looking?this.walkerLedges(top,bottom,highest):[];
-    const path=advanceWorld&&(looking||this.outerWalker.needsEntryProof()||this.outerWalker.needsBounceProof()||this.outerWalker.needsFallbackProof(this.frames))?this.walkerPath(top+85,bottom):[];
+    const armProof=advanceWorld&&this.outerWalker.needsArmProof(this.frames);
+    // Only the route from the last cleared required floor upward is needed
+    // for a new solid commitment. Older poses are optional fall recovery.
+    const path=advanceWorld&&(looking||this.outerWalker.needsEntryProof()||armProof)?this.walkerPath(top+85,armProof?this.outerWalker.armProofBottom(bottom):bottom,armProof?this.floor:0):[];
     if(advanceWorld)this.outerWalker.tick({frame:this.frames,highest,top,bottom,ledges:proposals.length?[...this.specials,...proposals]:this.specials,
       path,unavailableId:this.meteor?.platformId,player:this.player});
     const encounter=this.outerWalker.state;

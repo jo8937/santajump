@@ -74,16 +74,14 @@ function clearTrajectory(p:Ledge,d:Side,top:number,bottom:number,path:readonly P
   // The falling entry has a constant x and sweeps the entire vertical span.
   if(path.some(q=>Math.abs(q.x-spawnX)<BODY_SUM+5&&q.y<spawnY+WALKER_HEIGHT+5&&
     q.y+SANTA_HEIGHT+5>p.y))return false;
-  // Prove the entry, walk and outward fall against every required pose.
-  // The first reflection is a second decision point: it may turn into a
-  // route that was outside this viewport. Re-prove the complete reflected
-  // remainder at that actual wall contact, not by forbidding the spawn.
+  // This is an announcement-only prefix proof. The complete remaining
+  // motion, including every wall reflection, is certified before solidity.
   let x=startX(p,d),y=p.y,vy=EDGE_DROP_START_SPEED,falling=false,side=d;
   for(let f=0;f<OUTER_WALKER_MAX_AGE-OUTER_WALKER_ARRIVAL_FRAMES&&y>=bottom-42&&x>=-30&&x<=430;f++){
     if(path.some(q=>bodyOverlap({x,y},q,5)))return false;
     if(falling){
       const next=fallHorizontal(x,side);
-      if(next.direction!==side)return true; // reflection has its own proof
+      if(next.direction!==side)return true; // the arm proof covers the return
       x=next.x;side=next.direction;vy=fallSpeedNext(vy);y-=vy/60;
     }
     else{x+=d*WALK_SPEED;falling=leaves(p,x,d);}
@@ -124,6 +122,21 @@ function clearDropFrom(x:number,start:number,bottom:number,path:readonly Point[]
     Math.abs(q.x-x)<BODY_SUM+5&&q.y<start+WALKER_HEIGHT+5&&q.y+SANTA_HEIGHT+5>bottom-42);
 }
 
+/** A supported body may lose its shelf at any time. Before arming,
+ * protect every possible straight-down escape from the entry/walk and
+ * the full normal reflected fall from the exact shelf edge. */
+function clearSupportedRemainder(s:OuterWalkerState,p:Ledge,bottom:number,path:readonly Point[]){
+  if(s.phase==='drop'&&!clearDropFrom(s.x,s.y,bottom,path))return false;
+  let x=s.x,f=s.frame;
+  while(f<OUTER_WALKER_MAX_AGE&&!leaves(p,x,s.direction)){
+    x+=s.direction*WALK_SPEED;f++;
+  }
+  const lo=Math.min(s.x,x)-BODY_SUM-5,hi=Math.max(s.x,x)+BODY_SUM+5;
+  // Includes possible support removal during any walking frame.
+  if(path.some(q=>q.x>lo&&q.x<hi&&q.y<p.y+WALKER_HEIGHT+5&&q.y+SANTA_HEIGHT+5>bottom-42))return false;
+  return clearReflectedFall({...s,phase:'falling',x,y:p.y,frame:f},EDGE_DROP_START_SPEED,bottom,path);
+}
+
 const clearFreeDrop=(x:number,top:number,bottom:number,path:readonly Point[])=>
   clearDropFrom(x,top+OFFSCREEN_MARGIN,bottom,path);
 
@@ -147,15 +160,12 @@ export class OuterWalker {
     return this.state?.phase==='arrival'&&this.state.phaseFrame+1>=OUTER_WALKER_ARRIVAL_FRAMES;
   }
 
-  needsBounceProof(){
-    const s=this.state;
-    return !!s&&s.phase==='falling'&&fallHorizontal(s.x,s.direction).direction!==s.direction;
-  }
+  armProofBottom(bottom:number){return Math.min(bottom,this.lowestY+42);}
 
-  needsFallbackProof(frame:number){
+  needsArmProof(frame:number){
     const s=this.state;
-    return !!s?.pendingClearance&&(s.phase==='drop'||s.phase==='falling')&&
-      (s.materializing??0)>=WALKER_MATERIALIZE_FRAMES-1&&frame%FALLBACK_PROOF_INTERVAL===0;
+    return !!s&&s.phase!=='arrival'&&s.materializing!==undefined&&
+      s.materializing>=WALKER_MATERIALIZE_FRAMES-1&&frame%FALLBACK_PROOF_INTERVAL===0;
   }
 
   private clear(highest:number,beforeVisible=false){
@@ -183,15 +193,25 @@ export class OuterWalker {
     // Santa physics cannot consume the protection outside the viewport.
     if(s.materializing!==undefined&&s.y<=i.top-MATERIALIZE_VISIBLE_MARGIN&&s.y+WALKER_HEIGHT>=i.bottom){
       s.materializing=Math.min(WALKER_MATERIALIZE_FRAMES,s.materializing+1);
-      // A promised encounter whose shelf/entry proof failed continues in
-      // the same vertical lane, but cannot arm until the remaining fall
-      // misses the current required route. Empty path means no proof.
-      if(s.materializing===WALKER_MATERIALIZE_FRAMES&&(!i.player||!bodyOverlap(s,i.player,6))){
-        const certified=()=>s.phase==='falling'
-          ?clearReflectedFall(s,this.fallSpeed,i.bottom,i.path)
-          :clearDropFrom(s.x,s.y,i.bottom,i.path);
-        if(s.pendingClearance&&i.path.length&&certified())delete s.pendingClearance;
-        if(!s.pendingClearance)delete s.materializing;
+      // Solidity is a one-way commitment. Certify the *whole* remaining
+      // path, including returns at the wall and loss of support, while
+      // still a cloud. If the shelf is not safe but the current vertical
+      // lane is, the cloud can instead commit to a straight drop.
+      if(s.materializing===WALKER_MATERIALIZE_FRAMES&&(!i.player||!bodyOverlap(s,i.player,6))&&i.path.length){
+        const p=i.ledges.find(p=>p.id===s.platformId&&available(p,i.unavailableId));
+        const bottom=this.armProofBottom(i.bottom);
+        let safe=s.phase==='falling'
+          ?clearReflectedFall(s,this.fallSpeed,bottom,i.path)
+          :p?clearSupportedRemainder(s,p,bottom,i.path):clearDropFrom(s.x,s.y,bottom,i.path);
+        if(!safe&&s.phase!=='falling'&&clearDropFrom(s.x,s.y,bottom,i.path)){
+          if(s.phase==='walking')this.fallSpeed=EDGE_DROP_START_SPEED;
+          s={...s,phase:'drop',platformId:FREE_DROP_ID,phaseFrame:0};
+          safe=true;
+        }
+        if(safe){
+          delete s.pendingClearance;
+          delete s.materializing;
+        }else s.pendingClearance=true;
       }
     }
     this.state=s;
@@ -209,14 +229,25 @@ export class OuterWalker {
       }).sort((a,b)=>Number(a.kind==='walker-ledge')-Number(b.kind==='walker-ledge')||b.y-a.y||b.id-a.id);
       if(!candidates.length&&!finalCore(i.highest))return;
       const salt=this.random()<.5?-1:1;
+      let reserve:{p:Ledge;direction:Side}|undefined;
       for(const p of candidates){
         const preferred=p.x<28?1:p.x+p.width>372?-1:p.x+p.width/2<198?-1:p.x+p.width/2>202?1:salt;
         for(const direction of [preferred,-preferred] as Side[]){
           if(direction===1&&p.x+p.width>377||direction===-1&&p.x<23)continue;
           if(!clearTrajectory(p,direction,i.top,i.bottom,i.path))continue;
-          this.launch(i,p.id,startX(p,direction),direction);
+          reserve??={p,direction};
+          // Prefer a lane already capable of supporting irreversible
+          // solidity; the promised prefix is still available as a cloud.
+          const proposal:OuterWalkerState={phase:'drop',x:startX(p,direction),y:i.top+OFFSCREEN_MARGIN,
+            direction,platformId:p.id,phaseFrame:0,frame:OUTER_WALKER_ARRIVAL_FRAMES};
+          if(!clearSupportedRemainder(proposal,p,i.bottom,i.path))continue;
+          this.launch(i,p.id,proposal.x,direction);
           return;
         }
+      }
+      if(reserve){
+        this.launch(i,reserve.p.id,startX(reserve.p,reserve.direction),reserve.direction);
+        return;
       }
       if(finalCore(i.highest)){
         // If the short final room has no side shelf, a straight fall through
@@ -238,16 +269,9 @@ export class OuterWalker {
     if(s.phase==='falling'){
       this.fallSpeed=fallSpeedNext(this.fallSpeed);
       const next=fallHorizontal(s.x,s.direction);
-      const reflected=next.direction!==s.direction;
-      const fallen:OuterWalkerState={...s,...next,y:s.y-this.fallSpeed/60,frame:age,phaseFrame:s.phaseFrame+1};
-      // A newly exposed return arc must be proven before it can kill. The
-      // actor reflects visibly even when the proof fails; the same ghost
-      // grace from entry lasts until the remainder is clear and separated.
-      if(reflected&&!clearReflectedFall(fallen,this.fallSpeed,i.bottom,i.path)){
-        fallen.pendingClearance=true;
-        fallen.materializing=s.materializing??WALKER_MATERIALIZE_FRAMES;
-      }
-      this.advanceAppearance(fallen,i);
+      // Every reflected return was accounted for before the one-way arm
+      // transition. Never dematerialize an already solid actor mid-fall.
+      this.advanceAppearance({...s,...next,y:s.y-this.fallSpeed/60,frame:age,phaseFrame:s.phaseFrame+1},i);
       return;
     }
 
@@ -268,11 +292,11 @@ export class OuterWalker {
     }
 
     if(!free&&(!p||!available(p,i.unavailableId))){
-      // An existing body keeps its position and speed. If its support is
-      // gone, the old walk proof no longer covers the new descent.
+      // The pre-arm proof already includes this straight-down alternative.
+      // A solid body never becomes a cloud again, even if its shelf melts.
       if(s.phase==='walking')this.fallSpeed=EDGE_DROP_START_SPEED;
       s={...s,phase:'drop',platformId:FREE_DROP_ID,phaseFrame:0,
-        materializing:s.materializing??WALKER_MATERIALIZE_FRAMES,pendingClearance:true};
+        ...(walkerHasSolidBody(s)?{}:{pendingClearance:true as const})};
       p=undefined;
     }
 

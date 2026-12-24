@@ -142,7 +142,7 @@ test('rift warning, eye-cloud entrance and overlap-safe immediate arming are con
   const hit=await page.evaluate(()=>{
     const s=window.walkerGame.scene.getScene('EndlessScene');
     const r=s.run=new s.run.constructor(s.seed,s.heightPx);
-    r.santaSpeed=2;r.extend=()=>{};s.started=true;
+    r.santaSpeed=2;r.extend=()=>{};r.walkerPath=()=>[{x:80,y:95}];r.frames=3;s.started=true;
     r.outerWalker.state={phase:'falling',x:200,y:130,direction:1,platformId:-6300,phaseFrame:4,frame:90,materializing:23};
     const tick=()=>{s.accumulator=0;s.update(s.time.now,17);};
     r.player={...r.player,x:199,y:95,vy:1100,landed:false,cut:true};tick();
@@ -245,7 +245,7 @@ test('falling Cthulhu reflects at a wall, flips the sprite, and keeps descending
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-wall-return.png'),scale:'css'});
 });
 
-test('unsafe reflection replaces the sprite with eye cloud until the first certified solid frame',async({page,isMobile},info)=>{
+test('unarmed reflection stays a cloud until the full return is certified, then keeps its body',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,writable:true,configurable:true});
@@ -260,7 +260,7 @@ test('unsafe reflection replaces the sprite with eye cloud until the first certi
     r.highest=36080;r.heightCamera=35800;
     const w=r.outerWalker,top=s.screenY(0),bottom=top-s.heightPx;
     r.player={...r.player,x:95,y:top-220};
-    w.state={phase:'falling',x:381.6,y:top-170,direction:1,phaseFrame:25,frame:150,platformId:-100};
+    w.state={phase:'falling',x:381.6,y:top-170,direction:1,phaseFrame:25,frame:150,platformId:-100,materializing:23};
     w.fallSpeed=120;s.paint();const before=s.outerWalkerBody.visible;
     const input={highest:r.highest,top,bottom,ledges:[],path:[{x:320,y:top-283}],player:r.player};
     w.tick(input);
@@ -269,7 +269,7 @@ test('unsafe reflection replaces the sprite with eye cloud until the first certi
     return {before,body:s.outerWalkerBody.visible,cloud:s.outerWalkerGlow.commandBuffer.length,
       direction:w.state.direction,protected:w.state.pendingClearance,hit:w.contacts(w.state,top,bottom)};
   });
-  expect(blocked).toMatchObject({before:true,body:false,direction:-1,protected:true,hit:false});
+  expect(blocked).toMatchObject({before:false,body:false,direction:-1,protected:true,hit:false});
   expect(blocked.cloud).toBeGreaterThan(80);
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-eye-cloud.png'),scale:'css'});
   const armed=await page.evaluate(()=>{
@@ -305,4 +305,37 @@ test('partial bottom visibility matches contact bounds and stellar stage never s
     return {partial,gone,stellar:r.stellarActive,staleBody:s.outerWalkerBody.visible};
   });
   expect(observed).toEqual({partial:{body:true,hit:true},gone:{body:false,hit:false},stellar:true,staleBody:false});
+});
+
+test('a materialized body never returns to eye cloud when a wall or lost ledge changes motion',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,configurable:true,writable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.walkerGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const observed=await page.evaluate(()=>{
+    const g=window.walkerGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');
+    r.highest=36080;r.heightCamera=35800;
+    const w=r.outerWalker,top=s.screenY(0),bottom=top-s.heightPx;
+    const input={highest:r.highest,top,bottom,ledges:[],path:[],player:{x:95,y:top-220}};
+    r.player={...r.player,x:95,y:top-220};
+    // A certified actor no longer needs any path proof at subsequent walls.
+    w.state={phase:'falling',x:381.6,y:top-170,direction:1,phaseFrame:25,frame:150,platformId:-100};
+    w.fallSpeed=120;s.paint();const before=s.outerWalkerBody.visible;
+    w.tick(input);s.paint();const bounced={body:s.outerWalkerBody.visible,alpha:s.outerWalkerBody.alpha,
+      hit:w.contacts(w.state,top,bottom),direction:w.state.direction};
+    w.state={phase:'walking',x:280,y:top-210,direction:1,phaseFrame:25,frame:200,platformId:-100};
+    s.paint();const prior=w.state.y;w.tick(input);s.paint();
+    return {before,bounced,drop:{body:s.outerWalkerBody.visible,alpha:s.outerWalkerBody.alpha,
+      hit:w.contacts(w.state,top,bottom),phase:w.state.phase,delta:prior-w.state.y}};
+  });
+  expect(observed.before).toBe(true);
+  expect(observed.bounced).toEqual({body:true,alpha:1,hit:true,direction:-1});
+  expect(observed.drop).toMatchObject({body:true,alpha:1,hit:true,phase:'drop'});
+  expect(observed.drop.delta).toBeGreaterThan(0);expect(observed.drop.delta).toBeLessThan(2.001);
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-solid-no-revert.png'),scale:'css'});
 });

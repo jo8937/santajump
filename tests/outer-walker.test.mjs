@@ -174,7 +174,7 @@ test('real late-game climbs see repeated telegraphed drops without risking requi
   let fallbackSeen=false;
   for(const view of [460,640,800]) for(const id of [1,4,7,8,12]){
     let appeared,walked=false,lastFrame=-Infinity,lastEncounter=0;
-    const entered=new Set();
+    const entered=new Set(),solid=new Set();
     const run=replay(Math.imul(id,2654435761),view,56000,live=>{
       const w=live.outerWalker.state;
       if(!w)return;
@@ -195,11 +195,14 @@ test('real late-game climbs see repeated telegraphed drops without risking requi
       }
       if(w.phase==='drop'&&y>=0&&y<view)entered.add(live.outerWalker.encounters);
       fallbackSeen ||= !!w.pendingClearance;
+      if(solid.has(live.outerWalker.encounters))assert.equal(walkerHasSolidBody(w),true,'ever-solid encounters never become clouds');
+      if(walkerHasSolidBody(w))solid.add(live.outerWalker.encounters);
       walked ||= w.phase==='walking';
     });
     assert.ok(run.highest>=56000&&appeared>=peak&&appeared<peak+4200);
     assert.ok(entered.size>=3,'multiple dropping bodies are visible for seed '+id+' and viewport '+view);
     assert.ok(walked);
+    assert.ok(solid.size>=3,'multiple real solid threats for seed '+id+' and viewport '+view);
     assert.ok(lastEncounter>=4,'multiple late-game walkers for seed '+id+' and viewport '+view);
   }
   assert.ok(fallbackSeen,'real route replay also exercises a deferred encounter');
@@ -207,9 +210,9 @@ test('real late-game climbs see repeated telegraphed drops without risking requi
 
 test('contact behaves like a spike: hit pose freezes, stock revives right there, zero stock ends the run',()=>{
   for(const stock of [2,1,0]){
-    const run=replay(77,640,39500,r=>r.outerWalker.state?.phase==='walking'&&r.outerWalker.state.materializing===undefined?false:undefined);
+    const run=replay(77,640,39500,r=>walkerHasSolidBody(r.outerWalker.state)?false:undefined);
     const marker=run.outerWalker.state;
-    assert.ok(marker?.phase==='walking');
+    assert.ok(walkerHasSolidBody(marker));
     run.stock=stock;
     run.player={...startingMotion(),x:marker.x,y:marker.y};
     run.tick(false);
@@ -343,12 +346,12 @@ test('already visible dropping and walking bodies continue straight down when th
     assert.equal(walker.state.phase,'drop');
     assert.equal(walker.state.x,x);
     assert.ok(y-walker.state.y>0&&y-walker.state.y<=2.001);
-    assert.equal(walker.state.pendingClearance,true);
-    assert.equal(walker.contacts(walker.state,input.top,input.bottom),false);
+    assert.equal(walker.state.pendingClearance,undefined);
+    assert.equal(walker.contacts(walker.state,input.top,input.bottom),true);
     for(let f=0;f<10;f++){
       walker.tick({...input,ledges:[],path:[{x,y:input.bottom+50}]});
       assert.equal(walker.state.x,x);
-      assert.equal(walker.contacts(walker.state,input.top,input.bottom),false);
+      assert.equal(walker.contacts(walker.state,input.top,input.bottom),true);
     }
   }
 });
@@ -361,14 +364,14 @@ test('falling walker reflects continuously at both walls without chasing or acce
     const input={...state(peak),path:[{x:200,y:peak+300}]};
     walker.state={phase:'falling',x,y:peak+100,direction:side,phaseFrame:2,frame:100,platformId:ledge.id};
     walker.fallSpeed=OUTER_WALKER_MAX_FALL_SPEED;
-    assert.equal(walker.needsBounceProof(),true);
+    assert.equal(walker.needsArmProof(100),false);
     const before=walker.state;
     walker.tick(input);
     assert.equal(walker.state.direction,-side);
     assert.ok(Math.abs(walker.state.x-before.x)<1.089,'mirror the overshoot instead of teleporting');
     assert.equal(walker.state.y,before.y-2);
     assert.equal(walker.state.materializing,undefined);
-    assert.equal(walker.needsBounceProof(),false);
+    assert.equal(walker.needsArmProof(105),false);
     for(let i=0;i<20;i++){
       const old=walker.state;
       walker.tick({...input,player:{x:side<0?390:10,y:old.y}});
@@ -380,10 +383,10 @@ test('falling walker reflects continuously at both walls without chasing or acce
   }
 });
 
-test('wall reflection checks the complete return arc, and an unsafe arc stays visible but harmless',()=>{
+test('unarmed cloud checks the complete future reflected return before becoming solid',()=>{
   const walker=new OuterWalker(seedRandom(17));
   const input=state(peak);
-  walker.state={phase:'falling',x:WALKER_FALL_RIGHT-.2,y:peak+120,direction:1,phaseFrame:9,frame:100,platformId:ledge.id};
+  walker.state={phase:'falling',x:WALKER_FALL_RIGHT-.2,y:peak+120,direction:1,phaseFrame:9,frame:100,platformId:ledge.id,materializing:23};
   walker.fallSpeed=120;
   // No overlap at the wall; a required pose farther inside the arena is
   // blocked by the *reflected* future arc, not the old out-of-screen fall.
@@ -408,15 +411,17 @@ test('wall reflection checks the complete return arc, and an unsafe arc stays vi
   walker.tick({...safe,player:{x:100,y:peak+200}});
   assert.equal(walker.state.pendingClearance,undefined);
   assert.equal(walker.contacts(walker.state,input.top,input.bottom),true);
+  walker.tick({...input,path:[]});
+  assert.equal(walkerHasSolidBody(walker.state),true);
 });
 
-test('Run requests the canonical path on an actual wall-bounce world tick, not just while spawning',()=>{
+test('Run requests the remaining canonical path at arming, not at subsequent solid wall bounces',()=>{
   const run=new Run(77,640);
   run.highest=peak+100;
   run.heightCamera=peak-100;
   run.player={...startingMotion(),x:200,y:peak,landed:false};
   const w=run.outerWalker;
-  w.state={phase:'falling',x:WALKER_FALL_RIGHT-.1,y:peak+120,direction:1,phaseFrame:3,frame:200,platformId:ledge.id};
+  w.state={phase:'falling',x:WALKER_FALL_RIGHT-.1,y:peak+120,direction:1,phaseFrame:3,frame:200,platformId:ledge.id,materializing:23};
   w.fallSpeed=120;
   let calls=0;
   run.walkerPath=()=>{calls++;return [{x:320,y:peak+7}];};
@@ -454,4 +459,18 @@ test('the same full-body gate used by the renderer is exactly the contact gate',
   walker.state={...base,y:direction.bottom-22};
   assert.equal(walkerBodyInView(walker.state,direction.top,direction.bottom),true,'partially visible at bottom');
   assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),true);
+});
+
+test('a previously solid body stays solid at both walls even with no fresh path proof',()=>{
+  const input=state(peak);
+  for(const side of [-1,1]){
+    const walker=new OuterWalker(seedRandom(15));
+    walker.state={phase:'falling',x:side<0?WALKER_FALL_LEFT+.2:WALKER_FALL_RIGHT-.2,
+      y:peak+120,direction:side,phaseFrame:9,frame:100,platformId:ledge.id};
+    walker.fallSpeed=120;
+    walker.tick({...input,path:[]});
+    assert.equal(walker.state.direction,-side);
+    assert.equal(walkerHasSolidBody(walker.state),true);
+    assert.equal(walker.contacts(walker.state,input.top,input.bottom),true);
+  }
 });
