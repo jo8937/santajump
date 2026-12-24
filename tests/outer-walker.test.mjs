@@ -81,11 +81,11 @@ test('unsafe routes, ghost supports, and meteors cannot be selected for the enco
   walker.tick(state(peak));
   assert.equal(walker.state.phase,'arrival');
   walker.tick({...state(peak),ledges:[]});
-  assert.equal(walker.state,undefined);
+  assert.equal(walker.state.phase,'arrival','a lost shelf never cancels the already promised warning');
   assert.equal(walker.triggered,true);
 });
 
-test('a rising viewport starts the drop offscreen again and withdraws if the new entry is unsafe',()=>{
+test('a rising viewport starts the drop offscreen again and keeps an unsafe entry harmless',()=>{
   const good=new OuterWalker(seedRandom(15)),bad=new OuterWalker(seedRandom(15));
   good.tick(state(peak));bad.tick(state(peak));
   const scrolling={...state(peak),top:direction.top+155,bottom:direction.bottom+155};
@@ -95,7 +95,10 @@ test('a rising viewport starts the drop offscreen again and withdraws if the new
   }
   assert.equal(good.state.phase,'drop');
   assert.ok(good.state.y>scrolling.top);
-  assert.equal(bad.state,undefined);
+  assert.equal(bad.state.phase,'drop');
+  assert.equal(bad.state.pendingClearance,true);
+  assert.equal(bad.state.y,scrolling.top+42);
+  assert.equal(bad.encounters,1);
 });
 
 test('Core allows one certified free fall, preserves its warning, then uses the shorter cooldown',()=>{
@@ -143,7 +146,8 @@ test('the Core free fall is recertified after the warning and stays out of the s
   walker.tick(arena);
   const x=walker.state.x;
   for(let f=0;f<OUTER_WALKER_ARRIVAL_FRAMES;f++)walker.tick({...arena,path:[{x,y:high+200}]});
-  assert.equal(walker.state,undefined,'newly blocked route cancels the drop before the actor appears');
+  assert.equal(walker.state.phase,'drop','newly blocked route still produces a harmless body');
+  assert.equal(walker.state.pendingClearance,true);
   const summit=new OuterWalker(seedRandom(77)),top=OUTER_WALKER_END_METERS*10;
   summit.tick({...arena,highest:top-30,top,bottom:top-640});
   assert.equal(summit.state,undefined,'a free fall must not spawn over the summit itself');
@@ -167,6 +171,7 @@ function replay(seed,view,goal,visit) {
 }
 
 test('real late-game climbs see repeated telegraphed drops without risking required jumps',()=>{
+  let fallbackSeen=false;
   for(const view of [460,640,800]) for(const id of [1,4,7,8,12]){
     let appeared,walked=false,lastFrame=-Infinity,lastEncounter=0;
     const entered=new Set();
@@ -189,6 +194,7 @@ test('real late-game climbs see repeated telegraphed drops without risking requi
         }
       }
       if(w.phase==='drop'&&y>=0&&y<view)entered.add(live.outerWalker.encounters);
+      fallbackSeen ||= !!w.pendingClearance;
       walked ||= w.phase==='walking';
     });
     assert.ok(run.highest>=56000&&appeared>=peak&&appeared<peak+4200);
@@ -196,6 +202,7 @@ test('real late-game climbs see repeated telegraphed drops without risking requi
     assert.ok(walked);
     assert.ok(lastEncounter>=4,'multiple late-game walkers for seed '+id+' and viewport '+view);
   }
+  assert.ok(fallbackSeen,'real route replay also exercises a deferred encounter');
 });
 
 test('contact behaves like a spike: hit pose freezes, stock revives right there, zero stock ends the run',()=>{
@@ -248,7 +255,9 @@ test('a reserved shelf above the viewport scrolls in during the warning without 
   for(let n=0;n<OUTER_WALKER_ARRIVAL_FRAMES;n++){
     good.tick(risen);bad.tick(start);
   }
-  assert.equal(bad.state,undefined,'still above the release height: cancel instead of teleporting');
+  assert.equal(bad.state.phase,'drop','still above the release height: fall without the shelf');
+  assert.equal(bad.state.pendingClearance,true);
+  assert.equal(bad.state.y,start.top+42);
   assert.equal(good.state.phase,'drop');
   assert.equal(good.state.y,risen.top+42);
   for(let n=0;n<120&&good.state?.phase==='drop';n++){
@@ -285,4 +294,61 @@ test('materialization lasts 24 visible world ticks, stays harmless while overlap
   walker.tick(overlap());
   assert.equal(walker.state.materializing,undefined,'an already solid enemy cannot become immune again');
   assert.equal(walker.contacts(walker.state,top,bottom),true);
+});
+
+
+test('invalidated warning remains visible, replays the same lane and only arms after fresh route proof and separation',()=>{
+  const walker=new OuterWalker(seedRandom(15));
+  const input=state(peak);
+  walker.tick(input);
+  const x=walker.state.x;
+  const blocked={...input,ledges:[],path:[{x,y:input.bottom+50}]};
+  for(let f=0;f<OUTER_WALKER_ARRIVAL_FRAMES;f++){
+    walker.tick(blocked);
+    assert.ok(walker.state,'telegraph cannot disappear');
+    assert.equal(walker.state.x,x);
+  }
+  assert.equal(walker.state.phase,'drop');
+  assert.equal(walker.state.pendingClearance,true);
+  for(let f=0;f<130;f++){
+    const y=walker.state.y;
+    walker.tick(blocked);
+    assert.ok(walker.state);
+    assert.equal(walker.state.x,x);
+    assert.ok(y-walker.state.y>0&&y-walker.state.y<=2.001);
+    assert.equal(walker.contacts(walker.state,input.top,input.bottom),false);
+  }
+  assert.equal(walker.state.materializing,WALKER_MATERIALIZE_FRAMES);
+  assert.equal(walker.state.pendingClearance,true);
+  walker.tick({...blocked,path:[]});
+  assert.equal(walker.state.pendingClearance,true,'missing proof is not permission to collide');
+  walker.tick({...input,ledges:[],player:{x,y:walker.state.y}});
+  assert.equal(walker.state.pendingClearance,true,'do not arm on top of the player even with clearance');
+  walker.tick({...input,ledges:[],player:{x:380,y:walker.state.y}});
+  assert.equal(walker.state.pendingClearance,undefined);
+  assert.equal(walker.state.materializing,undefined);
+  assert.equal(walker.contacts(walker.state,input.top,input.bottom),true);
+});
+
+test('already visible dropping and walking bodies continue straight down when their support vanishes',()=>{
+  for(const walk of [false,true]){
+    const walker=new OuterWalker(seedRandom(15));
+    const input=state(peak);walker.tick(input);
+    for(let f=0;f<OUTER_WALKER_ARRIVAL_FRAMES;f++)walker.tick(input);
+    for(let f=0;f<660&&(walk?walker.state.phase!=='walking':walker.state.materializing!==undefined);f++)walker.tick(input);
+    assert.equal(walker.state.phase,walk?'walking':'drop');
+    assert.equal(walker.state.materializing,undefined);
+    const {x,y}=walker.state;
+    walker.tick({...input,ledges:[],path:[]});
+    assert.equal(walker.state.phase,'drop');
+    assert.equal(walker.state.x,x);
+    assert.ok(y-walker.state.y>0&&y-walker.state.y<=2.001);
+    assert.equal(walker.state.pendingClearance,true);
+    assert.equal(walker.contacts(walker.state,input.top,input.bottom),false);
+    for(let f=0;f<10;f++){
+      walker.tick({...input,ledges:[],path:[{x,y:input.bottom+50}]});
+      assert.equal(walker.state.x,x);
+      assert.equal(walker.contacts(walker.state,input.top,input.bottom),false);
+    }
+  }
 });

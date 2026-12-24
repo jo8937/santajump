@@ -155,3 +155,52 @@ test('rift warning, translucent harmless entrance and overlap-safe arming are co
   expect(hit.protectedRise).toMatchObject({hit:false,materializing:24});expect(hit.protectedRise.vy).toBeGreaterThan(0);
   expect(hit.armed).toBe(true);expect(hit.ordinaryHit).toBe(true);
 });
+
+test('announced Cthulhu survives failed reproof and lost support, remaining visibly harmless until safe',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,writable:true,configurable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.walkerGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const initial=await page.evaluate(()=>{
+    const g=window.walkerGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');
+    r.highest=36080;r.heightCamera=35800;
+    r.player={...r.player,x:106,y:36058};
+    r.specials=[{id:-6002,x:230,y:36100,width:100,kind:'walker-ledge'}];
+    const top=r.heightCamera+s.heightPx*.8,bottom=top-s.heightPx,w=r.outerWalker;
+    const input={highest:r.highest,top,bottom,ledges:r.specials,path:[{x:90,y:36040}]};
+    w.tick(input);const x=w.state.x;
+    r.specials=[];
+    const blocked={...input,ledges:[],path:[{x,y:bottom+30}]};
+    for(let i=0;i<72;i++)w.tick(blocked);
+    const released=w.state?.phase==='drop'&&w.state.pendingClearance&&w.state.x===x;
+    let monotone=true;
+    for(let i=0;i<140&&w.state?.materializing!==24;i++){
+      const y=w.state.y;w.tick(blocked);
+      monotone&&=w.state?.x===x&&w.state.y<y&&y-w.state.y<=2.001;
+    }
+    s.paint();
+    return {released,monotone,visible:s.outerWalkerBody.visible,alpha:s.outerWalkerBody.alpha,
+      harmless:!w.contacts(w.state,top,bottom),pending:w.state.pendingClearance,encounters:w.encounters};
+  });
+  expect(initial).toMatchObject({released:true,monotone:true,visible:true,harmless:true,pending:true,encounters:1});
+  expect(initial.alpha).toBeCloseTo(.74,2);
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-persistent-ghost.png'),scale:'css'});
+  const recovered=await page.evaluate(()=>{
+    const s=window.walkerGame.scene.getScene('EndlessScene'),r=s.run,w=r.outerWalker;
+    const top=r.heightCamera+s.heightPx*.8,bottom=top-s.heightPx;
+    const input={highest:r.highest,top,bottom,ledges:[],path:[{x:90,y:36040}]};
+    // Route is safe now, but the character must separate too.
+    w.tick({...input,player:{x:w.state.x,y:w.state.y}});
+    const overlapping=!w.contacts(w.state,top,bottom);
+    w.tick({...input,player:{x:90,y:36040}});s.paint();
+    return {overlapping,visible:s.outerWalkerBody.visible,alpha:s.outerWalkerBody.alpha,
+      solid:w.contacts(w.state,top,bottom),encounters:w.encounters};
+  });
+  expect(recovered).toMatchObject({overlapping:true,visible:true,alpha:1,solid:true,encounters:1});
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-persistent-solid.png'),scale:'css'});
+});
