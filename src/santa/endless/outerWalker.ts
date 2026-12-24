@@ -8,7 +8,8 @@ const MATERIALIZE_VISIBLE_MARGIN=54; // full original sprite must enter the view
 export const OUTER_WALKER_COOLDOWN_FRAMES=180;
 export const CORE_WALKER_COOLDOWN_FRAMES=78;
 export const WALKER_CORE_METERS=14*ZONE_SPAN_METERS;
-const CORE_ABORT_COOLDOWN_FRAMES=42;
+const CORE_PASSED_COOLDOWN_FRAMES=42;
+const FALLBACK_PROOF_INTERVAL=5;
 const FREE_DROP_ID=-4_099_999;
 export const OUTER_WALKER_MAX_AGE=660; // bounded even when a stationary camera watches a full slow fall
 const OFFSCREEN_MARGIN=42;
@@ -27,7 +28,8 @@ type Phase='arrival'|'drop'|'walking'|'falling';
 type Side=-1|1;
 type Point={x:number;y:number};
 export type OuterWalkerState={phase:Phase;x:number;y:number;direction:Side;
-  platformId:number;phaseFrame:number;frame:number;materializing?:number;};
+  platformId:number;phaseFrame:number;frame:number;materializing?:number;
+  pendingClearance?:true;};
 type Ledge={id:number;x:number;y:number;width:number;kind?:string;travel?:number;breakAt?:number;};
 type WalkerInput={frame?:number;highest:number;top:number;bottom:number;ledges:readonly Ledge[];
   unavailableId?:number;path:readonly Point[];player?:Point;};
@@ -72,13 +74,15 @@ export function walkerLedgeInView(screenY:number,view:number,highest:number){
   return screenY>=-view*.45&&screenY<=view*bottom;
 }
 
-function clearFreeDrop(x:number,top:number,bottom:number,path:readonly Point[]){
+function clearDropFrom(x:number,start:number,bottom:number,path:readonly Point[]){
   // Protect the home-star landing itself: even a successfully certified
   // fall must originate below the summit approach.
-  const start=top+OFFSCREEN_MARGIN;
   return start<OUTER_WALKER_END_METERS*10-64&&!path.some(q=>
     Math.abs(q.x-x)<BODY_SUM+5&&q.y<start+WALKER_HEIGHT+5&&q.y+SANTA_HEIGHT+5>bottom-42);
 }
+
+const clearFreeDrop=(x:number,top:number,bottom:number,path:readonly Point[])=>
+  clearDropFrom(x,top+OFFSCREEN_MARGIN,bottom,path);
 
 /** At most one lethal actor; each complete motion must miss the primary route. */
 export class OuterWalker {
@@ -100,10 +104,16 @@ export class OuterWalker {
     return this.state?.phase==='arrival'&&this.state.phaseFrame+1>=OUTER_WALKER_ARRIVAL_FRAMES;
   }
 
+  needsFallbackProof(frame:number){
+    const s=this.state;
+    return !!s?.pendingClearance&&s.phase==='drop'&&
+      (s.materializing??0)>=WALKER_MATERIALIZE_FRAMES-1&&frame%FALLBACK_PROOF_INTERVAL===0;
+  }
+
   private clear(highest:number,beforeVisible=false){
     this.state=undefined;
     this.nextSpawnFrame=this.clock+(finalCore(highest)
-      ?beforeVisible?CORE_ABORT_COOLDOWN_FRAMES:CORE_WALKER_COOLDOWN_FRAMES
+      ?beforeVisible?CORE_PASSED_COOLDOWN_FRAMES:CORE_WALKER_COOLDOWN_FRAMES
       :OUTER_WALKER_COOLDOWN_FRAMES);
   }
 
@@ -117,7 +127,7 @@ export class OuterWalker {
 
   contacts(player:Point,top:number,bottom:number){
     const s=this.state;
-    return !!s&&s.phase!=='arrival'&&s.materializing===undefined&&s.y<top&&s.y+WALKER_HEIGHT>=bottom&&bodyOverlap(s,player);
+    return !!s&&s.phase!=='arrival'&&!s.pendingClearance&&s.materializing===undefined&&s.y<top&&s.y+WALKER_HEIGHT>=bottom&&bodyOverlap(s,player);
   }
 
   private advanceAppearance(s:OuterWalkerState,i:WalkerInput){
@@ -125,15 +135,21 @@ export class OuterWalker {
     // Santa physics cannot consume the protection outside the viewport.
     if(s.materializing!==undefined&&s.y<=i.top-MATERIALIZE_VISIBLE_MARGIN&&s.y+WALKER_HEIGHT>=i.bottom){
       s.materializing=Math.min(WALKER_MATERIALIZE_FRAMES,s.materializing+1);
-      if(s.materializing===WALKER_MATERIALIZE_FRAMES&&(!i.player||!bodyOverlap(s,i.player,6)))
-        delete s.materializing;
+      // A promised encounter whose shelf/entry proof failed continues in
+      // the same vertical lane, but cannot arm until the remaining fall
+      // misses the current required route. Empty path means no proof.
+      if(s.materializing===WALKER_MATERIALIZE_FRAMES&&(!i.player||!bodyOverlap(s,i.player,6))){
+        if(s.pendingClearance&&i.path.length&&clearDropFrom(s.x,s.y,i.bottom,i.path))
+          delete s.pendingClearance;
+        if(!s.pendingClearance)delete s.materializing;
+      }
     }
     this.state=s;
   }
 
   tick(i:WalkerInput){
     this.clock=i.frame??this.clock+1;
-    const s=this.state;
+    let s=this.state;
     if(!s){
       if(!this.canSearch(i.highest,this.clock)||!i.path.length)return;
       const view=i.top-i.bottom;
@@ -165,7 +181,7 @@ export class OuterWalker {
     }
 
     const age=s.frame+1;
-    if(age>=OUTER_WALKER_MAX_AGE||s.y<Math.max(i.bottom-42,this.lowestY)||s.x<-30||s.x>430){
+    if(age>=OUTER_WALKER_MAX_AGE||(s.phase!=='arrival'&&s.y<Math.max(i.bottom-42,this.lowestY))||s.x<-30||s.x>430){
       this.clear(i.highest,s.phase==='arrival'||(s.phase==='drop'&&s.y>=i.top));
       return;
     }
@@ -175,27 +191,29 @@ export class OuterWalker {
       return;
     }
 
-    // The certified walk is bound to a static ledge. If that ledge has
-    // already scrolled out, do not keep an invisible collider alive.
+    // A warning is a promise: even if the shelf vanishes or the actual
+    // release cannot be certified, do not retract the announced actor.
+    // Fall in the same lane with collision deferred until a new proof.
     const free=s.platformId===FREE_DROP_ID;
-    const p=free?undefined:i.ledges.find(p=>p.id===s.platformId);
-    if(!p&&!free){
-      this.clear(i.highest,s.phase==='arrival'||(s.phase==='drop'&&s.y>=i.top));
-      return;
-    }
+    let p=free?undefined:i.ledges.find(p=>p.id===s.platformId);
     if(s.phase==='arrival'){
       const arrives=this.needsEntryProof();
-      // The camera may rise during the warning. Re-certify at the actual
-      // release position, and withdraw if that updated drop is unsafe.
       const certified=()=>free?clearFreeDrop(s.x,i.top,i.bottom,i.path):
-        p!.y<=i.top+OFFSCREEN_MARGIN&&available(p!,i.unavailableId)&&clearTrajectory(p!,s.direction,i.top,i.bottom,i.path);
-      if(arrives&&(!i.path.length||!certified())){
-        this.clear(i.highest,true);
-        return;
-      }
+        !!p&&p.y<=i.top+OFFSCREEN_MARGIN&&available(p,i.unavailableId)&&clearTrajectory(p,s.direction,i.top,i.bottom,i.path);
+      const fallback=arrives&&(!i.path.length||!certified());
       this.state={...s,y:i.top+OFFSCREEN_MARGIN,phase:arrives?'drop':'arrival',frame:age,
-        phaseFrame:arrives?0:s.phaseFrame+1};
+        phaseFrame:arrives?0:s.phaseFrame+1,
+        ...(fallback?{platformId:FREE_DROP_ID,pendingClearance:true as const}:{})};
       return;
+    }
+
+    if(!free&&(!p||!available(p,i.unavailableId))){
+      // An existing body keeps its position and speed. If its support is
+      // gone, the old walk proof no longer covers the new descent.
+      if(s.phase==='walking')this.fallSpeed=EDGE_DROP_START_SPEED;
+      s={...s,phase:'drop',platformId:FREE_DROP_ID,phaseFrame:0,
+        materializing:s.materializing??WALKER_MATERIALIZE_FRAMES,pendingClearance:true};
+      p=undefined;
     }
 
     if(s.phase==='drop'){
