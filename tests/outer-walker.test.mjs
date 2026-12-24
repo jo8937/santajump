@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run,planNext,screenY,seedRandom,startingMotion,startingPlatform,SPIKE_STUN_TICKS} from '../src/santa/endless/ascent.ts';
-import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES,WALKER_CORE_METERS,CORE_WALKER_COOLDOWN_FRAMES,OUTER_WALKER_MAX_AGE,OUTER_WALKER_MAX_FALL_SPEED,WALKER_MATERIALIZE_FRAMES,WALKER_FALL_LEFT,WALKER_FALL_RIGHT} from '../src/santa/endless/outerWalker.ts';
+import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES,WALKER_CORE_METERS,CORE_WALKER_COOLDOWN_FRAMES,OUTER_WALKER_MAX_AGE,OUTER_WALKER_MAX_FALL_SPEED,WALKER_MATERIALIZE_FRAMES,WALKER_FALL_LEFT,WALKER_FALL_RIGHT,walkerHasSolidBody,walkerBodyInView} from '../src/santa/endless/outerWalker.ts';
 
 const peak=OUTER_WALKER_METERS*10;
 const ledge={id:-111,x:69,y:peak+91,width:76,kind:'ice'};
@@ -426,4 +426,32 @@ test('Run requests the canonical path on an actual wall-bounce world tick, not j
   assert.equal(w.state.direction,-1);
   assert.equal(w.state.pendingClearance,true);
   assert.equal(w.contacts(w.state,top,bottom),false);
+});
+
+test('the same full-body gate used by the renderer is exactly the contact gate',()=>{
+  const walker=new OuterWalker(seedRandom(15));
+  const base={phase:'drop',x:200,y:peak+80,direction:1,phaseFrame:40,frame:150,platformId:ledge.id};
+  for(const [state,solid] of [
+    [{...base,phase:'arrival'},false],
+    [{...base,materializing:0},false],
+    [{...base,materializing:24},false],
+    [{...base,pendingClearance:true},false],
+    [{...base,pendingClearance:true,materializing:24},false],
+    [base,true],
+    [{...base,phase:'walking'},true],
+    [{...base,phase:'falling'},true],
+  ]){
+    walker.state=state;
+    assert.equal(walkerHasSolidBody(state),solid);
+    assert.equal(walkerBodyInView(state,direction.top,direction.bottom),true);
+    assert.equal(walker.contacts(state,direction.top,direction.bottom),solid);
+  }
+  for(const y of [direction.top,direction.bottom-37]){
+    walker.state={...base,y};
+    assert.equal(walkerBodyInView(walker.state,direction.top,direction.bottom),false);
+    assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),false);
+  }
+  walker.state={...base,y:direction.bottom-22};
+  assert.equal(walkerBodyInView(walker.state,direction.top,direction.bottom),true,'partially visible at bottom');
+  assert.equal(walker.contacts(walker.state,direction.top,direction.bottom),true);
 });

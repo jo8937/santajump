@@ -27,7 +27,7 @@ test('late walker telegraphs, physically drops in, and contact triggers Classic-
     let warning=0;
     for(;warning<130&&walker.state?.phase==='arrival';warning++)walker.tick(input);
     let maxStep=0;
-    for(let i=0;i<130&&s.screenY(walker.state.y)<90;i++){
+    for(let i=0;i<150&&walker.state.materializing!==undefined;i++){
       const prev=walker.state.y;walker.tick(input);maxStep=Math.max(maxStep,prev-walker.state.y);
     }
     s.paint();
@@ -96,7 +96,7 @@ test('Core warning and falling sprite remain visible even without a side shelf',
     const visibleOnCue=s.outerWalkerBody.visible;
     for(let i=0;i<72;i++)walker.tick(input);
     const startedAbove=s.screenY(walker.state.y)<0;
-    for(let i=0;i<80&&s.screenY(walker.state.y)<50;i++)walker.tick(input);
+    for(let i=0;i<150&&walker.state.materializing!==undefined;i++)walker.tick(input);
     s.paint();
     return {visibleOnCue,startedAbove,phase:walker.state.phase,texture:s.outerWalkerBody.texture.key,
       frame:Number(s.outerWalkerBody.frame.name),visible:s.outerWalkerBody.visible};
@@ -104,7 +104,7 @@ test('Core warning and falling sprite remain visible even without a side shelf',
   expect(observed).toEqual({visibleOnCue:false,startedAbove:true,phase:'drop',texture:'outer-walker',frame:3,visible:true});
 });
 
-test('rift warning, translucent harmless entrance and overlap-safe arming are connected to the game',async({page,isMobile},info)=>{
+test('rift warning, eye-cloud entrance and overlap-safe immediate arming are connected to the game',async({page,isMobile},info)=>{
   await page.addInitScript(()=>{
     Object.defineProperty(window,'Phaser',{configurable:true,set(p){
       Object.defineProperty(window,'Phaser',{value:p,writable:true,configurable:true});
@@ -135,9 +135,9 @@ test('rift warning, translucent harmless entrance and overlap-safe arming are co
     const w=r.outerWalker;
     for(let i=0;i<150&&w.state.materializing<15;i++)w.tick(input);
     s.paint();
-    return {phase:w.state.phase,alpha:s.outerWalkerBody.alpha,visible:s.outerWalkerBody.visible,nonlethal:!w.contacts(w.state,top,top-s.heightPx)};
+    return {phase:w.state.phase,visible:s.outerWalkerBody.visible,cloudCommands:s.outerWalkerGlow.commandBuffer.length,nonlethal:!w.contacts(w.state,top,top-s.heightPx)};
   });
-  expect(entrance).toMatchObject({phase:'drop',visible:true,nonlethal:true});expect(entrance.alpha).toBeLessThan(.7);
+  expect(entrance).toMatchObject({phase:'drop',visible:false,nonlethal:true});expect(entrance.cloudCommands).toBeGreaterThan(80);
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-materializing.png'),scale:'css'});
   const hit=await page.evaluate(()=>{
     const s=window.walkerGame.scene.getScene('EndlessScene');
@@ -146,14 +146,15 @@ test('rift warning, translucent harmless entrance and overlap-safe arming are co
     r.outerWalker.state={phase:'falling',x:200,y:130,direction:1,platformId:-6300,phaseFrame:4,frame:90,materializing:23};
     const tick=()=>{s.accumulator=0;s.update(s.time.now,17);};
     r.player={...r.player,x:199,y:95,vy:1100,landed:false,cut:true};tick();
-    const protectedRise={hit:!!r.walkerHit,materializing:r.outerWalker.state.materializing,vy:r.player.vy};
+    s.paint();const protectedRise={hit:!!r.walkerHit,materializing:r.outerWalker.state.materializing,vy:r.player.vy,bodyVisible:s.outerWalkerBody.visible};
     r.player={...r.player,x:80,y:95,vy:0,landed:false,cut:true};tick();
-    const armed=r.outerWalker.state.materializing===undefined;
+    s.paint();const armed=r.outerWalker.state.materializing===undefined;
+    const instantSolid={visible:s.outerWalkerBody.visible,alpha:s.outerWalkerBody.alpha,contact:r.outerWalker.contacts(r.outerWalker.state,s.screenY(0),s.screenY(0)-s.heightPx)};
     r.player={...r.player,x:r.outerWalker.state.x,y:r.outerWalker.state.y,vy:0,landed:false,cut:true};tick();
-    return {protectedRise,armed,ordinaryHit:!!r.walkerHit};
+    return {protectedRise,armed,instantSolid,ordinaryHit:!!r.walkerHit};
   });
-  expect(hit.protectedRise).toMatchObject({hit:false,materializing:24});expect(hit.protectedRise.vy).toBeGreaterThan(0);
-  expect(hit.armed).toBe(true);expect(hit.ordinaryHit).toBe(true);
+  expect(hit.protectedRise).toMatchObject({hit:false,materializing:24,bodyVisible:false});expect(hit.protectedRise.vy).toBeGreaterThan(0);
+  expect(hit.armed).toBe(true);expect(hit.instantSolid).toEqual({visible:true,alpha:1,contact:true});expect(hit.ordinaryHit).toBe(true);
 });
 
 test('announced Cthulhu survives failed reproof and lost support, remaining visibly harmless until safe',async({page,isMobile},info)=>{
@@ -184,11 +185,11 @@ test('announced Cthulhu survives failed reproof and lost support, remaining visi
       monotone&&=w.state?.x===x&&w.state.y<y&&y-w.state.y<=2.001;
     }
     s.paint();
-    return {released,monotone,visible:s.outerWalkerBody.visible,alpha:s.outerWalkerBody.alpha,
+    return {released,monotone,visible:s.outerWalkerBody.visible,cloudCommands:s.outerWalkerGlow.commandBuffer.length,
       harmless:!w.contacts(w.state,top,bottom),pending:w.state.pendingClearance,encounters:w.encounters};
   });
-  expect(initial).toMatchObject({released:true,monotone:true,visible:true,harmless:true,pending:true,encounters:1});
-  expect(initial.alpha).toBeCloseTo(.74,2);
+  expect(initial).toMatchObject({released:true,monotone:true,visible:false,harmless:true,pending:true,encounters:1});
+  expect(initial.cloudCommands).toBeGreaterThan(80);
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-persistent-ghost.png'),scale:'css'});
   const recovered=await page.evaluate(()=>{
     const s=window.walkerGame.scene.getScene('EndlessScene'),r=s.run,w=r.outerWalker;
@@ -242,4 +243,66 @@ test('falling Cthulhu reflects at a wall, flips the sprite, and keeps descending
     expect(finish.visible).toBe(true);expect(finish.flip).toBe(atWall.flip);
   }
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-wall-return.png'),scale:'css'});
+});
+
+test('unsafe reflection replaces the sprite with eye cloud until the first certified solid frame',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,writable:true,configurable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.walkerGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const blocked=await page.evaluate(()=>{
+    const g=window.walkerGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');
+    r.highest=36080;r.heightCamera=35800;
+    const w=r.outerWalker,top=s.screenY(0),bottom=top-s.heightPx;
+    r.player={...r.player,x:95,y:top-220};
+    w.state={phase:'falling',x:381.6,y:top-170,direction:1,phaseFrame:25,frame:150,platformId:-100};
+    w.fallSpeed=120;s.paint();const before=s.outerWalkerBody.visible;
+    const input={highest:r.highest,top,bottom,ledges:[],path:[{x:320,y:top-283}],player:r.player};
+    w.tick(input);
+    for(let i=0;i<20;i++)w.tick(input);
+    s.paint();
+    return {before,body:s.outerWalkerBody.visible,cloud:s.outerWalkerGlow.commandBuffer.length,
+      direction:w.state.direction,protected:w.state.pendingClearance,hit:w.contacts(w.state,top,bottom)};
+  });
+  expect(blocked).toMatchObject({before:true,body:false,direction:-1,protected:true,hit:false});
+  expect(blocked.cloud).toBeGreaterThan(80);
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-eye-cloud.png'),scale:'css'});
+  const armed=await page.evaluate(()=>{
+    const s=window.walkerGame.scene.getScene('EndlessScene'),r=s.run,w=r.outerWalker;
+    const top=s.screenY(0),bottom=top-s.heightPx;
+    w.tick({highest:r.highest,top,bottom,ledges:[],path:[{x:95,y:top-50}],player:{x:95,y:top-220}});s.paint();
+    return {body:s.outerWalkerBody.visible,alpha:s.outerWalkerBody.alpha,hit:w.contacts(w.state,top,bottom)};
+  });
+  expect(armed).toEqual({body:true,alpha:1,hit:true});
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-eye-cloud-solid.png'),scale:'css'});
+});
+
+test('partial bottom visibility matches contact bounds and stellar stage never shows a stale solid walker',async({page})=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,writable:true,configurable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.walkerGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const observed=await page.evaluate(()=>{
+    const g=window.walkerGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');
+    r.highest=36080;r.heightCamera=35800;
+    const w=r.outerWalker,top=s.screenY(0),bottom=top-s.heightPx;
+    w.state={phase:'falling',x:200,y:bottom-22,direction:1,phaseFrame:25,frame:150,platformId:-100};
+    s.paint();
+    const partial={body:s.outerWalkerBody.visible,hit:w.contacts(w.state,top,bottom)};
+    w.state.y=bottom-37;s.paint();
+    const gone={body:s.outerWalkerBody.visible,hit:w.contacts(w.state,top,bottom)};
+    w.state.y=top-180;r.highest=70000;s.paintOuterWalker();
+    return {partial,gone,stellar:r.stellarActive,staleBody:s.outerWalkerBody.visible};
+  });
+  expect(observed).toEqual({partial:{body:true,hit:true},gone:{body:false,hit:false},stellar:true,staleBody:false});
 });
