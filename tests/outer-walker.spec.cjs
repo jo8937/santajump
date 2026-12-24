@@ -204,3 +204,42 @@ test('announced Cthulhu survives failed reproof and lost support, remaining visi
   expect(recovered).toMatchObject({overlapping:true,visible:true,alpha:1,solid:true,encounters:1});
   if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-persistent-solid.png'),scale:'css'});
 });
+
+test('falling Cthulhu reflects at a wall, flips the sprite, and keeps descending inside the screen',async({page,isMobile},info)=>{
+  await page.addInitScript(()=>{
+    Object.defineProperty(window,'Phaser',{configurable:true,set(p){
+      Object.defineProperty(window,'Phaser',{value:p,writable:true,configurable:true});
+      const Game=p.Game;p.Game=class extends Game{constructor(...args){super(...args);window.walkerGame=this;}};
+    }});
+  });
+  await page.goto('/?mode=endless&seed=77');
+  await expect(page.getByRole('button',{name:'Sound: On'})).toBeVisible();
+  const observed=await page.evaluate(()=>{
+    const g=window.walkerGame,s=g.scene.getScene('EndlessScene'),r=s.run;
+    g.scene.pause('EndlessScene');
+    r.highest=36080;r.heightCamera=35800;
+    const w=r.outerWalker,top=r.heightCamera+s.heightPx*.8,bottom=top-s.heightPx;
+    r.player={...r.player,x:95,y:top-200};
+    const input={highest:r.highest,top,bottom,ledges:[],path:[{x:95,y:top-50}],player:r.player};
+    const cases=[];
+    for(const side of [-1,1]){
+      w.state={phase:'falling',x:side<0?18.4:381.6,y:top-210,direction:side,phaseFrame:25,frame:150,platformId:-100};
+      w.fallSpeed=120;s.paint();const start={x:w.state.x,y:w.state.y,flip:s.outerWalkerBody.flipX};
+      w.tick(input);s.paint();
+      const atWall={x:w.state.x,y:w.state.y,direction:w.state.direction,flip:s.outerWalkerBody.flipX,visible:s.outerWalkerBody.visible,alpha:s.outerWalkerBody.alpha};
+      for(let i=0;i<20;i++)w.tick(input);
+      s.paint();
+      cases.push({side,start,atWall,finish:{x:w.state.x,y:w.state.y,visible:s.outerWalkerBody.visible,flip:s.outerWalkerBody.flipX}});
+    }
+    return cases;
+  });
+  for(const {side,start,atWall,finish} of observed){
+    expect(atWall.direction).toBe(-side);
+    expect(atWall.flip).toBe(!start.flip);expect(atWall.visible).toBe(true);expect(atWall.alpha).toBe(1);
+    expect(Math.abs(atWall.x-start.x)).toBeLessThan(1.089);
+    expect(atWall.y).toBe(start.y-2);
+    expect((finish.x-atWall.x)*-side).toBeGreaterThan(20);
+    expect(finish.visible).toBe(true);expect(finish.flip).toBe(atWall.flip);
+  }
+  if(isMobile)await page.locator('canvas').screenshot({path:info.outputPath('cthulhu-wall-return.png'),scale:'css'});
+});

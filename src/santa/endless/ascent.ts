@@ -1663,7 +1663,7 @@ export class Run {
     const looking=advanceWorld&&this.outerWalker.canSearch(highest,this.frames);
     if(!this.outerWalker.state&&(!looking||this.frames%walkerSearchEvery(highest)!==0))return false;
     const proposals=looking?this.walkerLedges(top,bottom,highest):[];
-    const path=advanceWorld&&(looking||this.outerWalker.needsEntryProof()||this.outerWalker.needsFallbackProof(this.frames))?this.walkerPath(top+85,bottom):[];
+    const path=advanceWorld&&(looking||this.outerWalker.needsEntryProof()||this.outerWalker.needsBounceProof()||this.outerWalker.needsFallbackProof(this.frames))?this.walkerPath(top+85,bottom):[];
     if(advanceWorld)this.outerWalker.tick({frame:this.frames,highest,top,bottom,ledges:proposals.length?[...this.specials,...proposals]:this.specials,
       path,unavailableId:this.meteor?.platformId,player:this.player});
     const encounter=this.outerWalker.state;

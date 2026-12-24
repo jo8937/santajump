@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Run,planNext,screenY,seedRandom,startingMotion,startingPlatform,SPIKE_STUN_TICKS} from '../src/santa/endless/ascent.ts';
-import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES,WALKER_CORE_METERS,CORE_WALKER_COOLDOWN_FRAMES,OUTER_WALKER_MAX_AGE,OUTER_WALKER_MAX_FALL_SPEED,WALKER_MATERIALIZE_FRAMES} from '../src/santa/endless/outerWalker.ts';
+import {OuterWalker,OUTER_WALKER_METERS,OUTER_WALKER_END_METERS,OUTER_WALKER_ARRIVAL_FRAMES,OUTER_WALKER_COOLDOWN_FRAMES,WALKER_CORE_METERS,CORE_WALKER_COOLDOWN_FRAMES,OUTER_WALKER_MAX_AGE,OUTER_WALKER_MAX_FALL_SPEED,WALKER_MATERIALIZE_FRAMES,WALKER_FALL_LEFT,WALKER_FALL_RIGHT} from '../src/santa/endless/outerWalker.ts';
 
 const peak=OUTER_WALKER_METERS*10;
 const ledge={id:-111,x:69,y:peak+91,width:76,kind:'ice'};
@@ -351,4 +351,79 @@ test('already visible dropping and walking bodies continue straight down when th
       assert.equal(walker.contacts(walker.state,input.top,input.bottom),false);
     }
   }
+});
+
+
+test('falling walker reflects continuously at both walls without chasing or accelerating vertically',()=>{
+  for(const side of [-1,1]){
+    const walker=new OuterWalker(seedRandom(17));
+    const x=side<0?WALKER_FALL_LEFT+.4:WALKER_FALL_RIGHT-.4;
+    const input={...state(peak),path:[{x:200,y:peak+300}]};
+    walker.state={phase:'falling',x,y:peak+100,direction:side,phaseFrame:2,frame:100,platformId:ledge.id};
+    walker.fallSpeed=OUTER_WALKER_MAX_FALL_SPEED;
+    assert.equal(walker.needsBounceProof(),true);
+    const before=walker.state;
+    walker.tick(input);
+    assert.equal(walker.state.direction,-side);
+    assert.ok(Math.abs(walker.state.x-before.x)<1.089,'mirror the overshoot instead of teleporting');
+    assert.equal(walker.state.y,before.y-2);
+    assert.equal(walker.state.materializing,undefined);
+    assert.equal(walker.needsBounceProof(),false);
+    for(let i=0;i<20;i++){
+      const old=walker.state;
+      walker.tick({...input,player:{x:side<0?390:10,y:old.y}});
+      assert.equal(walker.state.direction,-side);
+      assert.ok((walker.state.x-old.x)*-side>0);
+      assert.ok(walker.state.x>=WALKER_FALL_LEFT&&walker.state.x<=WALKER_FALL_RIGHT);
+      assert.equal(walker.state.y,old.y-2);
+    }
+  }
+});
+
+test('wall reflection checks the complete return arc, and an unsafe arc stays visible but harmless',()=>{
+  const walker=new OuterWalker(seedRandom(17));
+  const input=state(peak);
+  walker.state={phase:'falling',x:WALKER_FALL_RIGHT-.2,y:peak+120,direction:1,phaseFrame:9,frame:100,platformId:ledge.id};
+  walker.fallSpeed=120;
+  // No overlap at the wall; a required pose farther inside the arena is
+  // blocked by the *reflected* future arc, not the old out-of-screen fall.
+  const returnPoint={x:320,y:peak+7};
+  walker.tick({...input,path:[returnPoint]});
+  assert.equal(walker.state.direction,-1);
+  assert.equal(walker.state.pendingClearance,true);
+  assert.equal(walker.state.materializing,24);
+  assert.equal(walker.contacts(walker.state,input.top,input.bottom),false);
+  const blockedX=walker.state.x;
+  for(let i=0;i<8;i++){
+    walker.tick({...input,path:[returnPoint]});
+    assert.equal(walker.state.pendingClearance,true);
+    assert.ok(walker.state.x<blockedX);
+  }
+  walker.tick({...input,path:[]});
+  assert.equal(walker.state.pendingClearance,true,'no proof must not arm the return arc');
+  const x=walker.state.x,y=walker.state.y;
+  const safe={...input,path:[{x:100,y:peak+200}]};
+  walker.tick({...safe,player:{x,y}});
+  assert.equal(walker.state.pendingClearance,true,'no sudden lethal overlap');
+  walker.tick({...safe,player:{x:100,y:peak+200}});
+  assert.equal(walker.state.pendingClearance,undefined);
+  assert.equal(walker.contacts(walker.state,input.top,input.bottom),true);
+});
+
+test('Run requests the canonical path on an actual wall-bounce world tick, not just while spawning',()=>{
+  const run=new Run(77,640);
+  run.highest=peak+100;
+  run.heightCamera=peak-100;
+  run.player={...startingMotion(),x:200,y:peak,landed:false};
+  const w=run.outerWalker;
+  w.state={phase:'falling',x:WALKER_FALL_RIGHT-.1,y:peak+120,direction:1,phaseFrame:3,frame:200,platformId:ledge.id};
+  w.fallSpeed=120;
+  let calls=0;
+  run.walkerPath=()=>{calls++;return [{x:320,y:peak+7}];};
+  const top=peak+400,bottom=top-640;
+  assert.equal(run.hitWalker(top,bottom,true),false);
+  assert.equal(calls,1);
+  assert.equal(w.state.direction,-1);
+  assert.equal(w.state.pendingClearance,true);
+  assert.equal(w.contacts(w.state,top,bottom),false);
 });
