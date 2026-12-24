@@ -17,6 +17,11 @@ const DROP_START_SPEED=100;
 const EDGE_DROP_START_SPEED=60;
 export const OUTER_WALKER_MAX_FALL_SPEED=120;
 const WALK_SPEED=1.28;
+// Keep most of the 54px sprite inside the viewport at either wall. The
+// walking ledge edge can reach x=19 or x=381 before the falling phase.
+export const WALKER_FALL_LEFT=18;
+export const WALKER_FALL_RIGHT=382;
+const FALL_DRIFT=WALK_SPEED*.85;
 const FALL_ACCELERATION=.75; // per world tick; independent of Santa’s speed
 const fallSpeedNext=(speed:number)=>Math.min(OUTER_WALKER_MAX_FALL_SPEED,speed+FALL_ACCELERATION);
 const EDGE=3;
@@ -44,19 +49,46 @@ function bodyOverlap(w:Point,p:Point,pad=0) {
 function startX(p:Ledge,d:Side){return p.x+p.width*(d===1?.27:.73);}
 function leaves(p:Ledge,x:number,d:Side){return d===1?x>=p.x+p.width+EDGE:x<=p.x-EDGE;}
 
+// Exactly the same reflected motion is used by the proof and the actor.
+function fallHorizontal(x:number,direction:Side):{x:number;direction:Side}{
+  const next=x+direction*FALL_DRIFT;
+  if(next<=WALKER_FALL_LEFT)return {x:Math.min(WALKER_FALL_RIGHT,2*WALKER_FALL_LEFT-next),direction:1};
+  if(next>=WALKER_FALL_RIGHT)return {x:Math.max(WALKER_FALL_LEFT,2*WALKER_FALL_RIGHT-next),direction:-1};
+  return {x:next,direction};
+}
+
 function clearTrajectory(p:Ledge,d:Side,top:number,bottom:number,path:readonly Point[]){
   const spawnX=startX(p,d);
   const spawnY=top+OFFSCREEN_MARGIN;
   // The falling entry has a constant x and sweeps the entire vertical span.
   if(path.some(q=>Math.abs(q.x-spawnX)<BODY_SUM+5&&q.y<spawnY+WALKER_HEIGHT+5&&
     q.y+SANTA_HEIGHT+5>p.y))return false;
-  // Prove against all required poses in the visible height range, not
-  // their arrival times. Replay the same walk and falling equations below.
-  let x=startX(p,d),y=p.y,vy=EDGE_DROP_START_SPEED,falling=false;
+  // Prove the entry, walk and outward fall against every required pose.
+  // The first reflection is a second decision point: it may turn into a
+  // route that was outside this viewport. Re-prove the complete reflected
+  // remainder at that actual wall contact, not by forbidding the spawn.
+  let x=startX(p,d),y=p.y,vy=EDGE_DROP_START_SPEED,falling=false,side=d;
   for(let f=0;f<OUTER_WALKER_MAX_AGE-OUTER_WALKER_ARRIVAL_FRAMES&&y>=bottom-42&&x>=-30&&x<=430;f++){
     if(path.some(q=>bodyOverlap({x,y},q,5)))return false;
-    if(falling){x+=d*WALK_SPEED*.85;vy=fallSpeedNext(vy);y-=vy/60;}
+    if(falling){
+      const next=fallHorizontal(x,side);
+      if(next.direction!==side)return true; // reflection has its own proof
+      x=next.x;side=next.direction;vy=fallSpeedNext(vy);y-=vy/60;
+    }
     else{x+=d*WALK_SPEED;falling=leaves(p,x,d);}
+  }
+  return true;
+}
+
+/** Prove every remaining reflected fall step, using the exact runtime motion. */
+function clearReflectedFall(s:OuterWalkerState,vy:number,bottom:number,path:readonly Point[]){
+  if(!path.length)return false;
+  const relevant=path.filter(q=>q.y<s.y+WALKER_HEIGHT+5&&q.y+SANTA_HEIGHT+5>bottom-42);
+  let {x,y,direction}=s;
+  for(let f=s.frame;f<OUTER_WALKER_MAX_AGE&&y>=bottom-42;f++){
+    if(relevant.some(q=>bodyOverlap({x,y},q,5)))return false;
+    const next=fallHorizontal(x,direction);x=next.x;direction=next.direction;
+    vy=fallSpeedNext(vy);y-=vy/60;
   }
   return true;
 }
@@ -104,9 +136,14 @@ export class OuterWalker {
     return this.state?.phase==='arrival'&&this.state.phaseFrame+1>=OUTER_WALKER_ARRIVAL_FRAMES;
   }
 
+  needsBounceProof(){
+    const s=this.state;
+    return !!s&&s.phase==='falling'&&fallHorizontal(s.x,s.direction).direction!==s.direction;
+  }
+
   needsFallbackProof(frame:number){
     const s=this.state;
-    return !!s?.pendingClearance&&s.phase==='drop'&&
+    return !!s?.pendingClearance&&(s.phase==='drop'||s.phase==='falling')&&
       (s.materializing??0)>=WALKER_MATERIALIZE_FRAMES-1&&frame%FALLBACK_PROOF_INTERVAL===0;
   }
 
@@ -139,8 +176,10 @@ export class OuterWalker {
       // the same vertical lane, but cannot arm until the remaining fall
       // misses the current required route. Empty path means no proof.
       if(s.materializing===WALKER_MATERIALIZE_FRAMES&&(!i.player||!bodyOverlap(s,i.player,6))){
-        if(s.pendingClearance&&i.path.length&&clearDropFrom(s.x,s.y,i.bottom,i.path))
-          delete s.pendingClearance;
+        const certified=()=>s.phase==='falling'
+          ?clearReflectedFall(s,this.fallSpeed,i.bottom,i.path)
+          :clearDropFrom(s.x,s.y,i.bottom,i.path);
+        if(s.pendingClearance&&i.path.length&&certified())delete s.pendingClearance;
         if(!s.pendingClearance)delete s.materializing;
       }
     }
@@ -187,7 +226,17 @@ export class OuterWalker {
     }
     if(s.phase==='falling'){
       this.fallSpeed=fallSpeedNext(this.fallSpeed);
-      this.advanceAppearance({...s,x:s.x+s.direction*WALK_SPEED*.85,y:s.y-this.fallSpeed/60,frame:age,phaseFrame:s.phaseFrame+1},i);
+      const next=fallHorizontal(s.x,s.direction);
+      const reflected=next.direction!==s.direction;
+      const fallen:OuterWalkerState={...s,...next,y:s.y-this.fallSpeed/60,frame:age,phaseFrame:s.phaseFrame+1};
+      // A newly exposed return arc must be proven before it can kill. The
+      // actor reflects visibly even when the proof fails; the same ghost
+      // grace from entry lasts until the remainder is clear and separated.
+      if(reflected&&!clearReflectedFall(fallen,this.fallSpeed,i.bottom,i.path)){
+        fallen.pendingClearance=true;
+        fallen.materializing=s.materializing??WALKER_MATERIALIZE_FRAMES;
+      }
+      this.advanceAppearance(fallen,i);
       return;
     }
 
