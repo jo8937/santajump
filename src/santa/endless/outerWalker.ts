@@ -35,6 +35,17 @@ type Point={x:number;y:number};
 export type OuterWalkerState={phase:Phase;x:number;y:number;direction:Side;
   platformId:number;phaseFrame:number;frame:number;materializing?:number;
   pendingClearance?:true;};
+// A single state predicate drives both rendering and damage. A fully
+// materialized sprite is never used to represent an intangible encounter.
+type SolidWalker=OuterWalkerState&{phase:Exclude<Phase,'arrival'>;materializing?:undefined;pendingClearance?:undefined};
+export function walkerHasSolidBody(s:OuterWalkerState|undefined):s is SolidWalker{
+  return !!s&&s.phase!=='arrival'&&!s.pendingClearance&&s.materializing===undefined;
+}
+
+export function walkerBodyInView(s:OuterWalkerState,top:number,bottom:number){
+  return s.y<top&&s.y+WALKER_HEIGHT>=bottom;
+}
+
 type Ledge={id:number;x:number;y:number;width:number;kind?:string;travel?:number;breakAt?:number;};
 type WalkerInput={frame?:number;highest:number;top:number;bottom:number;ledges:readonly Ledge[];
   unavailableId?:number;path:readonly Point[];player?:Point;};
@@ -164,7 +175,7 @@ export class OuterWalker {
 
   contacts(player:Point,top:number,bottom:number){
     const s=this.state;
-    return !!s&&s.phase!=='arrival'&&!s.pendingClearance&&s.materializing===undefined&&s.y<top&&s.y+WALKER_HEIGHT>=bottom&&bodyOverlap(s,player);
+    return walkerHasSolidBody(s)&&walkerBodyInView(s,top,bottom)&&bodyOverlap(s,player);
   }
 
   private advanceAppearance(s:OuterWalkerState,i:WalkerInput){
