@@ -1,15 +1,17 @@
 # SantaJump 🎅
 
-**원버튼으로 설원에서 우주까지!**  
+**한국어** | [日本語](README.ja.md) | [English](README.en.md)
+
+**심플한 원버튼 게임, 설원에서 우주까지!**  
 자동으로 달리는 산타를 점프시켜 더 높은 곳으로 올라가는 캐주얼 액션 게임입니다. 2019년 원작의 캐릭터, 그래픽, 음악과 조작 감각을 유지하면서, 절차적으로 생성되는 무한 상승 모드로 확장했습니다.
 
-## 🎮 [지금 플레이 / Play now](https://jo8937.github.io/santajump/)
+## 🎮 [지금 플레이](https://jo8937.github.io/santajump/)
 
 설치 없이 PC와 모바일 브라우저에서 플레이할 수 있습니다. 타이틀에서 **게임 시작**을 선택하면 무한 상승 모드가 시작됩니다. 원작 고정 스테이지는 **클래식 모드**에서 플레이할 수 있습니다.
 
-## 핵심 재미 / What makes it fun
+## 핵심 재미
 
-스페이스바, 클릭, 터치 하나로 시작하지만, 타이밍과 공중 스킬을 익힐수록 더 높이 올라갈 수 있습니다. 매번 달라지는 발판, 위험을 감수하는 지름길, 선물 수집과 아찔한 낙하 구제가 반복 도전의 재미를 만듭니다. 눈 내리는 아이슬란드 마을에서 오로라, 행성, 먼 은하까지 이어지는 풍경도 하나의 보상입니다.
+버튼 하나로 뛰어오르는 심플한 재미! 스킬을 익힐수록 거침없이 상승하는 속도감과 상쾌함, 실패와 반복 속에서 눈에 띄게 성장하는 실력과 성취감, 그리고 ‘저 위에는 어떤 세계가 펼쳐질까?’라는 호기심이 다음 점프를 이끌어냅니다. 스페이스바, 클릭, 터치 하나면 충분합니다.
 
 ## 조작 방법
 
@@ -33,7 +35,7 @@
 
 벽 점프와 2단 점프의 충전은 각각 독립적이며, 벽 점프가 우선합니다. 기술의 사용 가능 여부는 산타 주변의 색상과 이펙트로 확인할 수 있습니다.
 
-## 무한 상승 모드 (Endless)
+## 무한 상승 모드
 
 - **절차적 맵과 학습 가능한 패턴:** 시드에 따라 발판과 초반 네 가지 패턴의 순서가 달라집니다. 생성기는 실제 점프 물리를 바탕으로 연속해서 도달할 수 있는 경로를 검증합니다.
 - **다양한 기믹:** 좌우·상하 이동, 점멸, 얼음, 붕괴, 대점프, 중앙 가시 발판과 복합 기믹. 후반에는 운석과 크툴루의 등장에 주의해야 합니다.
@@ -56,58 +58,56 @@
 
 **10,000m는 첫 번째 하늘의 목표입니다.** 마지막 특수 발판에 착지하면 엔딩을 거쳐 새로운 시드의 지상으로 돌아옵니다. 누적 고도, 선물, 목숨과 스킬을 계승하며, 2회차부터는 화면 아래로 지나간 발판이 즉시 사라져 더 어려운 기록 도전이 이어집니다.
 
-## 클래식 모드 (Classic)
+## 클래식 모드
 
 원작의 목표는 나무 위에 잃어버린 선물보따리를 되찾는 것입니다. 고정 스테이지, 원버튼 점프와 엔딩 CG를 유지합니다.
 
 <details>
-<summary>원작 플레이 화면 / Original game screenshots (ending spoiler)</summary>
+<summary>원작 플레이 화면 (엔딩 스포일러)</summary>
 
-1. Click to jump and find her bag.
+1. 점프하며 선물보따리를 찾아 올라갑니다.
 
-   ![Original gameplay](assets/info-start0.png)
+   ![원작 플레이 화면](assets/info-start0.png)
 
-2. Get the gift bag.
+2. 선물보따리를 되찾습니다.
 
-   ![Original goal](assets/info-goal0.png)
+   ![원작 목표](assets/info-goal0.png)
 
-3. Ending CG.
+3. 엔딩 CG.
 
-   ![Original ending CG](assets/info-ending.png)
+   ![원작 엔딩 CG](assets/info-ending.png)
 
 </details>
 
-## English overview
+## 언어 지원
 
-SantaJump is a one-button vertical platformer that expands the original 2019 game into a procedurally generated endless ascent. Press Space, click or tap to jump; Santa moves automatically. Learn Wall Jump, Double Jump, Air Turn and Sky Step as you climb, chain shortcuts, avoid hazards and collect gifts for extra lives. Travel from snowy Iceland to distant galaxies and beyond. Reach the final platform at 10,000m to begin a new, harder lap with your accumulated height, gifts, lives and skills. Classic mode remains available from the title screen.
+한국어, 일본어, 영어를 지원합니다. 첫 실행 시 브라우저의 선호 언어를 감지하고, 옵션에서 직접 언어를 변경할 수 있습니다.
 
-The game supports Korean, English and Japanese. On first launch it uses your browser's preferred supported language; change it in Options at any time.
-
-## 개발 / Development
+## 개발
 
 - Phaser 4.3.0 · TypeScript · esbuild
-- Node.js 22.18 이상 / or newer
-- GitHub Pages 정적 호스팅 / static hosting
+- Node.js 22.18 이상
+- GitHub Pages 정적 호스팅
 
 ```sh
 npm ci
 npm run dev
 ```
 
-Open http://127.0.0.1:3002.
+http://127.0.0.1:3002 에서 실행합니다.
 
-For static hosting, run `npm run build` and serve the repository root (including `index.html`, `build/`, `assets/`, and `static/`). The generated bundle is not checked into the source branch.
+정적 호스팅은 `npm run build` 후 저장소 루트(`index.html`, `build/`, `assets/`, `static/` 포함)를 제공합니다. 생성된 번들은 소스 브랜치에 커밋하지 않습니다.
 
-### Tests
+### 테스트
 
 ```sh
 npx playwright install chromium
 npm test
 ```
 
-`npm test` runs the build, model tests (seeded reachability, collision, movement and game rules), and Playwright browser tests. A compatible Chromium binary can be selected via `CHROMIUM_EXECUTABLE`.
+`npm test`는 빌드, 모델 테스트(시드별 경로 도달성, 충돌, 이동과 게임 규칙), Playwright 브라우저 테스트를 실행합니다. `CHROMIUM_EXECUTABLE`로 호환 Chromium 실행 파일을 지정할 수 있습니다.
 
-Optional iPhone-profile WebKit smoke tests (browser emulation, not a physical iPhone):
+선택 사항: iPhone 프로필 WebKit 스모크 테스트(브라우저 에뮬레이션이며 실제 iPhone 검증은 아님).
 
 ```sh
 npx playwright install webkit
@@ -115,12 +115,12 @@ npm run build
 npx playwright test --config=playwright.webkit.config.cjs
 ```
 
-### Project documentation
+### 프로젝트 문서
 
-- [Development rules](AGENTS.md)
-- [Game design](docs/GAME_DESIGN.md)
-- [Architecture](docs/ARCHITECTURE.md)
-- [Art guide](docs/ART_GUIDE.md)
-- [Roadmap](docs/ROADMAP.md)
+- [개발 원칙](AGENTS.md)
+- [게임 설계](docs/GAME_DESIGN.md)
+- [아키텍처](docs/ARCHITECTURE.md)
+- [아트 가이드](docs/ART_GUIDE.md)
+- [로드맵](docs/ROADMAP.md)
 - [QA](docs/QA.md)
-- [Progress log](docs/PROGRESS.md)
+- [진행 기록](docs/PROGRESS.md)
