@@ -5,6 +5,8 @@
 **A simple one-button game, from the snowfields to the stars!**  
 Guide an automatically running Santa ever higher in this casual action platformer. SantaJump expands the original 2019 game into a procedurally generated endless ascent while preserving its characters, art, music and controls.
 
+**Can you reach the 10,000m ending?**
+
 ## 🎮 [Play now](https://jo8937.github.io/santajump/)
 
 Play in your desktop or mobile browser, with no installation. Select **Game Start** for Endless mode or **Classic mode** for the original fixed stage.
